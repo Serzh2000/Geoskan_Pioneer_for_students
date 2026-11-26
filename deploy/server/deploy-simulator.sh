@@ -22,8 +22,9 @@ trap 'rm -f "$ARCHIVE"' EXIT
 cat > "$ARCHIVE"
 
 # 1. Архив должен быть целым и содержать приложение, иначе выходим, ничего не тронув.
-tar -tzf "$ARCHIVE" > /dev/null
-tar -tzf "$ARCHIVE" | grep -q '^package.json$' || { echo 'В архиве нет package.json: это не релиз симулятора' >&2; exit 2; }
+# Список сначала в переменную: grep -q в конвейере закрывает его раньше tar, tar получает SIGPIPE, и при pipefail проверка ложно падает.
+LISTING=$(tar -tzf "$ARCHIVE")
+grep -qxE '(\./)?package\.json' <<< "$LISTING" || { echo 'В архиве нет package.json: это не релиз симулятора' >&2; exit 2; }
 
 # 2. Резервные копии: приложение, собранный dist и данные пользователей.
 tar -czf "/root/app-before-ci-$STAMP.tgz" --exclude=node_modules -C "$APP" .
