@@ -652,6 +652,7 @@ export function buildCabinet(store: AccountStore, user: User, attempts: AttemptL
             attempts: own.length,
             solvedChecks: own.filter((attempt) => attempt.solved).length,
             firstTrySolved: attempts?.firstTrySolved(user.id) ?? 0,
+            honest: attempts?.honestStats(user.id) ?? { solvedNoHelp: 0, firstTryClean: 0, solvedAfterFix: 0, solvedOwn: 0, solvedWithSolution: 0 },
             lastAttemptAt: own.length ? own[own.length - 1].at : null
         },
         recent: own.slice(-40).reverse().map(({ code: _code, ...rest }) => rest)

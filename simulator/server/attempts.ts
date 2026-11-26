@@ -23,6 +23,29 @@ export type Attempt = {
     code: string;
     /** Промежуточный опыт миссии из нескольких запусков («Опыт записан, проверьте следующий случай»): не ошибка и не зачёт. */
     partial?: boolean;
+    /** Помощь до этой проверки: none, hint (подсказка), shown (показанное решение). У записей до 26.11.2026 поля нет. */
+    help?: AttemptHelp;
+    /** Чей код: ref — совпал с эталоном, starter — нетронутая заготовка, own — свой, none — блоки или без эталона. */
+    origin?: AttemptOrigin;
+};
+
+export type AttemptHelp = 'none' | 'hint' | 'shown';
+export type AttemptOrigin = 'ref' | 'starter' | 'own' | 'none';
+const HELPS: readonly string[] = ['none', 'hint', 'shown'];
+const ORIGINS: readonly string[] = ['ref', 'starter', 'own', 'none'];
+
+/** Честные зачёты для наград: считаются по первому зачёту каждой миссии и только там, где помощь записана. */
+export type HonestStats = {
+    /** Без подсказки и без показа решения. */
+    solvedNoHelp: number;
+    /** Без помощи и с первой настоящей проверки. */
+    firstTryClean: number;
+    /** После своей неудачной проверки, не открывая решение: нашёл и исправил ошибку сам. */
+    solvedAfterFix: number;
+    /** Своим кодом (не эталон и не заготовка), не открывая решение. */
+    solvedOwn: number;
+    /** После «Показать решение». */
+    solvedWithSolution: number;
 };
 
 export type QuestAttemptStats = {
@@ -61,7 +84,9 @@ export class AttemptLog {
         return {
             at: now, userId: input.userId, name: clip(input.name, 120), track: input.track, questId: input.questId,
             solved: input.body?.solved === true, titles, code: clip(input.body?.code, MAX_CODE_LENGTH),
-            ...(input.body?.partial === true && input.body?.solved !== true ? { partial: true } : {})
+            ...(input.body?.partial === true && input.body?.solved !== true ? { partial: true } : {}),
+            ...(HELPS.includes(input.body?.help) ? { help: input.body.help as AttemptHelp } : {}),
+            ...(ORIGINS.includes(input.body?.origin) ? { origin: input.body.origin as AttemptOrigin } : {})
         };
     }
 
@@ -158,6 +183,29 @@ export class AttemptLog {
             if (attempt.solved) count++;
         }
         return count;
+    }
+
+    honestStats(userId: string): HonestStats {
+        const out: HonestStats = { solvedNoHelp: 0, firstTryClean: 0, solvedAfterFix: 0, solvedOwn: 0, solvedWithSolution: 0 };
+        const byQuest = new Map<string, Attempt[]>();
+        for (const attempt of this.forUser(userId)) {
+            const key = `${attempt.track}\n${attempt.questId}`;
+            byQuest.set(key, [...(byQuest.get(key) ?? []), attempt]);
+        }
+        const rank = { none: 0, hint: 1, shown: 2 } as const;
+        for (const list of byQuest.values()) {
+            const index = list.findIndex((attempt) => attempt.solved);
+            if (index < 0 || !list[index].help) continue;   // не решена или зачёт записан до учёта помощи
+            const before = list.slice(0, index + 1);
+            const help = before.reduce<AttemptHelp>((most, attempt) => (attempt.help && rank[attempt.help] > rank[most] ? attempt.help : most), 'none');
+            const fails = before.slice(0, -1).filter((attempt) => !attempt.partial).length;
+            if (help === 'shown') { out.solvedWithSolution++; continue; }
+            if (help === 'none') out.solvedNoHelp++;
+            if (help === 'none' && fails === 0) out.firstTryClean++;
+            if (fails > 0) out.solvedAfterFix++;
+            if (list[index].origin === 'own') out.solvedOwn++;
+        }
+        return out;
     }
 
     stats(track?: string, onlyUsers?: Set<string>): QuestAttemptStats[] {

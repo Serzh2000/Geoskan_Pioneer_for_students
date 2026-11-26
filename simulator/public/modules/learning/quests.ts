@@ -247,3 +247,20 @@ export function lastStepIndex(quest: Quest): number {
 export function clampStep(quest: Quest, index: number): number {
     return Math.min(Math.max(index, INTRO_STEP), lastStepIndex(quest));
 }
+
+/** Откуда код, сданный на проверку: эталонное решение, нетронутая заготовка или своё. Блоки и пустой эталон — none. */
+export type CodeOrigin = 'ref' | 'starter' | 'own' | 'none';
+
+/** Код без комментариев и пробелов: правка отступа или своего комментария не делает эталон «своим кодом». */
+function codeShape(code: string, language: 'lua' | 'python'): string {
+    return code.replace(language === 'lua' ? /--[^\n]*/g : /#[^\n]*/g, '').replace(/\s+/g, '');
+}
+
+export function codeOrigin(code: string, quest: Quest, language: 'lua' | 'python'): CodeOrigin {
+    const solution = quest.lesson?.solutionCode;
+    if (!code || !solution) return 'none';
+    const shape = codeShape(code, language);
+    if (shape === codeShape(solution, language)) return 'ref';
+    if (quest.lesson?.starterCode && shape === codeShape(quest.lesson.starterCode, language)) return 'starter';
+    return 'own';
+}

@@ -7,7 +7,7 @@ import {
     type AccountTrack, type AttemptRecord, type CabinetData
 } from './account.js';
 import { renderMedal, renderRankBadge, rankFor } from './achievement-art.js';
-import { ago, completedChapters, computeAchievements, esc, fmtDate, fmtDateTime, groupTheme, ICON, initials, plural, renderCalendar, TRACK_LABELS, trapFocus } from './cabinet-kit.js';
+import { ago, completedChapters, computeAchievements, esc, experiencePoints, fmtDate, fmtDateTime, groupTheme, ICON, initials, plural, renderCalendar, TRACK_LABELS, trapFocus } from './cabinet-kit.js';
 import { firstOpenQuest, questGroups, questStatus, type Quest } from './quests.js';
 import { createQuestCache, trackTotals } from './tracks.js';
 
@@ -17,8 +17,15 @@ type Hooks = { openQuest: (track: AccountTrack, questId: string) => void };
 const TRACK_STORAGE_KEY = 'pioneer:learning:track:v1';
 const SEEN_AWARDS_KEY = 'pioneer:learning:awards-seen:v1:';
 
+/** Уже показанные награды; null — в этом браузере ученик кабинет ещё не открывал (тогда всё полученное считаем известным). */
+function seenAwardsOrNull(userId: string): Set<string> | null {
+    try {
+        const raw = window.localStorage.getItem(SEEN_AWARDS_KEY + userId);
+        return raw === null ? null : new Set(JSON.parse(raw) as string[]);
+    } catch { return null; }
+}
 function seenAwards(userId: string): Set<string> {
-    try { return new Set(JSON.parse(window.localStorage.getItem(SEEN_AWARDS_KEY + userId) || '[]') as string[]); } catch { return new Set(); }
+    return seenAwardsOrNull(userId) ?? new Set();
 }
 function rememberAwards(userId: string, ids: string[]): void {
     try { window.localStorage.setItem(SEEN_AWARDS_KEY + userId, JSON.stringify(ids)); } catch { /* без хранилища награда просто засияет снова */ }
@@ -143,8 +150,10 @@ function renderOverview(cab: CabinetData): string {
 
     const list = medalList(cab);
     const earned = list.filter((item) => item.earned);
-    const rank = rankFor(done);
-    const rankLine = `<section class="cab-rank" aria-label="Звание">${renderRankBadge(rank.index, 52)}<div class="cab-rank__main"><strong>${esc(rank.title)}</strong><span class="cab-muted">${rank.next ? `До звания «${esc(rank.next.title)}» ещё ${rank.next.need} ${plural(rank.next.need, 'миссия', 'миссии', 'миссий')}` : 'Высшее звание'}</span>${rank.next ? `<div class="cab-meter cab-rank__meter" role="progressbar" aria-label="До следующего звания" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round((done / (done + rank.next.need)) * 100)}"><i style="width:${Math.round((done / (done + rank.next.need)) * 100)}%"></i></div>` : ''}</div>
+    const points = experiencePoints(cab);
+    const rank = rankFor(points);
+    const toNext = rank.next ? Math.round((points / (points + rank.next.need)) * 100) : 100;
+    const rankLine = `<section class="cab-rank" aria-label="Звание">${renderRankBadge(rank.index, 52)}<div class="cab-rank__main"><strong>${esc(rank.title)}</strong><span class="cab-muted">${points} ${plural(points, 'очко', 'очка', 'очков')} опыта · ${rank.next ? `до звания «${esc(rank.next.title)}» ещё ${rank.next.need}` : 'высшее звание'}</span><span class="cab-hint">Миссия даёт 1 очко, ещё +1 — без подсказки, +1 — своим кодом, +1 — если сами исправили ошибку. По готовому решению очков нет.</span>${rank.next ? `<div class="cab-meter cab-rank__meter" role="progressbar" aria-label="До следующего звания" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${toNext}"><i style="width:${toNext}%"></i></div>` : ''}</div>
         <div class="cab-rank__medals">${earned.length ? earned.slice(-5).map((item) => `<span class="cab-rank__medal" title="${esc(item.title)}">${renderMedal({ tier: item.tier, glyph: item.glyph, earned: true, label: item.title, size: 44 })}</span>`).join('') : '<span class="cab-muted">Первая награда ждёт после первой миссии</span>'}
             <button type="button" class="cab-link" data-cab-tab="awards">Все достижения: ${earned.length} из ${list.length}</button></div></section>`;
     return `${hero}
@@ -250,7 +259,7 @@ function renderAwards(cab: CabinetData): string {
         <div class="cab-medal__art">${renderMedal({ tier: item.tier, glyph: item.glyph, earned: item.earned, fraction: item.fraction, label: `${item.title}${item.earned ? ': получено' : `: ${item.progress}`}`, size: 144 })}</div>
         <strong>${esc(item.title)}</strong><p class="cab-muted">${esc(item.text)}</p>
         <span class="cab-medal__state ${item.earned ? 'is-got' : ''}">${fresh.has(item.id) ? 'Новая награда!' : item.earned ? 'Получено' : item.progress}</span></li>`;
-    return `<p class="cab-lead">Получено ${earned.length} из ${list.length}. Достижения считаются сами, из ваших проверок и зачётов.</p>
+    return `<p class="cab-lead">Получено ${earned.length} из ${list.length}. Главные награды — за то, как вы решаете: сами, своим кодом, находя и исправляя свои ошибки. Миссия, пройденная после «Показать решение», засчитывается, но в эти награды и в очки опыта не идёт.</p>
         <ul class="cab-medals">${[...list.filter((item) => item.earned), ...list.filter((item) => !item.earned)].map(card).join('')}</ul>`;
 }
 
@@ -266,7 +275,7 @@ function renderProfile(cab: CabinetData): string {
     const user = cab.user;
     const done = ACCOUNT_TRACKS.reduce((sum, key) => sum + Object.keys(cab.progress[key]).length, 0);
     const earned = medalList(cab).filter((item) => item.earned).length;
-    const rank = rankFor(done);
+    const rank = rankFor(experiencePoints(cab));
     return `<section class="cab-pcard" aria-label="Профиль">
         <span class="cab-pcard__avatar" aria-hidden="true">${esc(initials(user.fullName))}</span>
         <div class="cab-pcard__who">
@@ -305,7 +314,7 @@ function renderProfile(cab: CabinetData): string {
         <h3 id="cab-priv-h">Что сохраняется</h3>
         <ul class="cab-privacy__grid">
             <li><span class="cab-privacy__icon">${ICON.shield}</span><strong>Код видит только учитель</strong><p>Код и результаты проверок записываются, пока вы вошли в аккаунт. Без входа ничего не отправляется.</p></li>
-            <li><span class="cab-privacy__icon">${PROFILE_ICON.chart}</span><strong>Анонимная статистика</strong><p>Какие миссии открывали и сколько времени они заняли. Имён и кода в ней нет, она нужна, чтобы улучшать уроки.</p></li>
+            <li><span class="cab-privacy__icon">${PROFILE_ICON.chart}</span><strong>Анонимная статистика</strong><p>Какие миссии открывали, сколько времени они заняли и открывали ли готовое решение. Имён и кода в ней нет, она нужна, чтобы улучшать уроки.</p></li>
             <li><span class="cab-privacy__icon">${PROFILE_ICON.clock}</span><strong>Вход на два часа</strong><p>Вход действует два часа после последнего действия. Если он закончится, всё пройденное уже сохранено на сервере.</p></li>
         </ul>
     </section>
@@ -444,4 +453,36 @@ export async function openStudentCabinet(next: Hooks): Promise<void> {
     release = trapFocus(root, closeStudentCabinet);
     await load();
     root?.querySelector<HTMLElement>('.cab-nav__btn.is-active')?.focus();
+}
+
+/* ---------- Новая награда в окне успеха ---------- */
+
+/**
+ * После зачёта миссии: берёт свежий кабинет и показывает в окне успеха награды и звание, полученные только что.
+ * Показанное запоминается, поэтому в разделе «Достижения» эти награды уже не «новые». Если кабинет в этом браузере
+ * ещё не открывали, всё полученное раньше считается известным, и всплывает только то, что пришло этим зачётом.
+ */
+export async function announceAwards(host: HTMLElement): Promise<void> {
+    let cab: CabinetData;
+    try { cab = await cabinetApi.get(); } catch { return; }
+    const list = medalList(cab);
+    const earned = list.filter((item) => item.earned);
+    const rank = rankFor(experiencePoints(cab));
+    const rankId = `rank-${rank.index}`;
+    const seen = seenAwardsOrNull(cab.user.id);
+    const known = earned.map((item) => item.id).concat(Array.from({ length: rank.index + 1 }, (_, index) => `rank-${index}`));
+    if (!seen) { rememberAwards(cab.user.id, known); return; }
+    const fresh = earned.filter((item) => !seen.has(item.id));
+    // Звания запоминаются с 26.11.2026: если отметок о званиях ещё нет, нынешнее звание не новое.
+    const ranksTracked = [...seen].some((id) => id.startsWith('rank-'));
+    const newRank = ranksTracked && !seen.has(rankId) && rank.index > 0;
+    rememberAwards(cab.user.id, [...new Set([...seen, ...known])]);
+    const card = host.querySelector('.quest-success__card');
+    if (!card || (!fresh.length && !newRank)) return;
+    const block = document.createElement('div');
+    block.className = 'quest-success__awards';
+    block.setAttribute('role', 'status');
+    block.innerHTML = `${newRank ? `<div class="quest-success__award">${renderRankBadge(rank.index, 48)}<div><b>Новое звание: ${esc(rank.title)}</b><span>За очки опыта: сами, своим кодом, исправляя ошибки.</span></div></div>` : ''}
+        ${fresh.slice(0, 3).map((item) => `<div class="quest-success__award">${renderMedal({ tier: item.tier, glyph: item.glyph, earned: true, label: item.title, size: 48 })}<div><b>Новая награда: ${esc(item.title)}</b><span>${esc(item.text)}</span></div></div>`).join('')}`;
+    card.querySelector('.quest-success__actions')?.before(block);
 }

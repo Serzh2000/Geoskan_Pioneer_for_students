@@ -251,6 +251,24 @@ describe('анонимная метрика', () => {
         expect(summary.quests.find((item: any) => item.questId === 'academy-002')).toMatchObject({ leaves: 1, medianLeaveSeconds: 40 });
         expect((await request(app).get('/api/teacher/metrics')).status).toBe(401);
     });
+
+    test('проверки различают показанное решение, свой код и зачёт с первой проверки', async () => {
+        const { app, teacher } = await makeApp();
+        const post = (sid: string, events: object[]) => request(app).post('/api/metrics').send({ sid, events });
+        const q = { track: 'python', questId: 'academy-012' };
+        await post('tab-copy0001', [
+            { name: 'quest_open', ...q }, { name: 'solution_open', ...q, value: 5 },
+            { name: 'quest_check', ...q, value: 9, detail: 'pass.ref.shown' }
+        ]);
+        await post('tab-own00001', [
+            { name: 'quest_open', ...q }, { name: 'quest_check', ...q, value: 40, detail: 'fail.own' },
+            { name: 'quest_check', ...q, value: 70, detail: 'partial.own' }, { name: 'quest_check', ...q, value: 90, detail: 'pass.own' }
+        ]);
+        await post('tab-first001', [{ name: 'quest_open', ...q }, { name: 'quest_check', ...q, value: 30, detail: 'pass.ref' }]);
+        await post('tab-bad00001', [{ name: 'quest_check', ...q, detail: 'pass.Иван' }]);
+        const row = (await teacher.get('/api/teacher/metrics?days=7')).body.summary.quests.find((item: any) => item.questId === 'academy-012');
+        expect(row).toMatchObject({ opens: 3, solutionOpens: 1, checks: 5, fails: 1, passes: 3, passShown: 1, passOwn: 1, passFirstTry: 1 });
+    });
 });
 
 describe('вычисления кабинета', () => {

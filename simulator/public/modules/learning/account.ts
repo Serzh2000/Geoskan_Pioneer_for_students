@@ -24,18 +24,23 @@ export type ClassInfo = { id: string; name: string; createdAt: number; count?: n
 export type StuckInfo = { track: AccountTrack; questId: string; fails: number; lastAt: number };
 export type OverviewStudent = StudentSummary & { done: ServerProgress; attemptsTotal: number; attempts7d: number; lastAttemptAt: number | null; stuck: StuckInfo | null };
 export type Overview = { classes: ClassInfo[]; students: OverviewStudent[]; activity: Record<string, number>; today: string };
-export type AttemptRecord = { at: number; track: AccountTrack; questId: string; solved: boolean; partial?: boolean; titles: string[]; code: string; name?: string };
+/** Какая помощь была до проверки: none — никакой, hint — подсказка, shown — показанное решение. У записей до 26.11.2026 поля нет. */
+export type AttemptHelp = 'none' | 'hint' | 'shown';
+export type AttemptRecord = { at: number; track: AccountTrack; questId: string; solved: boolean; partial?: boolean; titles: string[]; code: string; name?: string; help?: AttemptHelp; origin?: 'ref' | 'starter' | 'own' | 'none' };
+/** Честные зачёты: по первому зачёту каждой миссии, только у проверок, где записана помощь. */
+export type HonestStats = { solvedNoHelp: number; firstTryClean: number; solvedAfterFix: number; solvedOwn: number; solvedWithSolution: number };
 export type CabinetData = {
     user: AccountUser;
     classGroup: ClassInfo | null;
     progress: Record<AccountTrack, Record<string, Completion>>;
     activity: { days: Record<string, number>; today: string; current: number; best: number };
-    stats: { attempts: number; solvedChecks: number; firstTrySolved: number; lastAttemptAt: number | null };
+    stats: { attempts: number; solvedChecks: number; firstTrySolved: number; lastAttemptAt: number | null; honest?: HonestStats };
     recent: Omit<AttemptRecord, 'code'>[];
 };
 export type QuestMetrics = {
     track: AccountTrack; questId: string; opens: number; sessions: number; hints: number; done: number; leaves: number;
     medianDoneSeconds: number | null; medianLeaveSeconds: number | null;
+    solutionOpens: number; checks: number; fails: number; passes: number; passShown: number; passOwn: number; passFirstTry: number;
 };
 export type MetricsSummary = {
     days: number; events: number; sessions: number; roles: Record<string, number>; features: Record<string, number>; tracks: Record<string, number>;
@@ -260,7 +265,7 @@ export async function changePassword(current: string, password: string, password
 export const fetchProgress = async (): Promise<ServerProgress> => (await call<{ progress: ServerProgress }>('GET', '/api/progress')).progress;
 
 /** Результат одной проверки для журнала учителя; ошибки отправки не должны мешать ученику. */
-export const reportAttempt = async (attempt: { track: AccountTrack; questId: string; solved: boolean; titles: string[]; code: string; partial?: boolean }): Promise<void> => {
+export const reportAttempt = async (attempt: { track: AccountTrack; questId: string; solved: boolean; titles: string[]; code: string; partial?: boolean; help?: AttemptHelp; origin?: AttemptRecord['origin'] }): Promise<void> => {
     try { await call('POST', '/api/learning/attempt', attempt); } catch { /* журнал не критичен */ }
 };
 

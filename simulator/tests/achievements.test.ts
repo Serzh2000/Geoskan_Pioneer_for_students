@@ -1,7 +1,7 @@
 /** Достижения: правила начисления и рисунки медалей. */
 import type { CabinetData } from '../public/modules/learning/account.js';
 import { RANKS, rankFor, renderMedal, renderRankBadge } from '../public/modules/learning/achievement-art.js';
-import { completedChapters, computeAchievements } from '../public/modules/learning/cabinet-kit.js';
+import { completedChapters, computeAchievements, experiencePoints } from '../public/modules/learning/cabinet-kit.js';
 import { buildAcademyQuests, questGroups } from '../public/modules/learning/quests.js';
 import { buildTrackQuests } from '../public/modules/learning/tracks.js';
 
@@ -25,16 +25,31 @@ describe('правила достижений', () => {
         for (const item of list) expect({ id: item.id, tier: item.tier, glyph: item.glyph, fraction: item.fraction }).toEqual({ id: item.id, tier: expect.stringMatching(/bronze|silver|gold|brand/), glyph: expect.any(String), fraction: 0 });
         expect(new Set(list.map((item) => item.id)).size).toBe(list.length);
     });
-    test('первая миссия, десять и сто миссий', () => {
+    const honest = (patch: object) => ({ attempts: 9, solvedChecks: 9, firstTrySolved: 0, lastAttemptAt: 1, honest: { solvedNoHelp: 0, firstTryClean: 0, solvedAfterFix: 0, solvedOwn: 0, solvedWithSolution: 0, ...patch } });
+    test('число пройденных миссий само по себе наград не даёт, кроме первой', () => {
         expect(earnedIds(cabinet({}, { python: 1 }))).toEqual(['first']);
-        expect(earnedIds(cabinet({}, { python: 10 }))).toEqual(expect.arrayContaining(['first', 'ten']));
-        expect(earnedIds(cabinet({}, { python: 100 }))).toEqual(expect.arrayContaining(['fifty', 'hundred']));
+        expect(earnedIds(cabinet({}, { python: 100 }))).toEqual(['first']);
     });
-    test('серии дней, меткость, главы, полиглот и рабочий день', () => {
-        const data = cabinet({ activity: { days: { '2026-11-07': 12 }, today: '2026-11-08', current: 3, best: 7 }, stats: { attempts: 9, solvedChecks: 9, firstTrySolved: 5, lastAttemptAt: 1 } }, { blocks: 1, lua: 1, python: 1 });
+    test('награды за самостоятельность, исправленные ошибки, свой код и первую проверку без помощи', () => {
+        const ids = earnedIds(cabinet({ stats: honest({ solvedNoHelp: 15, solvedAfterFix: 10, solvedOwn: 3, firstTryClean: 5 }) }, { python: 20 }));
+        expect(ids).toEqual(expect.arrayContaining(['self-3', 'self-15', 'fix-1', 'fix-10', 'own-3', 'clean']));
+        expect(ids).not.toContain('self-40');
+        expect(ids).not.toContain('fix-30');
+        expect(ids).not.toContain('own-15');
+    });
+    test('зачёты по показанному решению наград не дают, а «с первого раза» без учёта помощи не считается', () => {
+        const ids = earnedIds(cabinet({ stats: { attempts: 50, solvedChecks: 50, firstTrySolved: 50, lastAttemptAt: 1, honest: { solvedNoHelp: 0, firstTryClean: 0, solvedAfterFix: 0, solvedOwn: 0, solvedWithSolution: 50 } } }, { python: 50 }));
+        expect(ids).toEqual(['first']);
+    });
+    test('серии дней, главы и полиглот', () => {
+        const data = cabinet({ activity: { days: { '2026-11-07': 12 }, today: '2026-11-08', current: 3, best: 7 } }, { blocks: 1, lua: 1, python: 1 });
         const ids = earnedIds(data, 1);
-        expect(ids).toEqual(expect.arrayContaining(['streak3', 'streak7', 'clean', 'chapter-1', 'polyglot', 'busy']));
+        expect(ids).toEqual(expect.arrayContaining(['streak3', 'streak7', 'chapter-1', 'polyglot']));
         expect(ids).not.toContain('streak14');
+    });
+    test('очки опыта: самостоятельная миссия весит больше, по решению — ноль', () => {
+        expect(experiencePoints(cabinet({}, { python: 10 }))).toBe(10);
+        expect(experiencePoints(cabinet({ stats: honest({ solvedNoHelp: 4, solvedOwn: 2, solvedAfterFix: 1, solvedWithSolution: 3 }) }, { python: 10 }))).toBe(7 + 4 + 2 + 1);
     });
     test('награда за язык только когда пройден весь язык', () => {
         expect(earnedIds(cabinet({}, { lua: 92 }))).not.toContain('track-lua');
@@ -72,20 +87,20 @@ describe('рисунки медалей', () => {
         expect(renderMedal({ tier: 'bronze', glyph: 'drone', earned: true, label: 'a"b' })).toContain('aria-label="a&quot;b"');
     });
     test('все значки рисуются', () => {
-        for (const glyph of ['drone', 'num10', 'num25', 'num50', 'num100', 'flame', 'target', 'book', 'globe', 'bolt', 'blocks', 'moon', 'code'] as const) {
+        for (const glyph of ['drone', 'num10', 'num25', 'num50', 'num100', 'flame', 'target', 'book', 'globe', 'bolt', 'blocks', 'moon', 'code', 'star', 'lens', 'fork'] as const) {
             expect({ glyph, svg: renderMedal({ tier: 'gold', glyph, earned: true, label: glyph }).length > 800 }).toEqual({ glyph, svg: true });
         }
     });
 });
 
 describe('звания', () => {
-    test('звание растёт с числом миссий', () => {
+    test('звание растёт с очками опыта', () => {
         expect(rankFor(0)).toMatchObject({ index: 0, title: 'Новичок' });
-        expect(rankFor(5).title).toBe('Курсант');
-        expect(rankFor(59).title).toBe('Пилот');
-        expect(rankFor(60).title).toBe('Штурман');
+        expect(rankFor(8).title).toBe('Курсант');
+        expect(rankFor(99).title).toBe('Пилот');
+        expect(rankFor(100).title).toBe('Штурман');
         expect(rankFor(500)).toMatchObject({ index: RANKS.length - 1, next: null });
-        expect(rankFor(4).next).toEqual({ title: 'Курсант', need: 1 });
+        expect(rankFor(7).next).toEqual({ title: 'Курсант', need: 1 });
     });
     test('эмблема звания рисуется для всех ступеней', () => {
         for (let index = 0; index < RANKS.length; index += 1) expect(renderRankBadge(index)).toContain('<svg');

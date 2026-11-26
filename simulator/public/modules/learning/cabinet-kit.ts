@@ -2,7 +2,7 @@
  * Общие части личных кабинетов ученика и учителя: экранирование, значки, даты, календарь активности, достижения
  * и перехват фокуса в окне. DOM здесь только в двух функциях (focus trap и календарь возвращает строку).
  */
-import { TRACK_NAMES, type AccountTrack, type CabinetData } from './account.js';
+import { TRACK_NAMES, type AccountTrack, type CabinetData, type HonestStats } from './account.js';
 import { questGroups, type Quest } from './quests.js';
 import type { Glyph, Tier } from './achievement-art.js';
 
@@ -132,32 +132,50 @@ export function completedChapters(data: CabinetData, questsFor: (track: AccountT
     return count;
 }
 
-/** Достижения считаются из того, что уже есть в кабинете; новых данных они не требуют. */
+const NO_HONEST: HonestStats = { solvedNoHelp: 0, firstTryClean: 0, solvedAfterFix: 0, solvedOwn: 0, solvedWithSolution: 0 };
+const missionsDone = (data: CabinetData): number => (Object.keys(data.progress) as AccountTrack[]).reduce((sum, key) => sum + Object.keys(data.progress[key]).length, 0);
+
+/**
+ * Очки опыта для званий: каждая пройденная миссия — 1 очко; без подсказки и решения +1; своим кодом +1; после своей ошибки,
+ * найденной и исправленной без решения, +1. Миссия, пройденная по показанному решению, очков не даёт.
+ */
+export function experiencePoints(data: CabinetData): number {
+    const honest = data.stats.honest ?? NO_HONEST;
+    return Math.max(0, missionsDone(data) - honest.solvedWithSolution) + honest.solvedNoHelp + honest.solvedOwn + honest.solvedAfterFix;
+}
+
+/**
+ * Достижения считаются из того, что уже есть в кабинете. Главные награды — за то, как решена миссия: сам, своим кодом,
+ * исправив свою ошибку. Зачёт после «Показать решение» в них не идёт; скорость и число нажатий «Проверить» не награждаются.
+ */
 export function computeAchievements(data: CabinetData, totals: Record<AccountTrack, number>, chapters = 0): Achievement[] {
     const keys = Object.keys(totals) as AccountTrack[];
     const counts = keys.reduce((acc, key) => ({ ...acc, [key]: Object.keys(data.progress[key]).length }), {} as Record<AccountTrack, number>);
     const all = keys.reduce((sum, key) => sum + counts[key], 0);
     const languages = keys.filter((key) => counts[key] > 0).length;
-    const busiest = Math.max(0, ...Object.values(data.activity.days));
+    const honest = data.stats.honest ?? NO_HONEST;
     const item = (id: string, tier: Tier, glyph: Glyph, title: string, text: string, value: number, goal: number): Achievement => ({
         id, tier, glyph, title, text, earned: value >= goal, progress: `${Math.min(value, goal)} из ${goal}`, fraction: Math.min(1, value / Math.max(1, goal))
     });
     const trackGlyph: Record<AccountTrack, Glyph> = { blocks: 'blocks', lua: 'moon', python: 'code', sdk2: 'bolt', bricks: 'drone' };
     return [
         item('first', 'bronze', 'drone', 'Первый полёт', 'Пройдите первую миссию.', all, 1),
-        item('ten', 'bronze', 'num10', 'Десять миссий', 'Пройдите десять миссий на любом языке.', all, 10),
-        item('twenty-five', 'silver', 'num25', 'Двадцать пять', 'Пройдите двадцать пять миссий.', all, 25),
-        item('fifty', 'silver', 'num50', 'Пятьдесят миссий', 'Пройдите пятьдесят миссий.', all, 50),
-        item('hundred', 'gold', 'num100', 'Сотня', 'Пройдите сто миссий: это уже настоящий опыт.', all, 100),
+        item('self-3', 'bronze', 'star', 'Сам справился', 'Пройдите три миссии без подсказки и без готового решения.', honest.solvedNoHelp, 3),
+        item('self-15', 'silver', 'star', 'Без шпаргалок', 'Пятнадцать миссий без подсказки и без готового решения.', honest.solvedNoHelp, 15),
+        item('self-40', 'gold', 'star', 'Сам себе штурман', 'Сорок миссий без подсказки и без готового решения.', honest.solvedNoHelp, 40),
+        item('fix-1', 'bronze', 'lens', 'Нашёл ошибку', 'Проверка не прошла, а вы сами нашли причину и исправили программу, не открывая решение.', honest.solvedAfterFix, 1),
+        item('fix-10', 'silver', 'lens', 'Отладчик', 'Десять миссий, где вы сами нашли и исправили свою ошибку.', honest.solvedAfterFix, 10),
+        item('fix-30', 'gold', 'lens', 'Охотник за ошибками', 'Тридцать миссий, исправленных своими силами.', honest.solvedAfterFix, 30),
+        item('own-3', 'silver', 'fork', 'Свой путь', 'Три миссии, решённые своим кодом: не так, как в образце.', honest.solvedOwn, 3),
+        item('own-15', 'gold', 'fork', 'Изобретатель', 'Пятнадцать миссий, решённых по-своему.', honest.solvedOwn, 15),
+        item('clean', 'silver', 'target', 'С первого раза', 'Пять миссий с первой проверки, без подсказки и без решения.', honest.firstTryClean, 5),
+        item('clean-25', 'gold', 'target', 'Меткий глаз', 'Двадцать пять миссий с первой проверки, без подсказки и без решения.', honest.firstTryClean, 25),
+        item('chapter-1', 'bronze', 'book', 'Глава закрыта', 'Пройдите все миссии одной главы.', chapters, 1),
+        item('chapter-5', 'silver', 'book', 'Пять глав', 'Закройте пять глав целиком.', chapters, 5),
         item('streak3', 'bronze', 'flame', 'Три дня подряд', 'Занимайтесь три дня подряд.', data.activity.best, 3),
         item('streak7', 'silver', 'flame', 'Неделя без пропусков', 'Занимайтесь семь дней подряд.', data.activity.best, 7),
         item('streak14', 'gold', 'flame', 'Две недели подряд', 'Занимайтесь четырнадцать дней подряд.', data.activity.best, 14),
-        item('clean', 'silver', 'target', 'Сразу с первого раза', 'Пройдите пять миссий с первой проверки.', data.stats.firstTrySolved, 5),
-        item('clean-25', 'gold', 'target', 'Меткий глаз', 'Пройдите двадцать пять миссий с первой проверки.', data.stats.firstTrySolved, 25),
-        item('chapter-1', 'bronze', 'book', 'Глава закрыта', 'Пройдите все миссии одной главы.', chapters, 1),
-        item('chapter-5', 'silver', 'book', 'Пять глав', 'Закройте пять глав целиком.', chapters, 5),
-        item('polyglot', 'silver', 'globe', 'Полиглот', 'Пройдите хотя бы одну миссию в трёх разных треках (Blockly, Lua, Python, Мини 2).', languages, 3),
-        item('busy', 'bronze', 'bolt', 'Рабочий день', 'Сделайте десять действий (проверок и зачётов) за один день.', busiest, 10),
+        item('polyglot', 'silver', 'globe', 'Полиглот', 'Пройдите хотя бы одну миссию в трёх разных треках.', languages, 3),
         ...keys.map((key) => item(`track-${key}`, 'brand', trackGlyph[key], `${TRACK_LABELS[key]} пройден`, `Пройдите все миссии ${TRACK_LABELS[key]}.`, counts[key], Math.max(1, totals[key])))
     ];
 }

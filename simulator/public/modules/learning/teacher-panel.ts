@@ -12,12 +12,12 @@ import {
     type QuestStats, type StuckStudent, type FailedAttempt, type StudentDetail
 } from './account.js';
 import { renderMedal, renderRankBadge, rankFor } from './achievement-art.js';
-import { ago, downloadText, esc, fmtDate, fmtDateTime, fmtDuration, groupTheme, ICON, initials, plural, renderCalendar, TRACK_LABELS, trapFocus, completedChapters, computeAchievements } from './cabinet-kit.js';
+import { ago, downloadText, esc, fmtDate, fmtDateTime, fmtDuration, groupTheme, ICON, initials, plural, renderCalendar, TRACK_LABELS, trapFocus, completedChapters, computeAchievements, experiencePoints } from './cabinet-kit.js';
 import { openOwnCabinet } from './account-ui.js';
 import { questGroups } from './quests.js';
 import { createQuestCache, trackTotals } from './tracks.js';
 import {
-    countByStatus, credentialsReport, filterStudents, matrixReport, sortStudents, STATUS_LABELS, studentStatus, summaryReport, troubleScore,
+    countByStatus, credentialsReport, filterStudents, matrixReport, sortStudents, STATUS_LABELS, studentStatus, summaryReport, troubleScore, copiedShare,
     type SortKey, type StatusFilter, type StudentFilter, type StudentStatus
 } from './teacher-report.js';
 
@@ -366,10 +366,13 @@ function renderStudent(): string {
                 ${studentCab ? (() => {
                     const list = computeAchievements(studentCab, totals(), completedChapters(studentCab, questsFor));
                     const done = ACCOUNT_TRACKS.reduce((sum, key) => sum + Object.keys(studentCab!.progress[key]).length, 0);
-                    const rank = rankFor(done);
+                    const points = experiencePoints(studentCab);
+                    const rank = rankFor(points);
                     const earned = list.filter((item) => item.earned);
+                    const honest = studentCab.stats.honest;
                     return `<section class="cab-block cabt-awards" aria-labelledby="cabt-awd-h"><h3 id="cabt-awd-h">Звание и награды</h3>
-                        <div class="cab-rank cab-rank--compact">${renderRankBadge(rank.index, 44)}<div><strong>${esc(rank.title)}</strong><span class="cab-muted">${done} ${plural(done, 'миссия', 'миссии', 'миссий')} · наград ${earned.length} из ${list.length}</span></div></div>
+                        <div class="cab-rank cab-rank--compact">${renderRankBadge(rank.index, 44)}<div><strong>${esc(rank.title)}</strong><span class="cab-muted">${done} ${plural(done, 'миссия', 'миссии', 'миссий')} · ${points} ${plural(points, 'очко', 'очка', 'очков')} опыта · наград ${earned.length} из ${list.length}</span></div></div>
+                        ${honest ? `<p class="cab-hint">С новыми проверками: сам, без подсказки — ${honest.solvedNoHelp}; исправил свою ошибку — ${honest.solvedAfterFix}; своим кодом — ${honest.solvedOwn}; по показанному решению — ${honest.solvedWithSolution}.</p>` : ''}
                         <div class="cabt-medals">${list.map((item) => `<span class="cabt-medal${item.earned ? ' is-earned' : ''}" title="${esc(item.title)}: ${item.earned ? 'получено' : item.progress}">${renderMedal({ tier: item.tier, glyph: item.glyph, earned: item.earned, fraction: item.fraction, label: `${item.title}: ${item.earned ? 'получено' : item.progress}`, size: 46 })}</span>`).join('')}</div></section>`;
                 })() : ''}
                 ${studentCab ? `<section class="cab-block" aria-labelledby="cabt-act-h"><h3 id="cabt-act-h">Активность</h3>${renderCalendar(studentCab.activity.days, studentCab.activity.today)}
@@ -422,16 +425,25 @@ function renderImprove(): string {
         const worst = scored.filter((item) => item.score !== null && item.score > 0).sort((a, b) => b.score! - a.score!).slice(0, 5);
         const roles = (['guest', 'student', 'teacher'] as const).map((key) => ({ key, label: { guest: 'гости', student: 'ученики', teacher: 'учителя' }[key], count: m.roles[key] ?? 0 })).filter((item) => item.count);
         const sorted = [...scored].sort((a, b) => (b.score ?? -1) - (a.score ?? -1) || b.row.opens - a.row.opens);
+        const copied = m.quests.map((row) => ({ row, share: copiedShare(row) })).filter((item) => item.share !== null && item.share > 0)
+            .sort((a, b) => b.share! - a.share! || b.row.passes - a.row.passes).slice(0, 5);
+        const checked = m.quests.reduce((sum, row) => ({ passes: sum.passes + row.passes, shown: sum.shown + row.passShown, own: sum.own + row.passOwn, first: sum.first + row.passFirstTry }), { passes: 0, shown: 0, own: 0, first: 0 });
         body = `<p class="cab-lead">За ${m.days} ${plural(m.days, 'день', 'дня', 'дней')}: ${m.sessions} ${plural(m.sessions, 'вкладка', 'вкладки', 'вкладок')} с работой в симуляторе${roles.length ? `. Запусков: ${roles.map((item) => `${item.label} — ${item.count}`).join(', ')}` : ''}. Карту заданий открывали ${m.mapOpens} ${plural(m.mapOpens, 'раз', 'раза', 'раз')}, личный кабинет — ${m.cabinetOpens}.</p>
             <section class="cab-block" aria-labelledby="cabt-worst-h"><h3 id="cabt-worst-h">Что стоит переписать в первую очередь</h3>
             ${worst.length ? `<ol class="cabt-worst">${worst.map(({ row, score }) => `<li><div><strong>${TRACK_LABELS[row.track]} · ${esc(titleOf(row.track, row.questId))}</strong>
                 <p class="cab-muted">Открывали ${row.opens} ${plural(row.opens, 'раз', 'раза', 'раз')}, ушли без зачёта ${row.leaves}, подсказку открывали ${row.hints}. ${row.medianLeaveSeconds !== null ? `Уходят обычно через ${fmtDuration(row.medianLeaveSeconds)}.` : ''}</p></div>
                 <span class="cabt-score" title="Чем выше, тем чаще миссию бросают или просят подсказку">${score}</span></li>`).join('')}</ol>` : '<p class="cab-muted">Пока ни одна миссия не выделяется: данных мало или все справляются.</p>'}
             </section>
+            <section class="cab-block" aria-labelledby="cabt-copy-h"><h3 id="cabt-copy-h">Где берут готовое решение</h3>
+            ${checked.passes ? `<p class="cab-muted">Зачётов по проверкам: ${checked.passes}. После «Показать решение» — ${checked.shown}, своим кодом (не эталон и не заготовка) — ${checked.own}, с первой проверки без показа решения — ${checked.first}.</p>` : ''}
+            ${copied.length ? `<ol class="cabt-worst">${copied.map(({ row, share }) => `<li><div><strong>${TRACK_LABELS[row.track]} · ${esc(titleOf(row.track, row.questId))}</strong>
+                <p class="cab-muted">Зачётов ${row.passes}, из них после показа решения ${row.passShown}; решение открывали ${row.solutionOpens} ${plural(row.solutionOpens, 'раз', 'раза', 'раз')}, неудачных проверок ${row.fails}.</p></div>
+                <span class="cabt-score" title="Доля зачётов после «Показать решение», %">${share}%</span></li>`).join('')}</ol>` : '<p class="cab-muted">Пока не видно: нужно хотя бы три зачёта на миссии после обновления метрики.</p>'}
+            </section>
             <section class="cab-block" aria-labelledby="cabt-all-h"><h3 id="cabt-all-h">Все миссии</h3>
-            <div class="cabt-tablewrap"><table class="cabt-table cabt-table--plain"><thead><tr><th scope="col">Миссия</th><th scope="col">Открытий</th><th scope="col">Подсказки</th><th scope="col">Прошли</th><th scope="col">Ушли</th><th scope="col">Время до зачёта</th><th scope="col">Время до ухода</th><th scope="col">Трудность</th></tr></thead>
-            <tbody>${sorted.map(({ row, score }) => `<tr><td>${TRACK_LABELS[row.track]} · ${esc(titleOf(row.track, row.questId))}</td><td class="cab-num">${row.opens}</td><td class="cab-num">${row.hints}</td><td class="cab-num">${row.done}</td><td class="cab-num">${row.leaves}</td><td class="cab-num">${fmtDuration(row.medianDoneSeconds)}</td><td class="cab-num">${fmtDuration(row.medianLeaveSeconds)}</td><td class="cab-num">${score === null ? '<span class="cab-muted" title="Меньше трёх открытий">мало данных</span>' : score}</td></tr>`).join('')}</tbody></table></div></section>
-            <p class="cab-hint">Метрика анонимна: в ней нет имён, логинов и кода, только название события, миссия, время и случайный номер вкладки. «Трудность» — доля тех, кто ушёл без зачёта, плюс доля открывших подсказку; для миссий, открытых меньше трёх раз, не считается.</p>`;
+            <div class="cabt-tablewrap"><table class="cabt-table cabt-table--plain"><thead><tr><th scope="col">Миссия</th><th scope="col">Открытий</th><th scope="col">Подсказки</th><th scope="col">Решение показано</th><th scope="col">Прошли</th><th scope="col">Своим кодом</th><th scope="col">Ушли</th><th scope="col">Время до зачёта</th><th scope="col">Время до ухода</th><th scope="col">Трудность</th></tr></thead>
+            <tbody>${sorted.map(({ row, score }) => `<tr><td>${TRACK_LABELS[row.track]} · ${esc(titleOf(row.track, row.questId))}</td><td class="cab-num">${row.opens}</td><td class="cab-num">${row.hints}</td><td class="cab-num">${row.solutionOpens}</td><td class="cab-num">${row.done}</td><td class="cab-num">${row.passOwn}</td><td class="cab-num">${row.leaves}</td><td class="cab-num">${fmtDuration(row.medianDoneSeconds)}</td><td class="cab-num">${fmtDuration(row.medianLeaveSeconds)}</td><td class="cab-num">${score === null ? '<span class="cab-muted" title="Меньше трёх открытий">мало данных</span>' : score}</td></tr>`).join('')}</tbody></table></div></section>
+            <p class="cab-hint">Метрика анонимна: в ней нет имён, логинов и кода, только название события, миссия, время и случайный номер вкладки; о проверке — исход, совпал ли код с эталоном или заготовкой и показывали ли решение (сам код не передаётся). «Трудность» — доля тех, кто ушёл без зачёта, плюс доля открывших подсказку; для миссий, открытых меньше трёх раз, не считается.</p>`;
     }
     return `<div class="cabt-toolbar"><div class="cab-seg" role="tablist" aria-label="Период">${periods}</div></div>${body}`;
 }

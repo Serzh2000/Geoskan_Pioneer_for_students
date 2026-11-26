@@ -4,7 +4,7 @@
  * Все цвета лежат в самом рисунке: медаль одинаково читается в тёмной и светлой теме.
  */
 export type Tier = 'bronze' | 'silver' | 'gold' | 'brand';
-export type Glyph = 'drone' | 'num10' | 'num25' | 'num50' | 'num100' | 'flame' | 'target' | 'book' | 'globe' | 'bolt' | 'blocks' | 'moon' | 'code';
+export type Glyph = 'drone' | 'num10' | 'num25' | 'num50' | 'num100' | 'flame' | 'target' | 'book' | 'globe' | 'bolt' | 'blocks' | 'moon' | 'code' | 'star' | 'lens' | 'fork';
 
 const METALS: Record<Tier, { light: string; mid: string; dark: string; rim: string; ink: string }> = {
     bronze: { light: '#f0b27a', mid: '#cd7f32', dark: '#8a4b1a', rim: '#ffd4a8', ink: '#4a2508' },
@@ -59,6 +59,12 @@ function glyphMarkup(glyph: Glyph, ink: string, light: string): string {
             return `<path d="M33 31A15 15 0 1 1 20 9a12 12 0 0 0 13 22z" ${fill}/><circle cx="35" cy="12" r="4.500" ${fill}/>`;
         case 'code':
             return `<path d="M17 13L6 24l11 11M31 13l11 11-11 11M27 9L21 39" ${stroke}/>`;
+        case 'star':
+            return `<path d="M24 6l5.300 11.200 12.200 1.600-9 8.400 2.300 12.100L24 33.300l-10.800 6 2.300-12.100-9-8.400 12.200-1.600z" ${fill}/>`;
+        case 'lens':
+            return `<circle cx="20" cy="20" r="11" ${stroke}/><path d="M28 28l11 11" ${stroke}/><path d="M15 20h10M20 15v10" ${stroke}/>`;
+        case 'fork':
+            return `<circle cx="14" cy="38" r="4" ${fill}/><circle cx="14" cy="10" r="4" ${fill}/><circle cx="35" cy="14" r="4" ${fill}/><path d="M14 34V14M14 30c0-8 21-6 21-12" ${stroke}/>`;
     }
 }
 
@@ -107,22 +113,25 @@ export function renderMedal({ tier, glyph, earned, fraction = 0, label, size = 9
     </svg>`;
 }
 
-/** Звания по числу пройденных миссий: чем больше, тем больше шевронов в эмблеме. */
+/**
+ * Звания по очкам опыта (experiencePoints в cabinet-kit): миссия, решённая самостоятельно, даёт больше, чем пройденная
+ * по показанному решению. Чем выше звание, тем больше шевронов в эмблеме.
+ */
 export const RANKS: ReadonlyArray<{ from: number; title: string }> = [
     { from: 0, title: 'Новичок' },
-    { from: 5, title: 'Курсант' },
-    { from: 15, title: 'Стажёр' },
-    { from: 30, title: 'Пилот' },
-    { from: 60, title: 'Штурман' },
-    { from: 100, title: 'Командир звена' },
-    { from: 180, title: 'Мастер полётов' }
+    { from: 8, title: 'Курсант' },
+    { from: 25, title: 'Стажёр' },
+    { from: 50, title: 'Пилот' },
+    { from: 100, title: 'Штурман' },
+    { from: 180, title: 'Командир звена' },
+    { from: 300, title: 'Мастер полётов' }
 ];
 
-export function rankFor(done: number): { index: number; title: string; next: { title: string; need: number } | null } {
+export function rankFor(points: number): { index: number; title: string; next: { title: string; need: number } | null } {
     let index = 0;
-    RANKS.forEach((rank, i) => { if (done >= rank.from) index = i; });
+    RANKS.forEach((rank, i) => { if (points >= rank.from) index = i; });
     const next = RANKS[index + 1];
-    return { index, title: RANKS[index].title, next: next ? { title: next.title, need: next.from - done } : null };
+    return { index, title: RANKS[index].title, next: next ? { title: next.title, need: next.from - points } : null };
 }
 
 /** Эмблема звания: щит и шевроны по числу ступеней. */

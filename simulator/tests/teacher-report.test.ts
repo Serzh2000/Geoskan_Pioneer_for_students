@@ -1,6 +1,6 @@
 /** Кабинет учителя: статусы учеников, фильтры, сортировка и CSV. */
 import type { OverviewStudent } from '../public/modules/learning/account.js';
-import { countByStatus, csvCell, filterStudents, matrixReport, sortStudents, studentStatus, summaryReport, toCsv, troubleScore } from '../public/modules/learning/teacher-report.js';
+import { countByStatus, csvCell, filterStudents, matrixReport, sortStudents, studentStatus, summaryReport, toCsv, troubleScore, copiedShare } from '../public/modules/learning/teacher-report.js';
 
 const NOW = new Date('2026-03-10T12:00:00').getTime();
 const HOUR = 3600_000;
@@ -21,12 +21,13 @@ describe('статус ученика', () => {
         expect(studentStatus(student({ fullName: 'В', lastActiveAt: NOW - 2 * DAY, counts: { blocks: 0, lua: 3, python: 0, sdk2: 0, bricks: 0 } }), NOW)).toBe('active');
         expect(studentStatus(student({ fullName: 'Г', lastActiveAt: NOW - 9 * DAY, counts: { blocks: 0, lua: 3, python: 0, sdk2: 0, bricks: 0 } }), NOW)).toBe('away');
         expect(studentStatus(student({ fullName: 'Д' }), NOW)).toBe('new');
+        expect(studentStatus(student({ fullName: 'Е', lastActiveAt: NOW - HOUR }), NOW)).toBe('new');   // только вошёл, ничего не делал
         expect(studentStatus(student({ fullName: 'Е', lastActiveAt: NOW - 20 * DAY, attemptsTotal: 2 }), NOW)).toBe('away');
     });
 
     test('счётчики по статусам', () => {
-        const list = [student({ fullName: 'А' }), student({ fullName: 'Б' }), student({ fullName: 'В', lastActiveAt: NOW - HOUR })];
-        expect(countByStatus(list, NOW)).toEqual({ stuck: 0, today: 1, active: 0, away: 0, new: 2 });
+        const list = [student({ fullName: 'А' }), student({ fullName: 'Б' }), student({ fullName: 'В', lastActiveAt: NOW - HOUR, attemptsTotal: 1 }), student({ fullName: 'Г', lastActiveAt: NOW - HOUR })];
+        expect(countByStatus(list, NOW)).toEqual({ stuck: 0, today: 1, active: 0, away: 0, new: 3 });
     });
 });
 
@@ -77,10 +78,15 @@ describe('CSV', () => {
 });
 
 describe('где миссию стоит переписать', () => {
-    const row = (patch: object) => ({ track: 'lua' as const, questId: 'q', opens: 10, sessions: 5, hints: 0, done: 0, leaves: 0, medianDoneSeconds: null, medianLeaveSeconds: null, ...patch });
+    const row = (patch: object) => ({ track: 'lua' as const, questId: 'q', opens: 10, sessions: 5, hints: 0, done: 0, leaves: 0, medianDoneSeconds: null, medianLeaveSeconds: null,
+        solutionOpens: 0, checks: 0, fails: 0, passes: 0, passShown: 0, passOwn: 0, passFirstTry: 0, ...patch });
     test('оценка растёт с долей ушедших и просивших подсказку; на малых данных не считается', () => {
         expect(troubleScore(row({ leaves: 8, hints: 6 }))).toBeGreaterThan(troubleScore(row({ leaves: 1, hints: 1 }))!);
         expect(troubleScore(row({}))).toBe(0);
         expect(troubleScore(row({ opens: 2, leaves: 2 }))).toBeNull();
+    });
+    test('доля зачётов после показа решения; меньше трёх зачётов — не считается', () => {
+        expect(copiedShare(row({ passes: 4, passShown: 3 }))).toBe(75);
+        expect(copiedShare(row({ passes: 2, passShown: 2 }))).toBeNull();
     });
 });

@@ -80,3 +80,29 @@ describe('промежуточные опыты', () => {
         expect(cabinet.stats.firstTrySolved).toBe(1);
     });
 });
+
+describe('честные зачёты для наград', () => {
+    test('помощь, своя ошибка и свой код считаются по первому зачёту миссии; старые записи без помощи не в счёт', async () => {
+        const { pupil } = await makeApp();
+        const at = (questId: string, body: Record<string, unknown>) => send(pupil, { questId, ...body });
+        await at('academy-001', { solved: true, help: 'none', origin: 'ref' });                       // сам, с первой проверки
+        await at('academy-002', { solved: false, help: 'none', origin: 'own' });
+        await at('academy-002', { solved: true, help: 'none', origin: 'own' });                       // сам исправил, своим кодом
+        await at('academy-003', { solved: false, help: 'hint', origin: 'own' });
+        await at('academy-003', { solved: true, help: 'hint', origin: 'ref' });                       // с подсказкой, но ошибку исправил сам
+        await at('academy-004', { solved: false, help: 'none' });
+        await at('academy-004', { solved: true, help: 'shown', origin: 'ref' });                      // по показанному решению
+        await at('academy-005', { solved: true });                                                    // запись без помощи (как до 26.11)
+        await at('academy-006', { solved: false, partial: true, help: 'none' });
+        await at('academy-006', { solved: true, help: 'none', origin: 'ref' });                       // опыт не ошибка: с первой проверки
+        const cabinet = (await pupil.get('/api/me/cabinet')).body;
+        expect(cabinet.stats.honest).toEqual({ solvedNoHelp: 3, firstTryClean: 2, solvedAfterFix: 2, solvedOwn: 1, solvedWithSolution: 1 });
+    });
+
+    test('незнакомые значения помощи и происхождения кода не сохраняются', () => {
+        const record = AttemptLog.sanitize({ userId: 'u', name: 'Имя', track: 'lua', questId: 'q', body: { solved: true, help: 'всё', origin: 'чужой' } });
+        expect(record.help).toBeUndefined();
+        expect(record.origin).toBeUndefined();
+        expect(AttemptLog.sanitize({ userId: 'u', name: 'Имя', track: 'lua', questId: 'q', body: { solved: true, help: 'shown', origin: 'own' } })).toMatchObject({ help: 'shown', origin: 'own' });
+    });
+});

@@ -27,7 +27,7 @@ import { handleInviteLink, watchPendingJoin } from './invite-link.js';
 import { watchConsent } from './consent-gate.js';
 import { countUnfilledBlanks, unfilledBlanksMessage } from './blanks.js';
 import { openTeacherPanel } from './teacher-panel.js';
-import { openStudentCabinet } from './student-cabinet.js';
+import { announceAwards, openStudentCabinet } from './student-cabinet.js';
 import { getAppMode, onAppModeChange, setAppMode, type AppMode } from './mode.js';
 import { buildTrackQuests } from './tracks.js';
 import { applyLearningDrone, ensureMini2Drone } from './mini2-drone.js';
@@ -37,7 +37,7 @@ import { showTrackPicker, type PickerProgress } from './track-picker.js';
 import { ensurePyodide, isPyodideReady } from '../python/pyodide-loader.js';
 import { missingBricksBlocks } from '../ui/mission-guide/mini2/bricks-missions.js';
 import {
-    clampStep, completeQuest, countDone, currentQuest, emptyProgress, INTRO_STEP, lastStepIndex,
+    clampStep, codeOrigin, completeQuest, countDone, currentQuest, emptyProgress, INTRO_STEP, lastStepIndex,
     loadProgress, nextQuest, QUEST_DRAFT_STORAGE_PREFIX, QUEST_PROGRESS_STORAGE_KEY, questGroups, questStatus,
     requiredBlockChecklist, saveProgress, selectQuest,
     type Quest, type QuestProgress
@@ -70,6 +70,16 @@ let step = INTRO_STEP;
 let hintOpen = false;
 /** Когда открыта текущая миссия: для анонимной метрики (сколько времени ушло, где ушли). */
 let questOpenedAt = 0;
+/** На этой миссии (с её открытия) ученик нажимал «Показать решение»: так метрика отличает сданное готовое решение от своего. */
+let solutionShown = false;
+/** Самая сильная помощь на миссии за эту вкладку: подсказка, потом показанное решение. Ключ — трек и миссия; переоткрытие миссии помощь не стирает. */
+const helpUsed = new Map<string, 'hint' | 'shown'>();
+const helpKey = (questId: string) => `${track}:${questId}`;
+function noteHelp(questId: string, level: 'hint' | 'shown'): void {
+    if (helpUsed.get(helpKey(questId)) !== 'shown') helpUsed.set(helpKey(questId), level);
+}
+/** Секунды с открытия текущей миссии; 0, если время не идёт. */
+const secondsOnQuest = (): number => (questOpenedAt ? Math.round((Date.now() - questOpenedAt) / 1000) : 0);
 let hudCollapsed = false;
 let checking = false;
 let checkToken = 0;
@@ -356,6 +366,7 @@ async function openQuest(quest: Quest): Promise<void> {
     noteQuestLeft();
     trackEvent('quest_open', { track, questId: quest.id });
     questOpenedAt = Date.now();
+    solutionShown = false;
     saveDraft();
     checkToken++;
     checking = false;
@@ -574,9 +585,12 @@ function renderHud(direction: 'forward' | 'back' = 'forward'): void {
     on('[data-quest-map]', showMap);
     on('[data-quest-next]', () => goToStep(step + 1));
     on('[data-quest-prev]', () => goToStep(step - 1));
-    on('[data-quest-hint]', () => { hintOpen = !hintOpen; if (hintOpen && activeQuest) trackEvent('hint_open', { track, questId: activeQuest.id }); renderHud(); });
+    on('[data-quest-hint]', () => { hintOpen = !hintOpen; if (hintOpen && activeQuest) { trackEvent('hint_open', { track, questId: activeQuest.id, value: secondsOnQuest() }); noteHelp(activeQuest.id, 'hint'); } renderHud(); });
     on('[data-quest-check]', () => { void checkQuest(); });
     on('[data-quest-solution]', () => {
+        trackEvent('solution_open', { track, questId: quest.id, value: secondsOnQuest() });
+        solutionShown = true;
+        noteHelp(quest.id, 'shown');
         void showSolution(quest).then(() => {
             feedback = { kind: 'info', title: 'Решение загружено в редактор', lines: ['Разберите его и нажмите «Проверить полёт».'] };
             renderHud();
@@ -733,22 +747,30 @@ async function runFlightCheck(quest: Quest): Promise<void> {
         if (token !== checkToken) return;
         checking = false;
         if (academy && [5, 54, 107].includes(academy.number) && !result.diagnostics.some((item) => item.kind === 'error')) repeatedExperiments.set(trialKey, code);
+        // Правильный промежуточный опыт миссии из нескольких запусков («Опыт записан») не ошибка: в журнал он идёт с пометкой.
+        const partial = !result.solved && !result.diagnostics.some((item) => item.kind === 'error') && result.diagnostics.some((item) => item.kind === 'info');
+        const origin = isBlocklyEditorEnabled() ? 'none' : codeOrigin(code, quest, textLanguage());
+        const help = helpUsed.get(helpKey(quest.id)) ?? 'none';
+        let attemptSaved: Promise<void> = Promise.resolve();
         if (getUser()?.role === 'student') {
-            // Правильный промежуточный опыт миссии из нескольких запусков («Опыт записан») не ошибка: в журнал он идёт с пометкой.
-            const partial = !result.solved && !result.diagnostics.some((item) => item.kind === 'error') && result.diagnostics.some((item) => item.kind === 'info');
-            void reportAttempt({ track, questId: quest.id, solved: result.solved, partial, titles: result.diagnostics.filter((item) => item.kind !== 'success').map((item) => item.title), code });
+            attemptSaved = reportAttempt({ track, questId: quest.id, solved: result.solved, partial, help, origin, titles: result.diagnostics.filter((item) => item.kind !== 'success').map((item) => item.title), code });
         }
+        // Анонимно: исход проверки, чей код (эталон, заготовка, свой) и было ли показано решение. Сам код в метрику не идёт.
+        trackEvent('quest_check', { track, questId: quest.id, value: secondsOnQuest(), detail: `${result.solved ? 'pass' : partial ? 'partial' : 'fail'}.${origin}${solutionShown ? '.shown' : ''}` });
         if (result.academyTrial) {
             const trials = experimentTrials.get(trialKey) || new Set<string>();
             trials.add(result.academyTrial);
             experimentTrials.set(trialKey, trials);
         }
         if (result.solved) {
-            trackEvent('quest_done', { track, questId: quest.id, value: questOpenedAt ? Math.round((Date.now() - questOpenedAt) / 1000) : 0 });
+            trackEvent('quest_done', { track, questId: quest.id, value: secondsOnQuest() });
             questOpenedAt = 0;
             progress = completeQuest(quests, progress, quest.id);
             persist();
-            if (getUser()?.role === 'student') void reportCompletion(track, quest.id);
+            if (getUser()?.role === 'student') {
+                // Новые награды показываем в окне успеха, когда сервер уже записал зачёт и проверку.
+                void Promise.all([reportCompletion(track, quest.id), attemptSaved]).then(() => announceAwards(el.success));
+            }
             try { storage()?.removeItem(draftKey(quest)); } catch { /* ignore */ }
             renderHud();
             showSuccess(quest);

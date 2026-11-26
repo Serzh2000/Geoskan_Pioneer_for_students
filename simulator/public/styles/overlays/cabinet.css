@@ -451,11 +451,12 @@ tr:hover .cabt-rename, .cabt-rename:focus-visible, .cabt-student__who h3:hover .
 .cab-track[data-track='python'] { --t-hue: 46; }
 .cab-track__ring { --p: 0; position: relative; display: grid; place-items: center; width: 62px; height: 62px; border-radius: 50%; background: conic-gradient(hsl(var(--t-hue) 75% 58%) calc(var(--p) * 1%), hsl(var(--t-hue) 20% 50% / .22) 0); -webkit-mask: radial-gradient(circle at center, transparent 22px, #000 23px); mask: radial-gradient(circle at center, transparent 22px, #000 23px); }
 .cab-track__ring span { display: none; }
-.cab-track__body { display: grid; gap: 4px; min-width: 0; }
+.cab-track__body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; min-width: 0; }
 .cab-track__head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
 .cab-track__head strong { font-size: 16px; color: var(--text-strong); }
 .cab-track__foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-.cab-track__foot .cab-muted { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cab-track__foot .cab-muted { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cab-track__foot .cab-link { flex: none; }
 @media (max-width: 700px) { .cab-next { padding: 20px; } .cab-next__art { right: -30px; } }
 
 /* Профиль */

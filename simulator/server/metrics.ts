@@ -13,7 +13,9 @@ export const METRIC_EVENTS = [
     'session_start',   // открыли симулятор; detail = guest | student | teacher
     'mode_enter',      // вошли в режим; detail = learning | free
     'quest_open',      // открыли миссию
-    'hint_open',       // открыли подсказку
+    'hint_open',       // открыли подсказку; value = секунд с открытия миссии
+    'solution_open',   // нажали «Показать решение»; value = секунд с открытия миссии
+    'quest_check',     // проверили программу; value = секунд с открытия, detail = исход.чей код[.shown] (см. parseCheck)
     'quest_done',      // миссия засчитана; value = секунд с открытия
     'quest_leave',     // ушли с непройденной миссии; value = секунд на ней
     'map_open',        // открыли карту заданий
@@ -56,9 +58,29 @@ const median = (values: number[]): number | null => {
     return sorted.length % 2 ? sorted[mid] : Math.round((sorted[mid - 1] + sorted[mid]) / 2);
 };
 
+/**
+ * detail проверки: `pass|fail|partial` . `ref|starter|own|none` [. `shown`].
+ * ref — сдан код, совпавший с эталоном (без комментариев и пробелов), starter — нетронутая заготовка, own — свой код,
+ * none — блоки или у миссии нет эталона; shown — до этой проверки на миссии нажимали «Показать решение».
+ */
+export function parseCheck(detail: string | undefined): { outcome: 'pass' | 'fail' | 'partial'; origin: 'ref' | 'starter' | 'own' | 'none'; shown: boolean } | null {
+    const match = /^(pass|fail|partial)\.(ref|starter|own|none)(\.shown)?$/.exec(detail ?? '');
+    return match ? { outcome: match[1] as 'pass', origin: match[2] as 'ref', shown: Boolean(match[3]) } : null;
+}
+
 export type QuestMetrics = {
     track: string; questId: string; opens: number; sessions: number; hints: number; done: number; leaves: number;
     medianDoneSeconds: number | null; medianLeaveSeconds: number | null;
+    /** Сколько раз нажимали «Показать решение». */
+    solutionOpens: number;
+    /** Проверок всего и неудачных (промежуточные опыты не считаются неудачами). */
+    checks: number; fails: number;
+    /** Зачётных проверок. */
+    passes: number;
+    /** Зачёты по происхождению кода: после показа решения; своим кодом (не эталон и не заготовка) без показа решения. */
+    passShown: number; passOwn: number;
+    /** Зачёт с первой проверки после открытия миссии, без показа решения. */
+    passFirstTry: number;
 };
 
 export class MetricsLog {
@@ -101,7 +123,8 @@ export class MetricsLog {
             const key = `${event.track}\n${event.questId}`;
             let item = quests.get(key);
             if (!item) {
-                item = { m: { track: event.track!, questId: event.questId!, opens: 0, sessions: 0, hints: 0, done: 0, leaves: 0, medianDoneSeconds: null, medianLeaveSeconds: null }, sids: new Set(), done: [], leave: [] };
+                item = { m: { track: event.track!, questId: event.questId!, opens: 0, sessions: 0, hints: 0, done: 0, leaves: 0, medianDoneSeconds: null, medianLeaveSeconds: null,
+                    solutionOpens: 0, checks: 0, fails: 0, passes: 0, passShown: 0, passOwn: 0, passFirstTry: 0 }, sids: new Set(), done: [], leave: [] };
                 quests.set(key, item);
             }
             return item;
@@ -111,6 +134,8 @@ export class MetricsLog {
         const roles: Record<string, number> = {};
         const features: Record<string, number> = {};
         const tracks: Record<string, number> = {};
+        // Сколько проверок уже было на миссии в этой вкладке с её последнего открытия: для «зачёт с первой проверки».
+        const checksSinceOpen = new Map<string, number>();
         let mapOpens = 0;
         let cabinetOpens = 0;
         for (const event of events) {
@@ -122,7 +147,25 @@ export class MetricsLog {
             if (event.name === 'map_open') mapOpens++;
             if (event.name === 'cabinet_open') cabinetOpens++;
             if (!event.track || !event.questId) continue;
-            if (event.name === 'quest_open') { const item = entry(event); item.m.opens++; item.sids.add(event.sid); }
+            const visit = `${event.sid}\n${event.track}\n${event.questId}`;
+            if (event.name === 'quest_open') { const item = entry(event); item.m.opens++; item.sids.add(event.sid); checksSinceOpen.set(visit, 0); }
+            else if (event.name === 'solution_open') entry(event).m.solutionOpens++;
+            else if (event.name === 'quest_check') {
+                const check = parseCheck(event.detail);
+                if (!check) continue;
+                const item = entry(event);
+                const before = checksSinceOpen.get(visit) ?? 0;
+                checksSinceOpen.set(visit, before + 1);
+                item.m.checks++;
+                if (check.outcome === 'fail') item.m.fails++;
+                if (check.outcome !== 'pass') continue;
+                item.m.passes++;
+                if (check.shown) item.m.passShown++;
+                else {
+                    if (check.origin === 'own') item.m.passOwn++;
+                    if (before === 0) item.m.passFirstTry++;
+                }
+            }
             else if (event.name === 'hint_open') entry(event).m.hints++;
             else if (event.name === 'quest_done') { const item = entry(event); item.m.done++; if (event.value !== undefined) item.done.push(event.value); }
             else if (event.name === 'quest_leave') { const item = entry(event); item.m.leaves++; if (event.value !== undefined) item.leave.push(event.value); }
