@@ -355,3 +355,19 @@ body[data-app-mode='learning'] #sidebar-guide-btn { display: none; }
 .quest-success__award span { font-size: 12.5px; line-height: 1.4; color: var(--text-color); }
 @keyframes quest-award-in { from { opacity: 0; transform: translateY(6px) scale(.98); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .quest-success__awards { animation: none; } }
+
+/* Вопрос-прогноз перед проверкой */
+.quest-predict { margin: 10px 0; padding: 12px; border: 1px solid color-mix(in srgb, var(--accent-color, #ff6b00) 40%, transparent); border-radius: 12px; background: color-mix(in srgb, var(--accent-color, #ff6b00) 7%, transparent); }
+.quest-predict legend { display: contents; }
+.quest-predict legend span { display: block; margin-bottom: 4px; font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--accent-color, #ff6b00); }
+.quest-predict legend { font-size: 14px; font-weight: 600; color: var(--text-strong); }
+.quest-predict__choices { display: grid; gap: 6px; margin-top: 8px; }
+.quest-predict__choice { width: 100%; padding: 9px 12px; border: 1px solid var(--border-color, rgba(255,255,255,.14)); border-radius: 10px; background: var(--surface-color, rgba(255,255,255,.04)); color: var(--text-strong); font: inherit; font-size: 13.5px; text-align: left; cursor: pointer; }
+.quest-predict__choice:hover { border-color: var(--accent-color, #ff6b00); }
+.quest-predict__choice:focus-visible { outline: 2px solid var(--accent-color, #ff6b00); outline-offset: 2px; }
+.quest-predict__choice.is-wrong { border-color: #e5484d; background: color-mix(in srgb, #e5484d 12%, transparent); }
+.quest-predict__why, .quest-predict__note { margin: 8px 0 0; font-size: 12.5px; line-height: 1.45; color: var(--text-color); }
+.quest-hud__hint-level + .quest-hud__hint-level { margin-top: 8px; padding-top: 8px; border-top: 1px dashed color-mix(in srgb, currentColor 25%, transparent); }
+.quest-hud__hint-more { margin-top: 8px; padding: 0; border: 0; background: none; color: var(--accent-color, #ff6b00); font: inherit; font-size: 13px; font-weight: 600; text-decoration: underline; cursor: pointer; }
+.quest-hud__hint-note { margin-top: 8px; font-size: 12.5px; line-height: 1.45; opacity: .85; }
+.quest-success__experiment { margin: 0 0 12px; padding: 10px 12px; border-radius: 12px; background: color-mix(in srgb, var(--text-strong, #fff) 6%, transparent); font-size: 13.5px; line-height: 1.5; text-align: left; }

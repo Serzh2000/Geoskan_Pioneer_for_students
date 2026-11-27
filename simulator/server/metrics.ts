@@ -15,6 +15,7 @@ export const METRIC_EVENTS = [
     'quest_open',      // открыли миссию
     'hint_open',       // открыли подсказку; value = секунд с открытия миссии
     'solution_open',   // нажали «Показать решение»; value = секунд с открытия миссии
+    'predict',         // ответили на вопрос-прогноз перед проверкой; detail = right | wrong
     'quest_check',     // проверили программу; value = секунд с открытия, detail = исход.чей код[.shown] (см. parseCheck)
     'quest_done',      // миссия засчитана; value = секунд с открытия
     'quest_leave',     // ушли с непройденной миссии; value = секунд на ней
@@ -81,6 +82,8 @@ export type QuestMetrics = {
     passShown: number; passOwn: number;
     /** Зачёт с первой проверки после открытия миссии, без показа решения. */
     passFirstTry: number;
+    /** Ответы на вопрос-прогноз: верные и неверные. Много неверных — понятие объяснено плохо. */
+    predictRight: number; predictWrong: number;
 };
 
 export class MetricsLog {
@@ -124,7 +127,7 @@ export class MetricsLog {
             let item = quests.get(key);
             if (!item) {
                 item = { m: { track: event.track!, questId: event.questId!, opens: 0, sessions: 0, hints: 0, done: 0, leaves: 0, medianDoneSeconds: null, medianLeaveSeconds: null,
-                    solutionOpens: 0, checks: 0, fails: 0, passes: 0, passShown: 0, passOwn: 0, passFirstTry: 0 }, sids: new Set(), done: [], leave: [] };
+                    solutionOpens: 0, checks: 0, fails: 0, passes: 0, passShown: 0, passOwn: 0, passFirstTry: 0, predictRight: 0, predictWrong: 0 }, sids: new Set(), done: [], leave: [] };
                 quests.set(key, item);
             }
             return item;
@@ -150,6 +153,7 @@ export class MetricsLog {
             const visit = `${event.sid}\n${event.track}\n${event.questId}`;
             if (event.name === 'quest_open') { const item = entry(event); item.m.opens++; item.sids.add(event.sid); checksSinceOpen.set(visit, 0); }
             else if (event.name === 'solution_open') entry(event).m.solutionOpens++;
+            else if (event.name === 'predict') { if (event.detail === 'right') entry(event).m.predictRight++; else if (event.detail === 'wrong') entry(event).m.predictWrong++; }
             else if (event.name === 'quest_check') {
                 const check = parseCheck(event.detail);
                 if (!check) continue;

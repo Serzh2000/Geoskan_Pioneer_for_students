@@ -40,7 +40,7 @@ export type CabinetData = {
 export type QuestMetrics = {
     track: AccountTrack; questId: string; opens: number; sessions: number; hints: number; done: number; leaves: number;
     medianDoneSeconds: number | null; medianLeaveSeconds: number | null;
-    solutionOpens: number; checks: number; fails: number; passes: number; passShown: number; passOwn: number; passFirstTry: number;
+    solutionOpens: number; checks: number; fails: number; passes: number; passShown: number; passOwn: number; passFirstTry: number; predictRight: number; predictWrong: number;
 };
 export type MetricsSummary = {
     days: number; events: number; sessions: number; roles: Record<string, number>; features: Record<string, number>; tracks: Record<string, number>;

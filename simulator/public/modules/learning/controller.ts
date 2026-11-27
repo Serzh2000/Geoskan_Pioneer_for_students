@@ -75,6 +75,16 @@ let solutionShown = false;
 /** Самая сильная помощь на миссии за эту вкладку: подсказка, потом показанное решение. Ключ — трек и миссия; переоткрытие миссии помощь не стирает. */
 const helpUsed = new Map<string, 'hint' | 'shown'>();
 const helpKey = (questId: string) => `${track}:${questId}`;
+/** Сколько ступеней подсказки открыто на миссии и сколько своих неудачных проверок было (за эту вкладку). */
+const hintLevels = new Map<string, number>();
+const failedChecks = new Map<string, number>();
+/** Готовое решение открывается только после своих попыток: двух неудачных проверок или трёх минут на миссии. */
+const SOLUTION_AFTER_FAILS = 2;
+const SOLUTION_AFTER_SECONDS = 180;
+/** Миссии, где ученик уже ответил на вопрос-прогноз верно: при повторном открытии вопрос не задаётся. */
+const PREDICTED_STORAGE_KEY = 'pioneer:learning:predicted:v1';
+/** Выбранный, но неверный ответ на прогноз: показываем пояснение и даём выбрать ещё раз. */
+let predictionMiss: { key: string; choice: number } | null = null;
 function noteHelp(questId: string, level: 'hint' | 'shown'): void {
     if (helpUsed.get(helpKey(questId)) !== 'shown') helpUsed.set(helpKey(questId), level);
 }
@@ -483,8 +493,11 @@ function stepDots(quest: Quest): string {
 }
 
 function renderCard(quest: Quest): string {
-    const hint = hintOpen ? `<div class="quest-hud__hint"><strong>Подсказка.</strong> ${rich(quest.hint)}</div>` : '';
+    const hint = renderHints(quest);
     const hintButton = `<button type="button" class="btn-secondary" data-quest-hint>${hintOpen ? 'Скрыть подсказку' : 'Подсказка'}</button>`;
+    const predict = renderPrediction(quest);
+    const waiting = Boolean(predict) && !predictionDone(quest);
+    const checkButton = `<button type="button" class="btn-primary" data-quest-check ${checking || waiting ? 'disabled' : ''}${waiting ? ' title="Сначала ответьте на вопрос выше"' : ''}>${checking ? 'Проверяем полёт…' : 'Проверить полёт'}</button>`;
     const solved = progress.completed.includes(quest.id);
     if (step === INTRO_STEP) {
         return `
@@ -503,10 +516,11 @@ function renderCard(quest: Quest): string {
         return `
             <div class="quest-card__label">Шаг ${step + 1} из ${quest.steps.length}${stepDots(quest)}</div>
             <p class="quest-card__step">${rich(quest.steps[step])}</p>
+            ${runsCheck ? predict : ''}
             ${hint}
             ${result}
             <div class="quest-hud__actions">
-                ${runsCheck ? `<button type="button" class="btn-primary" data-quest-check ${checking ? 'disabled' : ''}>${checking ? 'Проверяем полёт…' : 'Проверить полёт'}</button>` : ''}
+                ${runsCheck ? checkButton : ''}
                 <button type="button" class="${runsCheck ? 'btn-secondary' : 'btn-primary'}" data-quest-next>${final ? 'Готово, к проверке' : runsCheck ? 'Дальше' : 'Сделал, дальше'}</button>
                 ${hintButton}
                 <button type="button" class="btn-secondary quest-hud__back" data-quest-prev aria-label="Назад">←</button>
@@ -518,12 +532,13 @@ function renderCard(quest: Quest): string {
         <p class="quest-card__step">Запустите программу: дрон выполнит её, а проверка посмотрит результат на сцене.</p>
         ${needs.length ? `<ul class="quest-hud__needs">${needs.map((need) => `<li data-need class="${need.done ? 'is-done' : ''}"><span class="quest-hud__tick">${ICON.check}</span>Блок «${esc(need.label)}»</li>`).join('')}</ul>` : ''}
         ${quest.lesson?.academy?.number === 1 ? academyQuestions() : ''}
+        ${predict}
         ${hint}
         ${feedback ? `<div class="quest-hud__feedback quest-hud__feedback--${feedback.kind}" role="status"><strong>${esc(feedback.title)}</strong>${feedback.lines.map((line) => `<div>${rich(line)}</div>`).join('')}</div>` : ''}
         <div class="quest-hud__actions">
-            <button type="button" class="btn-primary" data-quest-check ${checking ? 'disabled' : ''}>${checking ? 'Проверяем полёт…' : 'Проверить полёт'}</button>
+            ${checkButton}
             ${hintButton}
-            ${hintOpen ? '<button type="button" class="btn-secondary" data-quest-solution>Показать решение</button>' : ''}
+            ${hintOpen && solutionAvailable(quest) ? '<button type="button" class="btn-secondary" data-quest-solution>Показать решение</button>' : ''}
             <button type="button" class="btn-secondary quest-hud__back" data-quest-prev aria-label="К шагам">←</button>
         </div>`;
 }
@@ -532,6 +547,85 @@ function stepsWord(count: number): string {
     const last = count % 10;
     if (count % 100 >= 11 && count % 100 <= 14) return 'шагов';
     return last === 1 ? 'шаг' : last >= 2 && last <= 4 ? 'шага' : 'шагов';
+}
+
+/* ---------- Подсказки по ступеням и вопрос-прогноз ---------- */
+
+/** Ступени подсказки: у уроков Академии сначала наводящий вопрос, потом объяснение; у остальных одна подсказка. */
+function questHints(quest: Quest): string[] {
+    const hints = quest.lesson?.academy?.hints?.filter(Boolean) ?? [];
+    return hints.length ? hints : [quest.hint].filter(Boolean);
+}
+
+function openHintLevel(quest: Quest, level: number): void {
+    const hints = questHints(quest);
+    const next = Math.min(level, hints.length);
+    if (next <= (hintLevels.get(helpKey(quest.id)) ?? 0)) return;
+    hintLevels.set(helpKey(quest.id), next);
+    trackEvent('hint_open', { track, questId: quest.id, value: secondsOnQuest(), detail: `l${next}` });
+    noteHelp(quest.id, 'hint');
+}
+
+function solutionAvailable(quest: Quest): boolean {
+    const allHints = (hintLevels.get(helpKey(quest.id)) ?? 0) >= questHints(quest).length;
+    const tried = (failedChecks.get(helpKey(quest.id)) ?? 0) >= SOLUTION_AFTER_FAILS || secondsOnQuest() >= SOLUTION_AFTER_SECONDS;
+    return allHints && (tried || progress.completed.includes(quest.id));
+}
+
+function renderHints(quest: Quest): string {
+    if (!hintOpen) return '';
+    const hints = questHints(quest);
+    const level = Math.max(1, Math.min(hintLevels.get(helpKey(quest.id)) ?? 1, hints.length));
+    const more = level < hints.length ? '<button type="button" class="quest-hud__hint-more" data-quest-hint-more>Ещё подсказка</button>' : '';
+    const locked = level >= hints.length && !solutionAvailable(quest) && step === lastStepIndex(quest)
+        ? `<div class="quest-hud__hint-note">Готовое решение откроется после двух своих неудачных проверок или трёх минут на миссии. Ошибка — это нормально: прочитайте замечание проверки и поправьте программу.</div>` : '';
+    return `<div class="quest-hud__hint">${hints.slice(0, level).map((text, index) => `<div class="quest-hud__hint-level"><strong>${hints.length > 1 ? `Подсказка ${index + 1} из ${hints.length}.` : 'Подсказка.'}</strong> ${rich(text)}</div>`).join('')}${more}${locked}</div>`;
+}
+
+type Teaching = NonNullable<NonNullable<Quest['lesson']>['academy']>['teaching'];
+/** Вопрос урока, который задаём перед первой проверкой. У осмотра аппарата (урок 1) свои вопросы. */
+function predictionOf(quest: Quest): Teaching | null {
+    const academy = quest.lesson?.academy;
+    if (!academy || academy.mode !== 'code' || academy.number === 1 || (academy.teaching?.choices?.length ?? 0) < 2) return null;
+    return academy.teaching;
+}
+
+function predictedSet(): Set<string> {
+    try { return new Set(JSON.parse(storage()?.getItem(PREDICTED_STORAGE_KEY) || '[]') as string[]); } catch { return new Set(); }
+}
+
+function predictionDone(quest: Quest): boolean {
+    return progress.completed.includes(quest.id) || predictedSet().has(helpKey(quest.id));
+}
+
+function renderPrediction(quest: Quest): string {
+    const teaching = predictionOf(quest);
+    if (!teaching) return '';
+    const key = helpKey(quest.id);
+    if (predictionDone(quest)) return '';
+    const miss = predictionMiss?.key === key ? predictionMiss.choice : null;
+    return `<fieldset class="quest-predict"><legend><span>Сначала подумайте</span>${rich(teaching.question)}</legend>
+        <div class="quest-predict__choices">${teaching.choices.map((choice, index) => `<button type="button" class="quest-predict__choice${miss === index ? ' is-wrong' : ''}" data-quest-predict="${index}"${miss === index ? ' aria-pressed="true"' : ''}>${rich(choice.text)}</button>`).join('')}</div>
+        ${miss !== null ? `<p class="quest-predict__why" role="status">${rich(teaching.choices[miss].feedback)}</p>` : '<p class="quest-predict__note">Ответьте, и откроется проверка полёта.</p>'}
+    </fieldset>`;
+}
+
+function answerPrediction(quest: Quest, choice: number): void {
+    const teaching = predictionOf(quest);
+    if (!teaching || !teaching.choices[choice]) return;
+    const key = helpKey(quest.id);
+    const right = choice === teaching.correct;
+    trackEvent('predict', { track, questId: quest.id, value: secondsOnQuest(), detail: right ? 'right' : 'wrong' });
+    if (right) {
+        predictionMiss = null;
+        const done = predictedSet();
+        done.add(key);
+        try { storage()?.setItem(PREDICTED_STORAGE_KEY, JSON.stringify([...done].slice(-2000))); } catch { /* без хранилища спросим ещё раз */ }
+        feedback = { kind: 'info', title: 'Верно', lines: [teaching.takeaway, 'Теперь проверьте это на дроне: нажмите «Проверить полёт».'] };
+    } else {
+        predictionMiss = { key, choice };
+    }
+    renderHud();
 }
 
 /** Первый урок Академии — осмотр аппарата: вместо кода два вопроса. */
@@ -585,7 +679,16 @@ function renderHud(direction: 'forward' | 'back' = 'forward'): void {
     on('[data-quest-map]', showMap);
     on('[data-quest-next]', () => goToStep(step + 1));
     on('[data-quest-prev]', () => goToStep(step - 1));
-    on('[data-quest-hint]', () => { hintOpen = !hintOpen; if (hintOpen && activeQuest) { trackEvent('hint_open', { track, questId: activeQuest.id, value: secondsOnQuest() }); noteHelp(activeQuest.id, 'hint'); } renderHud(); });
+    on('[data-quest-hint]', () => {
+        hintOpen = !hintOpen;
+        if (hintOpen && activeQuest && !hintLevels.get(helpKey(activeQuest.id))) openHintLevel(activeQuest, 1);
+        renderHud();
+    });
+    on('[data-quest-hint-more]', () => {
+        if (activeQuest) openHintLevel(activeQuest, (hintLevels.get(helpKey(activeQuest.id)) ?? 1) + 1);
+        renderHud();
+    });
+    on('[data-quest-predict]', (node) => { answerPrediction(quest, Number(node.dataset.questPredict)); });
     on('[data-quest-check]', () => { void checkQuest(); });
     on('[data-quest-solution]', () => {
         trackEvent('solution_open', { track, questId: quest.id, value: secondsOnQuest() });
@@ -751,6 +854,7 @@ async function runFlightCheck(quest: Quest): Promise<void> {
         const partial = !result.solved && !result.diagnostics.some((item) => item.kind === 'error') && result.diagnostics.some((item) => item.kind === 'info');
         const origin = isBlocklyEditorEnabled() ? 'none' : codeOrigin(code, quest, textLanguage());
         const help = helpUsed.get(helpKey(quest.id)) ?? 'none';
+        if (!result.solved && !partial) failedChecks.set(helpKey(quest.id), (failedChecks.get(helpKey(quest.id)) ?? 0) + 1);
         let attemptSaved: Promise<void> = Promise.resolve();
         if (getUser()?.role === 'student') {
             attemptSaved = reportAttempt({ track, questId: quest.id, solved: result.solved, partial, help, origin, titles: result.diagnostics.filter((item) => item.kind !== 'success').map((item) => item.title), code });
@@ -804,6 +908,7 @@ function showSuccess(quest: Quest): void {
             <div class="quest-success__kicker">${finished ? 'Все миссии пройдены' : 'Миссия выполнена'}</div>
             <h2 id="quest-success-title" class="quest-success__title">${esc(quest.title)}</h2>
             <p class="quest-success__text">${rich(quest.outcome)}</p>
+            ${quest.lesson?.academy?.experiment ? `<p class="quest-success__experiment"><b>Попробуйте сами.</b> ${rich(quest.lesson.academy.experiment)}</p>` : ''}
             <div class="quest-success__score">Пройдено ${done} из ${quests.length}${next ? ` · открыто: ${esc(next.title)}` : ''}</div>
             <div class="quest-success__actions">
                 ${next ? '<button type="button" class="btn-primary" data-success-next>Следующая миссия</button>' : ''}

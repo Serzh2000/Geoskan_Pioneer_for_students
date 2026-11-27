@@ -124,7 +124,7 @@ export function credentialsReport(rows: { fullName: string; login: string; passw
 export type QuestMetricRow = {
     track: AccountTrack; questId: string; opens: number; sessions: number; hints: number; done: number; leaves: number;
     medianDoneSeconds: number | null; medianLeaveSeconds: number | null;
-    solutionOpens: number; checks: number; fails: number; passes: number; passShown: number; passOwn: number; passFirstTry: number;
+    solutionOpens: number; checks: number; fails: number; passes: number; passShown: number; passOwn: number; passFirstTry: number; predictRight: number; predictWrong: number;
 };
 
 /**

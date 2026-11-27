@@ -79,7 +79,7 @@ describe('CSV', () => {
 
 describe('где миссию стоит переписать', () => {
     const row = (patch: object) => ({ track: 'lua' as const, questId: 'q', opens: 10, sessions: 5, hints: 0, done: 0, leaves: 0, medianDoneSeconds: null, medianLeaveSeconds: null,
-        solutionOpens: 0, checks: 0, fails: 0, passes: 0, passShown: 0, passOwn: 0, passFirstTry: 0, ...patch });
+        solutionOpens: 0, checks: 0, fails: 0, passes: 0, passShown: 0, passOwn: 0, passFirstTry: 0, predictRight: 0, predictWrong: 0, ...patch });
     test('оценка растёт с долей ушедших и просивших подсказку; на малых данных не считается', () => {
         expect(troubleScore(row({ leaves: 8, hints: 6 }))).toBeGreaterThan(troubleScore(row({ leaves: 1, hints: 1 }))!);
         expect(troubleScore(row({}))).toBe(0);

@@ -267,7 +267,7 @@ describe('анонимная метрика', () => {
         await post('tab-first001', [{ name: 'quest_open', ...q }, { name: 'quest_check', ...q, value: 30, detail: 'pass.ref' }]);
         await post('tab-bad00001', [{ name: 'quest_check', ...q, detail: 'pass.Иван' }]);
         const row = (await teacher.get('/api/teacher/metrics?days=7')).body.summary.quests.find((item: any) => item.questId === 'academy-012');
-        expect(row).toMatchObject({ opens: 3, solutionOpens: 1, checks: 5, fails: 1, passes: 3, passShown: 1, passOwn: 1, passFirstTry: 1 });
+        expect(row).toMatchObject({ opens: 3, solutionOpens: 1, checks: 5, fails: 1, passes: 3, passShown: 1, passOwn: 1, passFirstTry: 1, predictRight: 0, predictWrong: 0 });
     });
 });
 
