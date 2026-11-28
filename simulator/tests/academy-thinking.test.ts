@@ -38,7 +38,8 @@ describe('уроки Академии заставляют думать', () => 
             if (!/^[A-Za-z_][A-Za-z0-9_.]{3,}$/.test(answer)) continue;   // только имена: числа и короткие слова — часть условия
             if (lesson.starterCode.split('___').join(' ').includes(answer)) continue;
             if (CHOOSE_FROM_LIST.has(`${language} ${quest.id}`)) continue;   // имя уже видно в заготовке: найти его там — и есть задача
-            const visible = [lesson.goal, ...(quest.steps ?? []), lesson.academy?.hints?.[0] ?? ''].join('\n');
+            // Описание урока (teaching.device) ученик читает первым: ответа не должно быть и там.
+            const visible = [lesson.goal, ...(quest.steps ?? []), lesson.academy?.hints?.[0] ?? '', lesson.academy?.teaching?.device ?? ''].join('\n');
             if (new RegExp(`(^|[^A-Za-z0-9_])${answer.replace(/[.]/g, '\\.')}([^A-Za-z0-9_]|$)`).test(visible)) leaks.push(`${language} ${quest.id}: ${answer}`);
         }
         expect(leaks).toEqual([]);

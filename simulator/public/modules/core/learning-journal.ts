@@ -26,12 +26,14 @@ function copyEvent(event: LearningEvent): LearningEvent {
 }
 /** Сколько последних событий хранит запуск; миссиям Мини 2 нужно больше (подсветка пишет событие на каждый светодиод платы). */
 const DEFAULT_MAX_EVENTS = 512;
-const captures = new Map<string, { token: number; events: LearningEvent[]; origin?: number; limit: number }>();
+const captures = new Map<string, { token: number; events: LearningEvent[]; origin?: number; limit: number; progress: number }>();
+/** Чтения датчиков (положение, дальномер, скорость) не считаются ходом программы: цикл ожидания опрашивает их без конца. */
+const READ_KINDS = new Set<LearningEvent['kind']>(['position', 'range', 'velocity']);
 let serial = 0;
 
 export function beginLearningCapture(droneId: string, limit: number = DEFAULT_MAX_EVENTS): number {
     const token = ++serial;
-    captures.set(droneId, { token, events: [], limit });
+    captures.set(droneId, { token, events: [], limit, progress: 0 });
     return token;
 }
 
@@ -39,6 +41,7 @@ export function recordLearningEvent(droneId: string, event: LearningEvent): void
     const capture = captures.get(droneId);
     if (!capture) return;
     capture.events.push(copyEvent({ ...event, time: event.time - (capture.origin || 0) }));
+    if (!READ_KINDS.has(event.kind)) capture.progress++;
     if (capture.events.length > capture.limit) capture.events.splice(0, capture.events.length - capture.limit);
 }
 
@@ -52,6 +55,15 @@ export function finishLearningCapture(droneId: string, token: number): LearningE
     if (!capture || capture.token !== token) return [];
     captures.delete(droneId);
     return capture.events.map(copyEvent);
+}
+
+/**
+ * Сколько действий программы (вывод, команды, смены состояния, кадры) записано за запуск. Число только растёт:
+ * пока оно не меняется и дрон стоит на месте, программа ничего не делает, например ждёт события, которое не придёт.
+ */
+export function learningProgressCount(droneId: string, token: number): number {
+    const capture = captures.get(droneId);
+    return capture?.token === token ? capture.progress : 0;
 }
 
 export function hasLearningMessage(droneId: string, token: number, text: string): boolean {

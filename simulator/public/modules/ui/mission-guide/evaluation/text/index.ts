@@ -17,7 +17,7 @@ import { captureDroneSnapshot } from './snapshot.js';
 import { TEXT_LESSON_GRADERS } from './graders.js';
 import { currentDroneId } from '../../../../core/state.js';
 import { gradeWalkthroughTrace, type DroneSample } from './trace.js';
-import { finishLearningCapture, hasLearningMessage } from '../../../../core/learning-journal.js';
+import { finishLearningCapture, hasLearningMessage, learningProgressCount } from '../../../../core/learning-journal.js';
 import { gradeDroneAcademy, type DroneAcademyActivity } from '../../academy/evaluation/drone.js';
 import { gradeSignalsCode } from '../../academy/evaluation/signals-code.js';
 import { gradeTimeAcademy } from '../../academy/evaluation/time.js';
@@ -34,6 +34,22 @@ import { PIONEER_BY_TOPIC } from '../../lessons/pioneer/catalog.js';
 import { gradePioneerLesson, isFlightFinished } from '../../lessons/pioneer/grade.js';
 
 const DEFAULT_WAIT_MS = 2500;
+/**
+ * Урок Академии, где программа уже начала работу, а потом столько времени ничего не делает и дрон стоит на месте,
+ * застрял: обычно он ждёт события, которое не придёт (вписана не та команда, и дрон висит вместо посадки). Без этого
+ * проверка ждала бы до конца waitMs (у полётов 7 минут) и выглядела бы зависшей.
+ */
+export const ACADEMY_STALL_MS = 20000;
+const STALL_MOVE_M = 0.2;   // висение слегка гуляет; настоящий полёт за 20 секунд уходит много дальше
+
+export function stalledRunDiagnostic(seconds: number) {
+    return {
+        kind: 'error' as const,
+        title: `Программа ${seconds} секунд ничего не делает`,
+        reason: 'Дрон стоит на месте, а программа ничего не выводит и не отправляет команд: похоже, она ждёт события или состояния, которое так и не наступило.',
+        fix: 'Проверьте, что вписали вместо ___: та ли это команда, которую просит задание? Например, если дрон должен сесть, а продолжает висеть, программа будет ждать посадки бесконечно.'
+    };
+}
 
 function wait(ms: number): Promise<void> {
     return new Promise((resolve) => setTimeout(resolve, ms));
@@ -43,8 +59,12 @@ export async function runTextLessonCheck(
     topicId: string,
     options?: { waitMs?: number; language?: 'lua' | 'python'; capture?: { droneId: string; token: number }; activity?: DroneAcademyActivity; doneMessage?: string; isCurrent?: () => boolean }
 ): Promise<GuideEvaluation> {
-    const timelineHolder: { samples: DroneSample[] } = { samples: [] };
-    const evaluation = await evaluateTextLesson(topicId, options, timelineHolder);
+    const timelineHolder: { samples: DroneSample[]; stalledMs?: number } = { samples: [] };
+    let evaluation = await evaluateTextLesson(topicId, options, timelineHolder);
+    if (timelineHolder.stalledMs) {
+        const diagnostic = stalledRunDiagnostic(Math.round(timelineHolder.stalledMs / 1000));
+        evaluation = { ...evaluation, solved: false, diagnostics: [diagnostic, ...evaluation.diagnostics.filter((item) => item.kind !== 'success')] };
+    }
     const timeline = buildFlightTimeline(timelineHolder.samples);
     return timeline ? { ...evaluation, timeline } : evaluation;
 }
@@ -52,7 +72,7 @@ export async function runTextLessonCheck(
 async function evaluateTextLesson(
     topicId: string,
     options: { waitMs?: number; language?: 'lua' | 'python'; capture?: { droneId: string; token: number }; activity?: DroneAcademyActivity; doneMessage?: string; isCurrent?: () => boolean } | undefined,
-    timelineHolder: { samples: DroneSample[] }
+    timelineHolder: { samples: DroneSample[]; stalledMs?: number }
 ): Promise<GuideEvaluation> {
     const waitMs = options?.waitMs ?? DEFAULT_WAIT_MS;
     const startedAt = performance.now();
@@ -61,12 +81,33 @@ async function evaluateTextLesson(
     const pioneer = PIONEER_BY_TOPIC[topicId];
     let finishedAt: number | null = null;
     const samples: DroneSample[] = timelineHolder.samples;
+    // Застревание следим только в уроках Академии и только после первого действия программы: до него может идти загрузка Python.
+    const watchStall = Boolean(options?.activity && options.capture);
+    let progress = 0;
+    let calmSince = performance.now();
+    let calmPos: { x: number; y: number; z: number } | null = null;
+    let calmStatus = '';
     do {
         if (options?.isCurrent && !options.isCurrent()) break;
         const current = captureDroneSnapshot(droneId);
         if (current) samples.push({ elapsedMs: performance.now() - startedAt, snapshot: current });
         if (current && /ОШИБКА|CRASHED|DISARMED_FALL/.test(current.status || '')) break;
         if (options?.capture && options.doneMessage && hasLearningMessage(options.capture.droneId, options.capture.token, options.doneMessage)) break;
+        if (watchStall && current) {
+            const now = performance.now();
+            const count = learningProgressCount(options!.capture!.droneId, options!.capture!.token);
+            const status = `${current.status || ''}|${current.fsmState}`;
+            const moved = !calmPos || Math.hypot(current.pos.x - calmPos.x, current.pos.y - calmPos.y, current.pos.z - calmPos.z) > STALL_MOVE_M;
+            if (count !== progress || moved || status !== calmStatus) {
+                progress = count;
+                calmSince = now;
+                calmPos = { ...current.pos };
+                calmStatus = status;
+            } else if (progress > 0 && now - calmSince >= ACADEMY_STALL_MS) {
+                timelineHolder.stalledMs = now - calmSince;
+                break;
+            }
+        }
         if (pioneer && isFlightFinished(pioneer.expect, samples)) {
             finishedAt ??= performance.now();
             if (performance.now() - finishedAt > 800) break;
