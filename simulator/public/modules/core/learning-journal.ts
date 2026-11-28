@@ -7,7 +7,8 @@ export type LearningEvent = {
     height?: number;
     view?: string;
     dictionary?: string;
-    markers?: Array<{ id: number; corners: Array<[number, number]> }>;
+    /** Метки детектора ArUco; у нейросети (dictionary 'yolo') id — класс COCO, corners — два угла рамки, score — уверенность. */
+    markers?: Array<{ id: number; corners: Array<[number, number]>; score?: number }>;
     velocity?: { x: number; y: number; z: number };
     point?: { x: number; y: number };
     value?: number;
@@ -22,7 +23,7 @@ export type LearningEvent = {
     color?: { r: number; g: number; b: number };
 };
 function copyEvent(event: LearningEvent): LearningEvent {
-    return { ...event, ...(event.color ? { color: { ...event.color } } : {}), ...(event.pos ? { pos: { ...event.pos } } : {}), ...(event.target ? { target: { ...event.target } } : {}), ...(event.markers ? { markers: event.markers.map(marker => ({ id: marker.id, corners: marker.corners.map(point => [...point] as [number, number]) })) } : {}), ...(event.velocity ? { velocity: { ...event.velocity } } : {}), ...(event.point ? { point: { ...event.point } } : {}) };
+    return { ...event, ...(event.color ? { color: { ...event.color } } : {}), ...(event.pos ? { pos: { ...event.pos } } : {}), ...(event.target ? { target: { ...event.target } } : {}), ...(event.markers ? { markers: event.markers.map(marker => ({ ...marker, corners: marker.corners.map(point => [...point] as [number, number]) })) } : {}), ...(event.velocity ? { velocity: { ...event.velocity } } : {}), ...(event.point ? { point: { ...event.point } } : {}) };
 }
 /** Сколько последних событий хранит запуск; миссиям Мини 2 нужно больше (подсветка пишет событие на каждый светодиод платы). */
 const DEFAULT_MAX_EVENTS = 512;

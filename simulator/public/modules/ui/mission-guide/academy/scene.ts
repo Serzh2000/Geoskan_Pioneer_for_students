@@ -5,6 +5,7 @@ import { disposeObject3D } from '../../../environment/obstacles/utils.js';
 import type { TrainingProfile } from '../../../environment/training/layout.js';
 import { OBJECT_TYPE } from '../../../shared/object-types.js';
 import { APRILTAG_32, COLOR_PAD } from './evaluation/vision-color.js';
+import { createPerson, placePerson } from '../../../world/actors.js';
 
 export type AcademySceneEvidence = { number: number; profile: string; seed: number; sameSeedRepeats: number; differentSeeds: number; intact: boolean };
 let owned: THREE.Object3D | null = null;
@@ -37,8 +38,13 @@ export function academySceneProfile(number: number): TrainingProfile | 'race-tra
     return number >= 73 && number <= 108 ? 'markers' : 'field';
 }
 
+/** Люди собраны из общих геометрий (world/actors.ts, кэш деталей): их убирают со сцены, но не освобождают. */
+function detachPeople(root: THREE.Object3D): void {
+    root.children.filter(child => child.userData.person).forEach(child => root.remove(child));
+}
+
 export function restoreAcademyScene(): void {
-    if (owned) { owned.removeFromParent(); disposeTerrain(owned); owned = null; }
+    if (owned) { owned.removeFromParent(); detachPeople(owned); disposeTerrain(owned); owned = null; }
     if (envGroup) parked.forEach(object => envGroup.add(object));
     parked = [];
     evidence = undefined;
@@ -51,7 +57,7 @@ export function prepareAcademyScene(number: number, seed: number): boolean {
     const builtin = ['race-track', 'residential', 'geoskan-arena'].includes(profile);
     const terrain = createSceneObjectByType(builtin ? `preset-${profile}` : `training-${profile}`, { trainingSeed: seed });
     if (!terrain) return false;
-    if (owned) { owned.removeFromParent(); disposeTerrain(owned); owned = null; }
+    if (owned) { owned.removeFromParent(); detachPeople(owned); disposeTerrain(owned); owned = null; }
     const original = envGroup.children.filter(object => object.userData.type !== OBJECT_TYPE.GROUND);
     original.forEach(object => { envGroup.remove(object); parked.push(object); });
     terrain.userData.academyLesson = number;
@@ -95,6 +101,21 @@ function addColorLessonTargets(terrain: THREE.Object3D): void {
     terrain.add(pad);
     const tag = createSceneObjectByType('apriltag', { value: '32', markerDictionary: 'DICT_APRILTAG_36h11' });
     if (tag) { tag.position.set(APRILTAG_32.x, APRILTAG_32.y, .03); terrain.add(tag); }
+}
+
+/** Люди перед стартом для миссий «Нейросети на борту» (Мини 2): нос дрона смотрит по +Y, передняя камера видит всех троих. */
+export const MINI2_PEOPLE: ReadonlyArray<readonly [x: number, y: number]> = [[-1.6, 5], [.4, 6.2], [2, 4.4]];
+
+/** Ровное поле и трое людей перед стартом. Люди стоят: живого мира с прохожими на учебном поле нет. */
+export function prepareMini2PeopleScene(seed: number): boolean {
+    if (!prepareAcademyScene(109, seed) || !owned) return false;
+    MINI2_PEOPLE.forEach(([x, y], index) => {
+        const person = createPerson('civilian', seed + index);
+        placePerson(person, x, y, 0, -Math.PI / 2);
+        person.root.name = `Человек ${index + 1}`;
+        owned!.add(person.root);
+    });
+    return true;
 }
 
 export function getAcademySceneEvidence(): AcademySceneEvidence | undefined {

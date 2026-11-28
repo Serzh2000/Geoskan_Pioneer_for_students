@@ -77,7 +77,7 @@ describe('эталонные проекты bricks в рантайме симу�
     test.each(BRICKS_MISSIONS.map((mission) => [mission.id, mission] as const))('%s: решение проходит проверку полёта', (id, mission) => {
         if (!mini2Ready) return;
         const code = compileBricksXml(mission.solutionXml);
-        const run = runMini2Program(code, { markers: mission.scene === 'markers' });
+        const run = runMini2Program(code, { markers: mission.scene === 'markers', people: mission.scene === 'people' });
         const evaluation = gradeBricksMission(id, run.samples, run.events);
         expect({ id, error: run.error, errors: evaluation.diagnostics.filter((item) => item.kind === 'error').map((item) => `${item.title}: ${item.reason}`) })
             .toEqual({ id, error: null, errors: [] });

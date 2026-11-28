@@ -19,7 +19,7 @@ import { renderApiDocs } from '../ui/api-docs/index.js';
 import { beginLearningCapture, finishLearningCapture } from '../core/learning-journal.js';
 import { runTextLessonCheck } from '../ui/mission-guide/evaluation/text/index.js';
 import { ACADEMY_LESSONS } from '../ui/mission-guide/academy/catalog.js';
-import { getAcademySceneEvidence, prepareAcademyScene, restoreAcademyScene, academySceneProfile } from '../ui/mission-guide/academy/scene.js';
+import { getAcademySceneEvidence, prepareAcademyScene, prepareMini2PeopleScene, restoreAcademyScene, academySceneProfile } from '../ui/mission-guide/academy/scene.js';
 import { ACCOUNT_TRACKS, TRACK_NAMES, type AccountTrack, ApiError, fetchProgress, getLastAuthKind, getUser, isSessionExpired, onUserChange, reportAttempt, reportCompleted, restoreSession, startKeepAlive, trackEvent } from './account.js';
 import { initAccountUi, openAccountPanel } from './account-ui.js';
 import { shouldShowAuthNudge, showAuthNudge } from './auth-nudge.js';
@@ -335,6 +335,7 @@ function prepareQuestScene(quest: Quest): void {
     // Миссии Мини 2 с метками ArUco идут на учебной сцене с метками на полу (та же, что у уроков про метки в Академии).
     const mini2Scene = quest.sdk2?.scene ?? quest.bricks?.scene;
     if (mini2Scene === 'markers') { prepareAcademyScene(82, 1082); return; }
+    if (mini2Scene === 'people') { prepareMini2PeopleScene(1109); return; }
     const number = quest.lesson?.academy?.number;
     // Проверка полёта (миссии с 37) требует учебную сцену, в том числе ровное поле; в ранних миссиях сцену не трогаем.
     if (!number || (number < 37 && academySceneProfile(number) === 'field')) return;

@@ -209,6 +209,8 @@ export function captureDroneCameraFramePixels(id: string): CameraFramePixels | n
 
 export function setDroneCameraView(id: string, view: string): boolean {
     if (view !== 'front' && view !== 'bottom') return false;
+    // Камера вызывает это перед каждым кадром: кэш кадра сбрасывается, только когда вид действительно сменился.
+    if (cameraViewsByDrone[id] === view) return true;
     cameraViewsByDrone[id] = view;
     frameCacheByDrone.delete(id);
     return true;

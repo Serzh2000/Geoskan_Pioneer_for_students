@@ -9,7 +9,7 @@ import { mini2Ready, runMini2Program, withMini2Python } from './helpers/mini2-ru
 
 /** ROS 2 — по тексту программы (как раннер в браузере); соседей роя задаёт сама миссия. */
 const optionsOf = (mission: { scene?: string; swarm?: { neighbours: Array<{ code?: string }> } } | undefined, code: string) => ({
-    markers: mission?.scene === 'markers', ros2: /^[ \t]*(?:from|import)[ \t]+rclpy\b/m.test(code), neighbours: mission?.swarm?.neighbours
+    markers: mission?.scene === 'markers', people: mission?.scene === 'people', ros2: /^[ \t]*(?:from|import)[ \t]+rclpy\b/m.test(code), neighbours: mission?.swarm?.neighbours
 });
 const grade = (id: string, code: string, markers = false) => {
     const mission = SDK2_MISSIONS.find((item) => item.id === id);
@@ -53,15 +53,16 @@ describe('структура трека sdk2', () => {
         expect(groups.map((group) => group.title.slice(0, 2))).toEqual(groups.map((_, i) => String(i + 1).padStart(2, '0')));
     });
 
-    test('старые 37 миссий на своих местах, ROS 2 (главы 14–17) и рой (18–19) идут за ними', () => {
+    test('старые 37 миссий на своих местах, ROS 2 (главы 14–17), рой (18–19), платы (20) и нейросети (21) идут за ними', () => {
         expect(quests.slice(0, LEGACY_IDS.length).map((quest) => quest.id)).toEqual(LEGACY_IDS);
         expect(quests[LEGACY_IDS.length - 1].groupTitle).toMatch(/^13\./);
         const groups = questGroups(quests);
-        expect(groups.length).toBe(20);
-        expect(groups.slice(13).map((group) => group.title.slice(0, 2))).toEqual(['14', '15', '16', '17', '18', '19', '20']);
+        expect(groups.length).toBe(21);
+        expect(groups.slice(13).map((group) => group.title.slice(0, 2))).toEqual(['14', '15', '16', '17', '18', '19', '20', '21']);
         expect(groups.slice(13, 17).every((group) => group.quests.every((quest) => /^sdk2-ros2-/.test(quest.id)))).toBe(true);
         expect(groups.slice(17, 19).every((group) => group.quests.every((quest) => /^sdk2-swarm-/.test(quest.id)))).toBe(true);
         expect(groups[19].quests.every((quest) => /^sdk2-board-/.test(quest.id))).toBe(true);
+        expect(groups[20].quests.every((quest) => /^sdk2-ai-/.test(quest.id))).toBe(true);
         groups.slice(13).forEach((group) => {
             expect(group.quests.length).toBeGreaterThanOrEqual(2);
             expect(group.quests.length).toBeLessThanOrEqual(6);

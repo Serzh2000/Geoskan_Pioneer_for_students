@@ -9,7 +9,7 @@ import type { Quest } from './quests.js';
 export type BricksQuestInfo = {
     waitMs: number;
     doneMessage: string;
-    scene?: 'markers';
+    scene?: 'markers' | 'people';
     /** Проект Bricks, с которого начинается миссия, и эталон. */
     starterXml: string;
     solutionXml: string;

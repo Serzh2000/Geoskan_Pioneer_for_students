@@ -332,8 +332,14 @@ class Camera:
         self._ip = ip
         self._port = port
         # Simulator extension: bottom view shares the lower camera shown in the scene.
-        js.pioneer_camera_set_view(self._id, str(view))
+        self._view = str(view)
+        js.pioneer_camera_set_view(self._id, self._view)
         self.connect()
+
+    def _use_own_view(self):
+        # Вид камеры в симуляторе один на дрон. Если программа держит две камеры (передняя и нижняя, как в Bricks),
+        # каждая перед кадром возвращает свой вид, иначе обе снимали бы видом камеры, созданной последней.
+        js.pioneer_camera_set_view(self._id, self._view)
 
     def connected(self):
         return bool(js.pioneer_camera_connected(self._id))
@@ -349,6 +355,7 @@ class Camera:
         # JPEG. Здесь кадр уже целиком в памяти, так что отдаём те же самые байты картинки.
         if not self.connected():
             self.connect()
+        self._use_own_view()
         frame = js.pioneer_camera_get_frame(self._id)
         if frame is None:
             return bytes()
@@ -357,6 +364,7 @@ class Camera:
     def get_cv_frame(self):
         if not self.connected():
             self.connect()
+        self._use_own_view()
         frame = js.pioneer_camera_get_cv_frame(self._id)
         if frame is None:
             return None

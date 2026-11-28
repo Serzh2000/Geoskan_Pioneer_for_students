@@ -5,6 +5,8 @@ import { bottomCameraOf } from '../drone/camera-views.js';
 import { worldTrafficCars } from '../world/runtime.js';
 import { cameraViewsByDrone } from './pioneer-js-bridge-camera-shared.js';
 import { cancelledRuns } from './runtime-shared.js';
+import { drones } from '../core/state.js';
+import { recordLearningEvent } from '../core/learning-journal.js';
 import {
     COCO, FRAME_HEIGHT, FRAME_WIDTH, collectSceneTruth, detectObjects, detectPoses, detectTexts,
     type Occluded, type SceneTruth, type Sensor
@@ -103,7 +105,12 @@ export function installRknnRuntimeAPI(w: Record<string, unknown>) {
         if (!sensor) return [];
         const kx = positive(inW, FRAME_WIDTH) / FRAME_WIDTH;
         const ky = positive(inH, FRAME_HEIGHT) / FRAME_HEIGHT;
-        return detectObjects(sceneTruth(), sensor, unit(objectThresh, 0.25), unit(nmsThresh, 0.45)).map((d) => [
+        const found = detectObjects(sceneTruth(), sensor, unit(objectThresh, 0.25), unit(nmsThresh, 0.45));
+        // Миссии «Нейросети на борту» сверяют ответ ученика с тем, что модель действительно нашла в этом кадре.
+        const drone = drones[id];
+        if (drone) recordLearningEvent(id, { kind: 'detect', time: drone.current_time, dictionary: 'yolo', pos: { ...drone.pos },
+            markers: found.map((d) => ({ id: d.cls, corners: [[d.box[0], d.box[1]], [d.box[2], d.box[3]]], score: d.score })) });
+        return found.map((d) => [
             d.box[0] * kx, d.box[1] * ky, d.box[2] * kx, d.box[3] * ky, d.cls, d.score
         ]);
     };

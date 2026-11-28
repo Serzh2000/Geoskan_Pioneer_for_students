@@ -34,7 +34,7 @@ export type BricksMission = {
     /** Сколько таких блоков нужно как минимум (по умолчанию один). */
     minCounts?: Record<string, number>;
     waitMs: number;
-    scene?: 'markers';
+    scene?: 'markers' | 'people';
     /** Миссия с полётом: проверка заканчивается, когда дрон сел. */
     flight: boolean;
     check: Sdk2Check;
@@ -49,6 +49,8 @@ const G5 = { group: 'points', groupTitle: '05. Полёт по точкам и �
 const G6 = { group: 'camera', groupTitle: '06. Камера и сервопривод' };
 const G7 = { group: 'aruco', groupTitle: '07. Метки ArUco' };
 const G8 = { group: 'project', groupTitle: '08. Итоговый проект' };
+/** Глава 9 — нейросети: только в конец, порядок миссий хранится в прогрессе учеников. */
+const G9 = { group: 'ai', groupTitle: '09. Нейросети на борту' };
 
 const FLIGHT_BASE: Stmt[] = [preflight, takeOff, landing];
 const point = (x: number, y: number, z: number): Stmt[] => [goPoint(x, y, z), waitPoint];
@@ -407,6 +409,39 @@ export const BRICKS_MISSIONS: BricksMission[] = [
             const colors = g.ledSequence(0);
             const greens = colors.filter((color) => color === 'green').length;
             if (!colors.includes('blue') || greens < 8) g.fail('Сигналы патруля неполные', `Зелёных вспышек ${greens}, нужно 8 (по вершине); синий ${colors.includes('blue') ? 'был' : 'не включался'}.`, 'Синий перед «Лететь…», зелёный после «Ожидать…» на каждой вершине.');
+        }
+    },
+    {
+        ...G9, id: 'bricks-ai-person', title: 'Человек в кадре', flight: true, scene: 'people',
+        goal: 'Включить нейросеть, найти человека на кадре передней камеры и зажечь зелёный свет, когда он найден.',
+        steps: [
+            'Нейросеть сначала загружают на нейропроцессор дрона. Блок «Инициализация ИИ модели» (категория «ИИ») ставится один раз, в самом начале программы, до подготовки и взлёта. Подумайте, какая из трёх моделей ищет объекты на кадре.',
+            'Взлетите и поднимитесь на 1.5 м в точку (0; 0), подождите секунду. Впереди на поле стоят люди. Снимите кадр с передней камеры (MAIN) в переменную `img`.',
+            'Блок «Найти на кадре … объект класса …» ищет на кадре объекты одного класса. Выберите нужный класс сами и запишите результат в переменную `people`.',
+            'Блок «Координаты объекта … X центра, ID/индекс 0» вернёт X центра первого найденного. Напечатайте его с подписью «X человека: », затем включите все светодиоды зелёным и подождите секунду перед посадкой.',
+            'Нажмите «Проверить полёт»: «X человека: …» совпадёт с рамкой, которую нашла нейросеть, и дрон загорится зелёным.'
+        ],
+        hint: 'Модель для поиска объектов — Yolo (YoloPose ищет позы, PaddleOCR читает текст). Класс в блоке поиска — «Человек». У рамок Yolo блок координат берёт номер по порядку: первый найденный — 0.',
+        outcome: 'Дрон сам находит человека в кадре и сигналит. Так строят поиск людей: дальше по координате X дрон поворачивается к человеку.',
+        starterXml: project('ai_person', [preflight, takeOff, landing], ['img', 'people']),
+        solutionXml: project('ai_person', [stmt('ai_model_init', { fields: { chosen_model: 'Yolo' } }), preflight, takeOff, ...point(0, 0, 1.5), sleep(1.5),
+            setVar('img', frame('MAIN')),
+            setVar('people', block('yolo_object', { fields: { choice: 'person' }, values: { img: getVar('img') } })),
+            print(join(text('X человека: '), block('cv_object_coords', { fields: { mode: 'x' }, values: { obj: getVar('people'), ident: num(0) } }))),
+            ledAll('#00ff00'), sleep(1), landing], ['img', 'people']),
+        requires: [[T('ai_model_init'), 'Инициализация ИИ модели'], [T('yolo_object'), 'Найти на кадре объект класса'], [T('cv_object_coords'), 'Координаты объекта'], [T('led_all'), 'Установить цвет всех светодиодов']],
+        minCounts: { variables_set: 2 }, waitMs: 150000,
+        check: (g) => {
+            g.basics(true).armOnce().takeoff().landing();
+            const detection = [...g.events].reverse().find((event) => event.kind === 'detect' && event.dictionary === 'yolo');
+            const person = detection?.markers?.find((item) => item.id === 0);
+            if (!detection) { g.fail('Нейросеть не запускалась', 'В журнале нет ни одного поиска объектов.', 'Инициализируйте модель Yolo в начале и подставьте кадр в блок «Найти на кадре…».'); return; }
+            if (!person) { g.fail('Человек не найден', 'Нейросеть не нашла людей в кадре.', 'Снимайте передней камерой (MAIN) на высоте 1.5 м, когда дрон смотрит вперёд.'); return; }
+            const expected = Math.floor((person.corners[0][0] + person.corners[1][0]) / 2);
+            const printed = g.numbers('X человека:')?.[0];
+            if (printed === undefined || !Number.isFinite(printed)) g.fail('Нет строки «X человека:»', 'Координата не напечатана: возможно, в блоке поиска выбран другой класс и ничего не нашлось.', 'Класс в блоке поиска — «Человек»; печатайте «Координаты объекта … X центра, индекс 0».');
+            else if (Math.abs(printed - expected) > 4) g.fail('Координата не совпала с рамкой', `Центр первого человека по X — около ${expected}, напечатано ${printed}.`, 'Режим блока координат — «X центра», индекс 0, объект — переменная people.');
+            if (!g.ledSequence(0).includes('green')) g.fail('Зелёного сигнала нет', 'Светодиоды не загорелись зелёным.', 'После печати поставьте «Установить цвет всех светодиодов» зелёным.');
         }
     }
 ];

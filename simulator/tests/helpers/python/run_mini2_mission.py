@@ -16,6 +16,7 @@ config: {"seconds": 300, "markers": false}
 """
 import asyncio
 import ast
+import os
 import builtins
 import inspect
 import json
@@ -437,6 +438,21 @@ class JS(types.ModuleType):
     def swarm_log(self, text):
         return None
 
+    # --- нейросети (pioneer_rknn): в сцене 'people' впереди трое людей, детектор видит их на передней камере ---
+    def pioneer_rknn_detect(self, _id, in_w=640, in_h=640, *_rest):
+        kx, ky = float(in_w) / 640, float(in_h) / 360
+        boxes = [(150, 140, 190, 260, 0, 0.82), (300, 150, 335, 250, 0, 0.77), (430, 130, 480, 270, 0, 0.88)] if config.get('people') and drone_view == 'front' else []
+        rows = [[x1 * kx, y1 * ky, x2 * kx, y2 * ky, cls, score] for x1, y1, x2, y2, cls, score in boxes]
+        EVENTS.append(dict(kind='detect', time=now(), dictionary='yolo', pos=vec(*world.pos),
+                           markers=[dict(id=cls, corners=[[x1, y1], [x2, y2]], score=score) for x1, y1, x2, y2, cls, score in boxes]))
+        return Result(rows)
+
+    def pioneer_rknn_pose(self, *_args):
+        return Result([])
+
+    def pioneer_rknn_ocr(self, *_args):
+        return Result([])
+
     # --- компьютерное зрение ---
     def pioneer_cv_detect_markers(self, dictionary, token):
         # Токен 0 - кадр без метки (серое изображение блока Bricks): детектор берёт последний снятый кадр, как мост симулятора.
@@ -479,12 +495,14 @@ class FakeCamera:
     """Камера первого SDK: кадр 640x360, метки проецируются на кадр нижней камеры, в журнал идёт событие camera."""
 
     def __init__(self, view='front', **_kwargs):
-        # Как в симуляторе: вид один на дрона и задаётся при создании камеры, побеждает созданная последней.
+        # Как в симуляторе: вид один на дрона; каждая камера перед кадром ставит свой (pioneer-sdk-module.ts, _use_own_view).
         global drone_view
+        self.view = view
         drone_view = view
 
     def get_cv_frame(self):
-        global frame_serial
+        global frame_serial, drone_view
+        drone_view = self.view
         world.advance()
         frame_serial += 1
         markers = project_markers() if drone_view == 'bottom' else []
@@ -504,6 +522,8 @@ sys.modules['pioneer_sdk'] = sdk1
 
 exec(compile('import asyncio, inspect, sys, types\nimport js\n' + read('cv.py'), 'cv-prelude', 'exec'), cv_namespace)
 exec(compile(read('sdk2.py'), 'sdk2-prelude', 'exec'), {'__name__': 'sdk2_prelude'})
+if os.path.exists(f'{folder}/rknn.py'):
+    exec(compile(read('rknn.py'), 'rknn-prelude', 'exec'), {'__name__': 'rknn_prelude'})
 
 # ROS 2 и Swarm Kit грузятся по требованию, как в браузере: при первом import rclpy / pioneer_swarm.
 USES_ROS2 = bool(config.get('ros2'))
