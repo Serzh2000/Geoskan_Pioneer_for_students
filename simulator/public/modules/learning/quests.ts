@@ -15,14 +15,15 @@ import type { GuideTextLesson } from '../ui/mission-guide/types.js';
 import { GUIDED_STEPS, type GuidedStep } from './guides.js';
 import { localize } from '../ui/mission-guide/book/localize.js';
 
-export const QUEST_GROUP_ORDER: readonly PioneerGroup[] = ['flight', 'light', 'logic', 'projects'];
+export const QUEST_GROUP_ORDER: readonly PioneerGroup[] = ['flight', 'light', 'logic', 'projects', 'sensors'];
 
 /** Короткие названия глав блочного практикума для карты заданий. */
 export const QUEST_GROUP_LABELS: Record<PioneerGroup, string> = {
     flight: 'Полёт',
     light: 'Подсветка',
     logic: 'Логика',
-    projects: 'Проекты'
+    projects: 'Проекты',
+    sensors: 'Датчики'
 };
 
 export type QuestStatus = 'done' | 'available' | 'locked';

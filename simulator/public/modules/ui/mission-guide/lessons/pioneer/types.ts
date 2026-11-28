@@ -1,6 +1,6 @@
 import type { WorkspaceJson } from './dsl.js';
 
-export type PioneerGroup = 'flight' | 'light' | 'logic' | 'projects';
+export type PioneerGroup = 'flight' | 'light' | 'logic' | 'projects' | 'sensors';
 
 /** Что программа обязана сделать в полёте: по этому описанию проверяется результат запуска. */
 export type PioneerExpectation = {
