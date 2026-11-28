@@ -27,7 +27,8 @@ PALETTE = [                       # цвет по номеру метки: PALET
 ]
 CONFIRM_FRAMES = 2                # сколько кадров подряд метка (с тем же номером) должна быть видна, чтобы зажечь или сменить цвет
 LOST_SECONDS = 0.5                # столько секунд метки нет - тогда гасим (против мерцания)
-MAX_WIDTH = 960                   # кадр шире сжимается: на Radxa так быстрее
+STATUS_SECONDS = 5                # раз в столько секунд печатать в терминал, что видит скрипт
+MAX_WIDTH = 960                  # кадр шире сжимается: на Radxa так быстрее
 
 drone = None
 camera_sdk = None
@@ -105,8 +106,10 @@ open_camera()
 make_detectors()
 print("Ищу метки 6 x 6 (%s): светодиоды горят, пока метка в кадре" % ", ".join(FAMILIES))
 
+set_leds(False)                   # с чистого листа: светодиоды могли остаться включёнными от прошлого запуска
+last_status = 0.0
 leds_on = False
-shown_id = None                   # номер метки, под который сейчас выставлен цвет
+shown_id = None                 # номер метки, под который сейчас выставлен цвет
 candidate_id = None               # номер, который видим в последних кадрах
 seen_frames = 0                   # сколько кадров подряд виден candidate_id
 last_seen = 0.0
@@ -142,6 +145,11 @@ try:
                 leds_on = False
                 shown_id = None
                 print("Метки нет: светодиоды погашены")
+
+        if now - last_status >= STATUS_SECONDS:
+            last_status = now
+            print("Статус: метка %s, светодиоды по скрипту %s" % (
+                ("есть (%s %d)" % (family, marker_id)) if family is not None else "нет", "ГОРЯТ" if leds_on else "погашены"))
 except KeyboardInterrupt:
     pass
 finally:

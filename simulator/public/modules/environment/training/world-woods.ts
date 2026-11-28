@@ -7,6 +7,7 @@ import type { Landform } from './world-plan.js';
  * Trees and small things between the buildings: park and street trees, gardens, woods of the seed's own shapes, rocks on the
  * hills, a water tower and greenhouses in a village. Planted last, within a budget, into whatever room the roads and houses left.
  */
+const TREE_HEIGHT_BOOST = 1.9;
 const hash = (x: number, y: number) => { const n = Math.sin(x * 12.9898 + y * 78.233) * 43758.5453; return n - Math.floor(n); };
 
 export function plantWorld(ctx: Ctx, settlements: Settlement[], hills: Landform[]): void {
@@ -15,10 +16,11 @@ export function plantWorld(ctx: Ctx, settlements: Settlement[], hills: Landform[
     const cut = Math.round(budget * (.6 + .8 * ctx.density) / 1.04 * Math.min(1.1, (size / 600) ** 2 + .05));
     let planted = 0;
     const tree = (x: number, y: number, deciduous: boolean, gap = .6): boolean => {
-        const scale = 1.5 + random() * 1.8;
+        const base = 1.5 + random() * 1.8, scale = base * TREE_HEIGHT_BOOST;   // model is ~2 m at scale 1: real town trees are 8-15 m
         // Species from the position, not from the random stream: the rest of the layout stays the same for a seed.
         const h = hash(x, y), variant = deciduous ? (h < .6 ? 1 : h < .8 ? 2 : 5) : (h < .72 ? 0 : 3);
-        if (!ctx.add({ type: 'tree', x, y, scale: variant === 2 ? scale * .85 : scale, radius: (variant === 2 ? .45 : .65) * scale, variant }, gap)) return false;
+        // The crown spacing stays what it was (a little looser): crowns may overlap a bit, trunks must not.
+        if (!ctx.add({ type: 'tree', x, y, scale: variant === 2 ? scale * .85 : scale, radius: (variant === 2 ? .45 : .65) * base * 1.25, variant }, gap)) return false;
         planted++; return true;
     };
     // Shrubs are not counted in the tree budget and never push a tree out: they take what is left beside the houses and the verges.

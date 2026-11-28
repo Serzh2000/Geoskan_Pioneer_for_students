@@ -27,7 +27,7 @@ describe('big city generator', () => {
         for (const type of ['hospital', 'school', 'church', 'restaurant', 'fire-station', 'police-station', 'station', 'building', 'house', 'bench', 'cafe-table', 'bus-stop', 'power-pylon']) {
             expect([type, types.get(type) ?? 0]).not.toEqual([type, 0]);
         }
-        expect(types.get('building')! + types.get('house')!).toBeGreaterThan(100);
+        expect(types.get('building')! + types.get('house')!).toBeGreaterThan(85);   // дома стали реальных размеров, участков под них меньше, чем было под узкие
         const overpass = layout.bridges.find(b => b.kind === 'overpass');
         expect(overpass).toBeDefined();
         expect(overpass!.height).toBeGreaterThan(5);

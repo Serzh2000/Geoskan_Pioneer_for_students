@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { hasTrainingPropsAsset, loadTrainingTemplate } from '../training-props.js';
-import { BuildingWindowSlot } from './shared.js';
+import { BUILDING_BASE_HEIGHT, BUILDING_FLOOR_HEIGHT, BUILDING_SCALE, BuildingWindowSlot } from './shared.js';
 
 let templatePromise: Promise<THREE.Group> | undefined;
 
@@ -74,24 +74,28 @@ export async function populateWindowsAndEntrance(
     const floorSource = template.getObjectByName('V2_BuildingFloor');
     const roofSource = template.getObjectByName('V2_BuildingRoof');
     const floors = Number(group.userData.floors);
+    // Модули нарисованы под этаж 0.72 м: растягиваем их вместе со зданием (см. BUILDING_SCALE).
     if (floorSource) for (let floor = 0; floor < floors; floor++) {
         const instance = floorSource.clone(true);
-        instance.position.z = 0.65 + floor * 0.72;
+        instance.position.z = BUILDING_BASE_HEIGHT + floor * BUILDING_FLOOR_HEIGHT;
+        instance.scale.setScalar(BUILDING_SCALE);
         applyNamedMaterials(instance, {});
         group.add(instance);
     }
     if (roofSource) {
-        const instance = roofSource.clone(true); instance.position.z = 0.65 + floors * 0.72;
+        const instance = roofSource.clone(true); instance.position.z = BUILDING_BASE_HEIGHT + floors * BUILDING_FLOOR_HEIGHT;
+        instance.scale.setScalar(BUILDING_SCALE);
         applyNamedMaterials(instance, {}); group.add(instance);
     }
 
     if (windowSource) {
         for (const slot of windowSlots) {
-            // The entrance module (1.54 m wide) stands in front of the middle ground-floor window of the entrance wall (the +Y face).
+            // The entrance module (1.54 m wide in the file, ×BUILDING_SCALE in the scene) stands in front of the middle ground-floor window of the entrance wall (the +Y face).
             if (slot.floor === 1 && slot.face === 'front' && slot.window === 2 && entranceSource) continue;
             const instance = windowSource.clone(true);
             applyNamedMaterials(instance, { ...windowMaterials, WindowGlass: resolveWindowGlassMaterial(slot) });
             instance.position.copy(slot.position);
+            instance.scale.setScalar(BUILDING_SCALE);
             instance.rotation.z = slot.outward === 1 ? 0 : Math.PI;
             group.add(instance);
         }
@@ -99,6 +103,7 @@ export async function populateWindowsAndEntrance(
 
     if (entranceSource) {
         const instance = entranceSource.clone(true);
+        instance.scale.setScalar(BUILDING_SCALE);
         applyNamedMaterials(instance, entranceMaterials);
         group.add(instance);
     }

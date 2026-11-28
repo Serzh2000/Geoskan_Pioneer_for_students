@@ -45,3 +45,9 @@ __pycache__/
 # Страницы уроков для поисковиков строит scripts/generate-seo-pages.mjs
 /static/uroki/
 /static/sitemap-lessons.xml
+
+# Pyodide в новом месте (тоже кладёт scripts/fetch-pyodide.cjs)
+/public/vendor/pyodide/
+
+# Снимок диска Мини 2 для сверки (1,6 ГБ, не для репозитория)
+/reference/

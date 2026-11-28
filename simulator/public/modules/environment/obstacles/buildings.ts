@@ -9,6 +9,8 @@ import {
     BUILDING_BASE_HEIGHT,
     BUILDING_DEPTH,
     BUILDING_FLOOR_HEIGHT,
+    BUILDING_ROOF_THICKNESS,
+    BUILDING_SCALE,
     BUILDING_WIDTH,
     BuildingConfig,
     BuildingWindowSlot,
@@ -143,7 +145,7 @@ function rebuildApartmentBuilding(group: THREE.Group) {
     const width = BUILDING_WIDTH;
     const depth = BUILDING_DEPTH;
     const floorHeight = BUILDING_FLOOR_HEIGHT;
-    const proxyRoofTop = BUILDING_BASE_HEIGHT + floors * floorHeight + 0.22;
+    const proxyRoofTop = BUILDING_BASE_HEIGHT + floors * floorHeight + BUILDING_ROOF_THICKNESS;
     const baseMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.96 });
     const bodyMat = new THREE.MeshStandardMaterial({ color: bodyColor, roughness: 0.92, metalness: 0.02 });
     const accentMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.88 });
@@ -159,17 +161,17 @@ function rebuildApartmentBuilding(group: THREE.Group) {
         opacity: 1
     });
 
-    const base = new THREE.Mesh(new THREE.BoxGeometry(width + 0.16, depth + 0.16, 0.65), baseMat);
-    base.position.z = 0.325; group.add(base);
+    const base = new THREE.Mesh(new THREE.BoxGeometry(width + 0.16 * BUILDING_SCALE, depth + 0.16 * BUILDING_SCALE, BUILDING_BASE_HEIGHT), baseMat);
+    base.position.z = BUILDING_BASE_HEIGHT / 2; group.add(base);
 
     // Keep a compact, proportionate shell while the authored Blender modules load.
     // This also makes the object usable in non-browser previews where asset URLs are absent.
     const proxy = new THREE.Group();
     proxy.name = '__apartment_proxy';
     const proxyBody = new THREE.Mesh(new THREE.BoxGeometry(width, depth, floors * floorHeight), bodyMat);
-    proxyBody.position.z = 0.65 + floors * floorHeight / 2;
-    const proxyRoof = new THREE.Mesh(new THREE.BoxGeometry(width + 0.12, depth + 0.12, 0.22), roofMat);
-    proxyRoof.position.z = 0.65 + floors * floorHeight + 0.11;
+    proxyBody.position.z = BUILDING_BASE_HEIGHT + floors * floorHeight / 2;
+    const proxyRoof = new THREE.Mesh(new THREE.BoxGeometry(width + 0.12 * BUILDING_SCALE, depth + 0.12 * BUILDING_SCALE, BUILDING_ROOF_THICKNESS), roofMat);
+    proxyRoof.position.z = BUILDING_BASE_HEIGHT + floors * floorHeight + BUILDING_ROOF_THICKNESS / 2;
     proxy.add(proxyBody, proxyRoof); group.add(proxy);
 
     // Merge+shadow the shell now so it stays a handful of draw calls even before the
@@ -267,7 +269,7 @@ export function createApartmentBuildingMesh(options: SceneObjectOptions = {}) {
     const building = normalizeBuildingConfig(options.building);
     const group = setCommonMeta(new THREE.Group(), OBJECT_TYPE.BUILDING, {
         floors: clampBuildingFloors(options.floors ?? 9),
-        collidableRadius: 2.6,
+        collidableRadius: Math.hypot(BUILDING_WIDTH, BUILDING_DEPTH) / 2 + 0.2,
         supportsValue: true,
         value: options.value || '',
         building,

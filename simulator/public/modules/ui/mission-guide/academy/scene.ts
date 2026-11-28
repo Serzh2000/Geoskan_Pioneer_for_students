@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { createSceneObjectByType, envGroup } from '../../../environment/index.js';
+import { createCityHouseMesh } from '../../../environment/obstacles/buildings/city-blocks.js';
 import { disposeObject3D } from '../../../environment/obstacles/utils.js';
 import type { TrainingProfile } from '../../../environment/training/layout.js';
 import { OBJECT_TYPE } from '../../../shared/object-types.js';
@@ -55,10 +56,10 @@ export function prepareAcademyScene(number: number, seed: number): boolean {
     terrain.userData.academyLesson = number;
     terrain.userData.label = `Учебная сцена · урок ${number} · seed ${seed}`;
     if (number === 42 || number === 59) {
-        const prop = createSceneObjectByType(number === 42 ? 'hill' : 'building', { floors: 5 });
+        // Урок 59: частный двухэтажный дом реального размера (5.4×5.2 м), а не уменьшенная многоэтажка.
+        const prop = number === 42 ? createSceneObjectByType('hill', {}) : createCityHouseMesh({ variant: 2 });
         if (prop) {
             prop.position.set(number === 42 ? 6 : 0, number === 42 ? 0 : 6, 0);
-            if (number === 59) prop.scale.setScalar(.5);
             terrain.add(prop);
         }
     }

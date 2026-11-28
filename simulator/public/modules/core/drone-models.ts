@@ -121,8 +121,16 @@ export function defaultPythonScriptFor(sdk: PythonSdkId): string {
     return sdk === 'pioneer_sdk2' ? DEFAULT_SDK2_PYTHON_SCRIPT : DEFAULT_PYTHON_SCRIPT;
 }
 
-/** У дрона стоит Radxa Zero 3W с камерой: Пионер Базовый, которому выбран pioneer_sdk2. Передней камеры у такой сборки нет. */
-export function usesRadxaModule(drone: { model?: DroneModelId | null; pythonSdk?: PythonSdkId } | undefined | null): boolean {
+/**
+ * У дрона стоит Radxa Zero 3W с камерой: Пионер Базовый, которому выбран pioneer_sdk2. Передней камеры у такой сборки нет.
+ * `language` - язык программы сейчас: pythonSdk запоминается у дрона и после перехода на Lua остаётся pioneer_sdk2, но с Lua
+ * (и блоками под Lua) модуль Radxa не нужен, на борту обычный ESP32 с передней камерой.
+ */
+export function usesRadxaModule(
+    drone: { model?: DroneModelId | null; pythonSdk?: PythonSdkId } | undefined | null,
+    language?: ScriptLanguage
+): boolean {
+    if (language !== undefined && language !== 'python') return false;
     return droneModelProfile(drone?.model).id === 'pioneer-basic' && droneSdk(drone) === 'pioneer_sdk2';
 }
 

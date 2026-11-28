@@ -11,6 +11,7 @@ import {
     updateApartmentBuildingMetadata,
     type BuildingConfig
 } from '../environment/obstacles.js';
+import { BUILDING_ROOF_THICKNESS, BUILDING_SCALE } from '../environment/obstacles/buildings/shared.js';
 import { OBJECT_TYPE } from '../shared/object-types.js';
 import { updateObjectSelectionVisuals } from '../scene/interaction/input.js';
 import { scene, selectedObject } from '../scene/core/scene-init.js';
@@ -113,7 +114,7 @@ function showHighlight(building: THREE.Object3D, face: Face, floor: number, wind
     if (!slot || !scene) return;
     building.updateWorldMatrix(true, false);
     const frame = new THREE.LineSegments(
-        new THREE.EdgesGeometry(new THREE.BoxGeometry(1.08, 0.06, 0.66)),
+        new THREE.EdgesGeometry(new THREE.BoxGeometry(1.08 * BUILDING_SCALE, 0.06 * BUILDING_SCALE, 0.66 * BUILDING_SCALE)),
         new THREE.LineBasicMaterial({ color: 0xff7a1a, depthTest: false, transparent: true })
     );
     frame.position.copy(building.localToWorld(slot.position.clone().add(new THREE.Vector3(0, 0.06 * slot.outward, 0))));
@@ -257,7 +258,7 @@ export function openBuildingSettings(building: THREE.Object3D, clientX: number, 
             root.querySelector(`[data-face-count="${f}"]`)!.textContent = count ? String(count) : '';
         }
         root.querySelector('[data-out="floors"]')!.textContent =
-            `${floors} ${floorsWord(floors)} · крыша ≈ ${metres(BUILDING_BASE_HEIGHT + floors * BUILDING_FLOOR_HEIGHT + 0.22)}`;
+            `${floors} ${floorsWord(floors)} · крыша ≈ ${metres(BUILDING_BASE_HEIGHT + floors * BUILDING_FLOOR_HEIGHT + BUILDING_ROOF_THICKNESS)}`;
         root.querySelectorAll<HTMLElement>('[data-marker-field]').forEach((el) => { el.hidden = !config.roofMarker.enabled; });
     };
 

@@ -25,10 +25,20 @@ export function clampBuildingFloors(value: unknown) {
     return clamp(Number(value) || 9, MIN_BUILDING_FLOORS, MAX_BUILDING_FLOORS);
 }
 
-export const BUILDING_WIDTH = 4.8;
-export const BUILDING_DEPTH = 3.6;
-export const BUILDING_FLOOR_HEIGHT = 0.72;
-export const BUILDING_BASE_HEIGHT = 0.65;
+/**
+ * Модули здания (этаж, окно, вход, крыша) нарисованы в Blender под этаж 0.72 м. Настоящий этаж жилого дома 3 м, поэтому всё здание
+ * целиком увеличено в BUILDING_SCALE раз: этаж 3 м, дом 20×15 м, 9 этажей около 30 м. Все размеры ниже получены из исходных.
+ */
+export const BUILDING_SCALE = 3 / 0.72;
+export const BUILDING_WIDTH = 4.8 * BUILDING_SCALE;
+export const BUILDING_DEPTH = 3.6 * BUILDING_SCALE;
+export const BUILDING_FLOOR_HEIGHT = 0.72 * BUILDING_SCALE;
+export const BUILDING_BASE_HEIGHT = 0.65 * BUILDING_SCALE;
+/** Крыша (плита и парапет) над последним этажом. */
+export const BUILDING_ROOF_THICKNESS = 0.22 * BUILDING_SCALE;
+/** Расстояние между окнами по фасаду и высота низа окна над полом этажа. */
+export const BUILDING_WINDOW_PITCH = 1.3 * BUILDING_SCALE;
+export const BUILDING_WINDOW_LIFT = 0.45 * BUILDING_SCALE;
 export const MIN_BUILDING_FLOORS = 5;
 export const MAX_BUILDING_FLOORS = 20;
 

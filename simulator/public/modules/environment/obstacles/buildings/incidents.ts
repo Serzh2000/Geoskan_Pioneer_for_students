@@ -3,6 +3,10 @@ import {
     BuildingFace,
     BuildingWindowIncident,
     BuildingWindowSlot,
+    BUILDING_BASE_HEIGHT,
+    BUILDING_SCALE,
+    BUILDING_WINDOW_LIFT,
+    BUILDING_WINDOW_PITCH,
     WINDOW_COUNT_PER_FACE
 } from './shared.js';
 
@@ -45,21 +49,22 @@ export function parseWindowIncidents(rawValue: unknown, floors: number): Buildin
 export function getWindowSlots(floors: number, depth: number, floorHeight: number) {
     const slots: BuildingWindowSlot[] = [];
     for (let floor = 0; floor < floors; floor++) {
-        const z = 0.65 + floor * floorHeight + 0.45;
+        const z = BUILDING_BASE_HEIGHT + floor * floorHeight + BUILDING_WINDOW_LIFT;
+        const skin = 0.05 * BUILDING_SCALE;
         for (let i = -1; i <= 1; i++) {
-            const x = i * 1.3;
+            const x = i * BUILDING_WINDOW_PITCH;
             slots.push({
                 floor: floor + 1,
                 face: 'front',
                 window: i + 2,
-                position: new THREE.Vector3(x, depth * 0.5 + 0.05, z),
+                position: new THREE.Vector3(x, depth * 0.5 + skin, z),
                 outward: 1
             });
             slots.push({
                 floor: floor + 1,
                 face: 'back',
                 window: i + 2,
-                position: new THREE.Vector3(x, -depth * 0.5 - 0.05, z),
+                position: new THREE.Vector3(x, -depth * 0.5 - skin, z),
                 outward: -1
             });
         }

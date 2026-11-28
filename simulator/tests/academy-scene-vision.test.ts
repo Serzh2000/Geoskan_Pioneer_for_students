@@ -56,8 +56,8 @@ test('actual lesson factories expose the required markers from all authored obse
         expect(observe(0, 8, 3).map(marker => marker.id)).toContain(12);
     }
     prepareAcademyScene(103, 42);
-    expect(observe(9, -7, 9).map(marker => marker.id)).toContain(102);
-    expect(observe(-9, -7, 9).map(marker => marker.id)).toContain(101);
+    expect(observe(22, -17, 26).map(marker => marker.id)).toContain(102);
+    expect(observe(-22, -17, 26).map(marker => marker.id)).toContain(101);
     prepareAcademyScene(104, 42);
     for (const x of [-9, -8.5]) expect(observe(x, 10.5, 4).map(marker => marker.id)).toEqual(expect.arrayContaining([10, 11]));
 });

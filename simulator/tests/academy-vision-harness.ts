@@ -6,7 +6,7 @@ frame_serial=0
 frame_markers={}
 marker_positions=[(10,-1,1,0.03),(11,1,-1,0.03),(12,0.6,0.3,0.03)]
 if ${number} in [101,102,105]: marker_positions=[(12,0,8,0.03),(13,0,16,0.03)]
-if ${number}==103: marker_positions=[(102,9,-7,6.63),(101,-9,-7,5.53)]
+if ${number}==103: marker_positions=[(102,22,-17,21.63),(101,-22,-17,18.63)]
 if ${number}==104: marker_positions=[(10,-9.5,10.5,0.03),(11,-8.5,10.5,0.03)]
 if ${number}>=107: marker_positions[-1]=(12,0.4+${seed}%7*0.1,0.2+${seed}%5*0.1,0.03)
 def pose(): return dict(zip(['x','y','z'],position))

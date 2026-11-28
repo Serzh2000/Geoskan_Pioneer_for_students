@@ -71,6 +71,12 @@ describe('camera specs of the Basic drone', () => {
         expect(usesRadxaModule({ model: 'pioneer-mini2' })).toBe(false);
         expect(usesRadxaModule({ model: 'pioneer-mini2', pythonSdk: 'pioneer_sdk2' })).toBe(false);
     });
+
+    it('with Lua (or blocks that build Lua) the Radxa is gone even if the drone still remembers pioneer_sdk2', () => {
+        const drone = { model: 'pioneer-basic', pythonSdk: 'pioneer_sdk2' } as const;
+        expect(usesRadxaModule(drone, 'python')).toBe(true);
+        expect(usesRadxaModule(drone, 'lua')).toBe(false);
+    });
 });
 
 describe('what the cameras see of a marker lying on the ground', () => {

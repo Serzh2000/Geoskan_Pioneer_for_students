@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { recordLearningEvent } from '../core/learning-journal.js';
 import { renderCameraViews } from './camera-views.js';
-import { drones, currentDroneId, simSettings } from '../core/state.js';
+import { drones, currentDroneId, currentScriptLanguage, simSettings } from '../core/state.js';
 import { log } from '../shared/logging/logger.js';
 import { envGroup } from '../environment/index.js';
 import { createDroneModel, updateLEDs, animateRotors, updateCameraTilt } from '../drone-model/index.js';
@@ -271,7 +271,7 @@ export function updateDrone3D(dt: number, render = true) {
 
         updateTrailForDrone(id);
         // Базовый с pioneer_sdk2 несёт модуль Radxa Zero 3W на центральных разъёмах платы; Python идёт на нём, ESP32 не нужен.
-        const radxaOn = syncRadxaModule(mesh, usesRadxaModule(drone));
+        const radxaOn = syncRadxaModule(mesh, usesRadxaModule(drone, currentScriptLanguage));
         updateEsp32Module(mesh, dt, radxaOn);
 
         const arrow = mesh.userData.orientationArrow as THREE.Object3D | null | undefined;
