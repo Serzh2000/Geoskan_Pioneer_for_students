@@ -173,3 +173,56 @@ if "ПОСАДКА" in words:
         }
     }
 );
+
+/** Все вызовы Yolo.run по порядку: сколько людей с уверенностью от 0.5 нашлось в каждом кадре. */
+const peoplePerCall = (events: Array<{ kind: string; dictionary?: string; markers?: Array<{ id: number; score?: number }> }>) =>
+    events.filter((event) => event.kind === 'detect' && event.dictionary === 'yolo')
+        .map((event) => (event.markers ?? []).filter((item) => item.id === 0 && (item.score ?? 0) >= .5).length);
+
+AI_MISSIONS.push({
+    ...N, id: 'sdk2-ai-search', title: 'Поиск по сторонам',
+    scene: 'people',
+    goal: 'Осмотреться: повернуться на месте на четыре стороны, в каждой посчитать людей нейросетью и найти сторону, где их больше всего.',
+    steps: [
+        'Передняя камера видит только то, что перед носом. Чтобы осмотреться, дрон поворачивается на месте: курс 0, 90, 180 и 270 градусов, в каждом — кадр и подсчёт людей.',
+        'Число людей для каждого курса программа складывает в словарь `counts`: ключ — курс, значение — число людей.',
+        'Лучший курс ищется циклом по словарю: первый курс становится лучшим сразу (best ещё None), а дальше — тот, где людей больше, чем на лучшем пока. Вместо `___` впишите, что запомнить в `best`.',
+        'Нажмите «Проверить полёт»: четыре строки «Курс …» и «Больше всего людей: …» — курс, где нейросеть нашла больше всего людей.'
+    ],
+    hint: 'В best хранится курс, а не число людей. В цикле `for yaw in counts` текущий курс — переменная цикла.',
+    outcome: 'Дрон сам осматривается и выбирает направление: так начинается поиск людей на местности, когда неизвестно, куда смотреть.',
+    starter: flightProgram({ head: AI_HEAD, before: `\n${AI_BEFORE}`, body: `counts = {}
+for yaw in (0, 90, 180, 270):
+    fly_to(0, 0, 1.5, yaw=yaw)
+    time.sleep(1.5)
+    frame = camera.get_cv_frame()
+    result = model.run([np.expand_dims(cv2.resize(frame, (SIZE, SIZE)), 0)])
+    n = 0
+    if result is not None and result[0] is not None:
+        boxes, classes, scores = result
+        for cls, score in zip(classes, scores):
+            if int(cls) == 0 and score >= 0.5:
+                n += 1
+    counts[yaw] = n
+    print("Курс", yaw, ":", n)
+best = None
+for yaw in counts:
+    if best is None or counts[yaw] > counts[best]:
+        best = ___
+print("Больше всего людей:", best)
+fly_to(0, 0, 1.5, yaw=best)`, after: 'model.release()' }),
+    answers: ['yaw'], waitMs: 240000,
+    check: (g) => {
+        g.basics(true).armOnce().takeoff().landing();
+        const counts = peoplePerCall(g.events);
+        if (counts.length < 4) { g.fail('Осмотр неполный', `Нейросеть запускалась ${counts.length} раз, а сторон четыре.`, 'Снимайте и считайте людей на каждом курсе: 0, 90, 180, 270.'); return; }
+        const yaws = [0, 90, 180, 270];
+        const last = counts.slice(-4);
+        const printed = yaws.map((yaw) => g.numbers(`Курс ${yaw} :`)?.[0]);
+        if (printed.some((value, i) => value !== last[i])) g.fail('Подсчёт не совпал с кадрами', `Нейросеть нашла по курсам: ${last.join(', ')}; напечатано: ${printed.map((v) => v ?? '—').join(', ')}.`, 'Считайте только людей (класс 0) с уверенностью от 0.5.');
+        const expected = yaws[last.indexOf(Math.max(...last))];
+        const best = g.numbers('Больше всего людей:')?.[0];
+        if (best === undefined) g.fail('Нет строки «Больше всего людей:»', 'Лучший курс не напечатан.', 'Оставьте print("Больше всего людей:", best).');
+        else if (best !== expected) g.fail('Выбран не тот курс', `Больше всего людей на курсе ${expected}, а выбран ${best}.`, 'В best запоминайте курс из цикла (yaw), а не число людей.');
+    }
+});
