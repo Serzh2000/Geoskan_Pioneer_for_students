@@ -9,6 +9,7 @@ import { runPythonScript, stopPythonScript } from '../python/index.js';
 import { hasActiveBrowserPythonRun } from '../python/browser-runtime.js';
 import { resetRuntimeStatePreservePose } from '../core/state.js';
 import { selectDrone } from './mini2-drone.js';
+import { droneModelProfile, type DroneModelId } from '../core/drone-models.js';
 
 export type SwarmNeighbour = { code?: string };
 
@@ -17,9 +18,9 @@ const missionDrones: string[] = [];
 
 const alive = () => missionDrones.filter((id) => drones[id]);
 
-function addMini2(): string | null {
+function addDrone(model: DroneModelId): string | null {
     const before = new Set(Object.keys(drones));
-    document.getElementById('add-mini2-btn')?.click();
+    document.getElementById(model === 'pioneer-mini2' ? 'add-mini2-btn' : 'add-drone-btn')?.click();
     return Object.keys(drones).find((id) => !before.has(id)) ?? null;
 }
 
@@ -35,13 +36,16 @@ function removeDrone(id: string): void {
  * Приводит число дронов-соседей, созданных миссиями, к `count` и оставляет выбранным дрон ученика.
  * Возвращает, получилось ли (без панели «Рой», например в тестах, — нет).
  */
-export function syncSwarmNeighbours(count: number): boolean {
+export function syncSwarmNeighbours(count: number, model: DroneModelId = 'pioneer-mini2'): boolean {
     const student = currentDroneId;
+    // Соседи другой модели (рой Мини 2 после звена Базовых и наоборот) не подходят: их убираем и ставим нужных.
+    for (const id of alive()) if (id !== student && droneModelProfile(drones[id].model).id !== model) removeDrone(id);
+    for (let index = missionDrones.length - 1; index >= 0; index -= 1) if (!drones[missionDrones[index]]) missionDrones.splice(index, 1);
     // Дрон, выбранный учеником, соседом быть не может (бывает, когда миссия выбрала для него уже стоявший на сцене дрон).
     const own = missionDrones.indexOf(student);
     if (own >= 0) missionDrones.splice(own, 1);
     for (let guard = 0; alive().length < count && guard < count + 2; guard += 1) {
-        const id = addMini2();
+        const id = addDrone(model);
         if (!id) break;
         missionDrones.push(id);
     }
@@ -80,4 +84,13 @@ export async function startNeighbourPrograms(neighbours: SwarmNeighbour[]): Prom
     }
     // Программа соседа создаёт объекты Pioneer и PioneerSwarmUnit в первых строках: даём им отработать, пока дрон ученика не стартовал.
     if (started) await new Promise((resolve) => window.setTimeout(resolve, 400));
+}
+
+/**
+ * Звено Базовых в уроках Академии (146–147): Lua запускается сразу на всех дронах сцены (main.ts, startSimulation),
+ * поэтому соседу достаточно положить программу — она стартует вместе с программой ученика.
+ */
+export function assignLuaNeighbourPrograms(codes: string[]): void {
+    const ids = alive().filter((id) => id !== currentDroneId);
+    codes.forEach((code, index) => { const drone = drones[ids[index]]; if (drone) drone.script = code; });
 }

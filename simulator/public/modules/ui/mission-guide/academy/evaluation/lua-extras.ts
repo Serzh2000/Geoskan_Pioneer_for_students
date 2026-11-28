@@ -3,7 +3,7 @@ import type { GuideDiagnostic, GuideEvaluation } from '../../types.js';
 import type { DroneSample } from '../../evaluation/text/trace.js';
 
 /**
- * Главы 17–20 (функции Lua API): проверяем строки журнала, реальные переходы автопилота и цвет светодиода.
+ * Главы 17–21 (функции Lua API и задачи на них): проверяем строки журнала, реальные переходы автопилота и цвет светодиода.
  * Там, где симулятор не получает данных от устройства (Uart, Spi, mailbox без сети), сверяется то, что он реально
  * фиксирует: вызов выполнен без ошибки и вернул ожидаемое значение.
  */
@@ -24,7 +24,7 @@ export function gradeLuaExtrasAcademy(number: number, samples: DroneSample[], ev
         return line === undefined ? null : line.slice(label.length).trim();
     };
     const finite = (values: number[] | null, count: number): values is number[] => Boolean(values && values.length === count && values.every(Number.isFinite));
-    const flights = [127, 128, 129, 130, 138].includes(number);
+    const flights = [127, 128, 129, 130, 138, 148].includes(number);
 
     if (!last) fail('Нет наблюдений', 'Состояние аппарата недоступно.', 'Дождитесь загрузки сцены.');
     if (samples.some(sample => /ОШИБКА|CRASHED|DISARMED_FALL/.test(sample.snapshot.status || ''))) fail('Есть ошибка запуска', 'Программа завершилась с ошибкой.', 'Исправьте первую ошибку (чаще всего это опечатка в имени функции или метода) и повторите запуск.');
@@ -115,8 +115,38 @@ export function gradeLuaExtrasAcademy(number: number, samples: DroneSample[], ev
         if (text('Прочитано байт:') !== '0') fail('Чтение не выполнено', `Получено «${text('Прочитано байт:') ?? 'ничего'}».`, 'Впишите вместо ___ read: он возвращает строку, её длина — #data.');
     } else if (number === 145) {
         if (text('Получено байт:') !== '0') fail('Обмен не выполнен', `Получено «${text('Получено байт:') ?? 'ничего'}».`, 'Впишите вместо ___ exchange: он возвращает принятую строку.');
+    } else if (number === 146) {
+        const answers = lines.map(item => /^Борт (\d+): (-?[\d.]+)$/.exec(item)).filter((match): match is RegExpExecArray => Boolean(match));
+        const hulls = answers.map(match => Number(match[1])).sort((a, b) => a - b);
+        if (text('Ответили:') !== '2') fail('Ответили не оба соседа', `Получено «${text('Ответили:') ?? 'ничего'}», а в звене два соседа.`, 'Вопрос должен уйти всем сразу: впишите вместо ___ отрицательный бортномер -1.');
+        else if (hulls.join(',') !== '12,13') fail('Ответы не от соседей', `Ответили борта ${hulls.join(', ') || 'никто'}, а соседи — 12 и 13.`, 'Отправьте «высота?» на -1 и читайте ответы через секунду.');
+    } else if (number === 147) {
+        const match = /^Выше всех: борт (-?\d+), (-?[\d.]+) м$/.exec(lines.find(item => item.startsWith('Выше всех:')) ?? '');
+        if (!match) fail('Нет строки «Выше всех:»', 'Ответы не разобраны.', 'Оставьте print("Выше всех: борт "..leader..", "..best.." м").');
+        else {
+            if (match[1] !== '13') fail('Найден не тот борт', `Получен борт ${match[1]}, а выше всех висит борт 13.`, 'В leader запоминайте бортномер отправителя — переменную from из строки приёма.');
+            if (Math.abs(Number(match[2]) - 1.6) > .25) fail('Высота не наибольшая', `Получено ${match[2]} м, а борт 13 висит на 1.6 м.`, 'Сравнивайте каждый ответ с best знаком > и запоминайте больший.');
+        }
+    } else if (number === 148) {
+        const shots = events.filter(event => event.kind === 'camera' && event.pos);
+        const targets = [[1, 0], [1, 1]];
+        if (shots.length !== 2) fail('Нужно два снимка', `Сделано снимков: ${shots.length}.`, 'Снимок делается по событию прибытия в точку: впишите вместо ___ имя этого события из списка Ev.');
+        else shots.forEach((shot, i) => {
+            const [x, y] = targets[i];
+            if (Math.hypot(shot.pos!.x - x, shot.pos!.y - y) > .35 || shot.pos!.z < .6) fail(`Снимок ${i + 1} не в точке`, `Снимок сделан в (${shot.pos!.x.toFixed(2)}, ${shot.pos!.y.toFixed(2)}, ${shot.pos!.z.toFixed(2)}), а точка — (${x}, ${y}, 1).`, 'Снимайте только по событию прибытия, а не сразу после команды полёта.');
+        });
+    } else if (number === 149) {
+        const polls = prints.filter(event => /^Опрос \d+: байт \d+$/.test((event.text ?? '').trim()));
+        if (text('Скорость порта:') !== '9600') fail('Скорость не сменена', 'Нет строки «Скорость порта: 9600».', 'Впишите вместо ___ setBaudRate и не трогайте строку print после него.');
+        if (polls.map(event => event.text!.trim().split(':')[0]).join(',') !== 'Опрос 1,Опрос 2,Опрос 3') fail('Нужно ровно три опроса', `Получено: ${polls.map(event => event.text).join(', ') || 'ничего'}.`, 'Остановите таймер на третьем опросе: poll:stop().');
+        else if (polls.slice(1).some((event, i) => event.time - polls[i].time < .3 || event.time - polls[i].time > .8)) fail('Опросы не раз в полсекунды', 'Между опросами должно проходить около 0.5 с.', 'Создайте таймер Timer.new(0.5, …).');
+        else if (polls.some(event => !/байт 0$/.test(event.text!.trim()))) fail('Неожиданные данные', 'К порту ничего не подключено: байт должно быть 0.', 'Печатайте port:bytesToRead().');
+    } else if (number === 150) {
+        if (text('CS при обмене:') !== 'false') fail('Устройство не выбрано', `Во время обмена вывод выбора «${text('CS при обмене:') ?? 'ничего'}», а нужен опущенный (false).`, 'Перед обменом опустите вывод: cs:reset().');
+        if (text('Принято байт:') !== '0') fail('Ответ не принят', `Получено «${text('Принято байт:') ?? 'ничего'}».`, 'Впишите вместо ___ read: он принимает столько байт, сколько указано, и возвращает строку.');
+        if (text('CS после:') !== 'true') fail('Устройство не отпущено', `После обмена вывод выбора «${text('CS после:') ?? 'ничего'}», а нужен поднятый (true).`, 'В конце поднимите вывод: cs:set().');
     } else {
-        fail('Неизвестный урок', 'Номер не относится к главам 17–20.', 'Выберите урок главы про Lua API.');
+        fail('Неизвестный урок', 'Номер не относится к главам 17–21.', 'Выберите урок главы про Lua API.');
     }
     return {
         solved: diagnostics.length === 0, complete: Boolean(last),

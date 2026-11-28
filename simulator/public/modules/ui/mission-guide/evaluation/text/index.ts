@@ -143,7 +143,7 @@ async function evaluateTextLesson(
         if (number <= 108) return gradeVisionAcademy(number, samples, events, options?.activity || { code: '' });
         if (number <= 110) return gradeSdkExtrasAcademy(number, samples, events);
         if (number <= 124) return gradeSdkPythonAcademy(number, samples, events);
-        if (number <= 145) return gradeLuaExtrasAcademy(number, samples, events);
+        if (number <= 150) return gradeLuaExtrasAcademy(number, samples, events);
     }
 
     if (pioneer) {

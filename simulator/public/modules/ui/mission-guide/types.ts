@@ -25,6 +25,8 @@ export type GuideTextLesson = {
         mode: 'code' | 'inspect';
         waitMs?: number;
         doneMessage?: string;
+        /** Соседи звена: на сцене ставятся Пионеры Базовые с этими Lua-программами (уроки 146–147). */
+        neighbours?: string[];
         hints: string[];
         experiment: string;
         teaching: {

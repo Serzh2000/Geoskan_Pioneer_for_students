@@ -52,6 +52,10 @@ export function executeAcademyLua(code: string, options: { flight?: boolean; hil
             events.push({ kind: 'position', time: clock(stack), pos: { ...position }, yaw: lua.lua_tonumber(stack, 4) });
             return 0;
         });
+        lua.lua_register(L, to_luastring('learn_camera'), (stack: unknown) => {
+            events.push({ kind: 'camera', time: clock(stack), view: 'shot', pos: { x: lua.lua_tonumber(stack, 1), y: lua.lua_tonumber(stack, 2), z: lua.lua_tonumber(stack, 3) } });
+            return 0;
+        });
         lua.lua_register(L, to_luastring('learn_range'), (stack: unknown) => {
             events.push({ kind: 'range', time: clock(stack), value: lua.lua_tonumber(stack, 1), pos: { x: lua.lua_tonumber(stack, 2), y: lua.lua_tonumber(stack, 3), z: lua.lua_tonumber(stack, 4) } });
             return 0;
@@ -115,7 +119,7 @@ range=function()
     learn_range(range,_pos[1],_pos[2],_pos[3]); return range
 end}
 `)) !== lua.LUA_OK) throw new Error('Flight harness initialization failed');
-        // Датчики, таймеры, цвет, камера, mailbox и периферия для уроков 125–145 (значения как у симулятора в покое).
+        // Датчики, таймеры, цвет, камера, mailbox и периферия для уроков 125–150 (значения как у симулятора в покое).
         if (lauxlib.luaL_dostring(L, to_luastring(`
 Sensors = Sensors or {}
 Sensors.accel = function() return 0, 0, 9.81 end
@@ -161,14 +165,23 @@ function fromHSV(h, s, v)
     return v, p, q
 end
 Ledbar.fromHSV = fromHSV
-camera = {requestMakeShot = function() end, checkRequestShot = function() return 0 end, requestRecordStart = function() end,
+camera = {requestMakeShot = function() local p = _pos or {0, 0, 0}; learn_camera(p[1], p[2], p[3]) end, checkRequestShot = function() return 0 end, requestRecordStart = function() end,
     requestRecordStop = function() end, checkRequestRecord = function() return 0 end}
 _hull = 1; _inbox = {}
 mailbox = {
     connect = function(ip, port) return _hull, 'ok' end,
     setHullNumber = function(n) _hull = n; return true end,
     myHullNumber = function() return _hull end,
-    send = function(to, message) if to == _hull then table.insert(_inbox, {_hull, message}) end; return true end,
+    -- Соседи звена (уроки 146–147): борт 12 на 1.0 м и борт 13 на 1.6 м отвечают на «высота?», как их программа в симуляторе.
+    send = function(to, message)
+        if to == _hull then table.insert(_inbox, {_hull, message}) end
+        if message == 'высота?' then
+            for _, n in ipairs({{12, 1.0}, {13, 1.6}}) do
+                if (to < 0 or to == n[1]) and n[1] ~= _hull then table.insert(_inbox, {n[1], n[2]}) end
+            end
+        end
+        return true
+    end,
     hasMessages = function() return #_inbox > 0 end,
     receive = function(blocking) local m = table.remove(_inbox, 1); if m then return m[1], m[2] end; return -1, -1 end}
 Gpio = {A = 1, B = 2, C = 3, D = 4, E = 5, INPUT = 0, OUTPUT = 1, ALTFU = 2, new = function(port, pin, mode)

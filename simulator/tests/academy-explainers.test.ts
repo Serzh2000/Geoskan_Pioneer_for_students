@@ -57,7 +57,7 @@ test('coordinate, speed, camera and yaw lessons name units and axes', () => {
 
 test.each(languages)('compiled %s lessons show the explanation as the summary', language => {
     const lessons = getAcademyTextPractices(language);
-    expect(lessons).toHaveLength(language === 'lua' ? 93 : 124);
+    expect(lessons).toHaveLength(language === 'lua' ? 98 : 124);
     for (const lesson of lessons) {
         const number = lesson.academy!.number;
         expect({ number, same: lesson.summary === explainerFor(number, language) }).toEqual({ number, same: true });

@@ -106,7 +106,8 @@ function build(terrain: THREE.Group): World {
     const root = new THREE.Group();
     root.name = 'Живой мир'; root.userData = { collidable: false, label: 'Живой мир', worldRuntime: true };
     terrain.add(root);
-    resetMailbox();
+    // Почту не чистим: мир собирается при старте уже после того, как программы дронов задали бортномера
+    // (mailbox.setHullNumber), и очистка стёрла бы их. Почту очищает сброс (teardown).
 
     const graph = buildRoadGraph(layout.paths);
     const route = (from: Point2, to: Point2) => findRoute(graph, from, to);

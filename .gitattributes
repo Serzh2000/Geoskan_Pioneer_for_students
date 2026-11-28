@@ -1,2 +1,4 @@
 # Auto detect text files and perform LF normalization
 * text=auto
+# Скрипты для сервера: только LF, иначе bash на сервере падает на «pipefail»
+*.sh text eol=lf

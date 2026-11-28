@@ -31,7 +31,7 @@ import { announceAwards, openStudentCabinet } from './student-cabinet.js';
 import { getAppMode, onAppModeChange, setAppMode, type AppMode } from './mode.js';
 import { buildTrackQuests } from './tracks.js';
 import { applyLearningDrone, ensureMini2Drone } from './mini2-drone.js';
-import { startNeighbourPrograms, syncSwarmNeighbours } from './swarm-scene.js';
+import { assignLuaNeighbourPrograms, startNeighbourPrograms, syncSwarmNeighbours } from './swarm-scene.js';
 import { CHOICE_BY_ID, choiceForTrack, loadStoredChoice, saveStoredChoice, type Choice } from './track-choice.js';
 import { showTrackPicker, type PickerProgress } from './track-picker.js';
 import { ensurePyodide, isPyodideReady } from '../python/pyodide-loader.js';
@@ -394,7 +394,10 @@ async function openQuest(quest: Quest): Promise<void> {
     // Дрон под трек: треки Мини 2 идут на Пионере Мини 2, остальные на Базовом.
     applyLearningDrone(choice.model, choice.sdk);
     // Миссии роя: рядом с дроном ученика стоят соседи; в остальных миссиях созданные раньше соседи убираются.
-    syncSwarmNeighbours(track === 'sdk2' ? quest.sdk2?.swarm?.neighbours.length ?? 0 : 0);
+    // Уроки Академии со звеном (146–147): соседи — Пионеры Базовые со своей Lua-программой.
+    const squad = quest.lesson?.academy?.neighbours;
+    if (track === 'sdk2') syncSwarmNeighbours(quest.sdk2?.swarm?.neighbours.length ?? 0);
+    else syncSwarmNeighbours(squad?.length ?? 0, 'pioneer-basic');
     try { await loadQuestWorkspace(quest); } catch (error) { console.error("[learning] workspace", error); }
     startChecklistTimer();
     window.setTimeout(() => renderHud(), 500);
@@ -1136,7 +1139,10 @@ export function initLearningMode(): void {
     buildDom();
     // Любой запуск в обучении (кнопка «Запуск» и «Проверить полёт») сначала запускает программы соседей миссии роя.
     setBeforeStartHook(() => {
-        const swarm = getAppMode() === 'learning' && track === 'sdk2' ? activeQuest?.sdk2?.swarm : undefined;
+        if (getAppMode() !== 'learning') return undefined;
+        const squad = activeQuest?.lesson?.academy?.neighbours;
+        if (squad?.length) { assignLuaNeighbourPrograms(squad); return undefined; }
+        const swarm = track === 'sdk2' ? activeQuest?.sdk2?.swarm : undefined;
         return swarm ? startNeighbourPrograms(swarm.neighbours) : undefined;
     });
     useTrack(loadTrack());

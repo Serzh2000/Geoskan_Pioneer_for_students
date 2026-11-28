@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { PerspectiveCamera, WebGLRenderer } from 'three';
 import * as fengari from 'fengari-web';
 import { getDroneFromLua } from '../../core/state.js';
+import { recordLearningEvent } from '../../core/learning-journal.js';
 import { log } from '../../shared/logging/logger.js';
 import { droneMeshes, renderer as mainRenderer, scene } from '../../scene/core/scene-init.js';
 import { renderWithoutEditorOverlays } from '../../scene/core/editor-overlays.js';
@@ -222,6 +223,8 @@ export const camera_requestMakeShot = function(L: any) {
 
     cameraCaptureState.shotPending = true;
     cameraCaptureState.shotStatus = REQUEST_DONE;
+    // Урок «Съёмка по маршруту» проверяет, где сделан снимок.
+    recordLearningEvent(drone.id, { kind: 'camera', time: drone.current_time, view: 'shot', pos: { ...drone.pos } });
     log(`Camera: Запрос снимка для ${drone.id}`, 'info');
     if (window.scene && window.droneMesh) {
         const flash = new THREE.PointLight(0xffffff, 2, 10);

@@ -11,7 +11,7 @@ import { executeAcademyLua, executeAcademyPython } from './academy-runtime-harne
 
 const pythonLessons = getSdkPythonAcademyPractices();
 const luaLessons = getLuaExtrasAcademyPractices();
-const LUA_FLIGHTS = [127, 128, 129, 130, 138];
+const LUA_FLIGHTS = [127, 128, 129, 130, 138, 148];
 const range = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, index) => from + index);
 
 const runPython = (number: number, code: string) => {
@@ -24,9 +24,9 @@ const runLua = (number: number, code: string) => {
 };
 const errors = (evaluation: { diagnostics: Array<{ kind: string; title: string }> }) => evaluation.diagnostics.filter(item => item.kind === 'error').map(item => item.title);
 
-test('в главах 14–16 уроки Python 111–124, в главах 17–20 уроки Lua 125–145', () => {
+test('в главах 14–16 уроки Python 111–124, в главах 17–21 уроки Lua 125–150', () => {
     expect(pythonLessons.map(lesson => lesson.academy!.number)).toEqual(range(111, 124));
-    expect(luaLessons.map(lesson => lesson.academy!.number)).toEqual(range(125, 145));
+    expect(luaLessons.map(lesson => lesson.academy!.number)).toEqual(range(125, 150));
 });
 
 describe.each(range(111, 124))('Python-урок %i', number => {
@@ -42,7 +42,7 @@ describe.each(range(111, 124))('Python-урок %i', number => {
     });
 });
 
-describe.each(range(125, 145))('Lua-урок %i', number => {
+describe.each(range(125, 150))('Lua-урок %i', number => {
     const lesson = luaLessons.find(item => item.academy!.number === number)!;
     test('эталонное решение проходит проверку', () => {
         const { outcome, evaluation } = runLua(number, lesson.solutionCode);
@@ -113,7 +113,14 @@ const luaMistakes: Array<[number, string, string]> = [
     [142, 'mailbox.send(me, "привет")', 'mailbox.send(me + 5, "привет")'],
     [143, 'pin:reset()', 'pin:set()'],
     [144, 'port:read(5)', 'port:bytesToRead()'],
-    [145, 'bus:exchange("hello", 5)', 'bus:write("hello", 5)']
+    [145, 'bus:exchange("hello", 5)', 'bus:write("hello", 5)'],
+    [146, 'mailbox.send(-1, "высота?")', 'mailbox.send(12, "высота?")'],
+    [147, 'leader = from', 'leader = height'],
+    [147, 'height > best', 'height < best'],
+    [148, 'Ev.POINT_REACHED', 'Ev.TAKEOFF_COMPLETE'],
+    [149, 'poll:stop()', 'polls = polls'],
+    [150, 'cs:reset()', 'cs:set()'],
+    [150, 'local answer = bus:read(2)', 'local answer = "xx"']
 ];
 test.each(luaMistakes)('Lua: ошибка в уроке %i («%s» → «%s») не засчитывается', (number, from, to) => {
     const lesson = luaLessons.find(item => item.academy!.number === number)!;
@@ -162,20 +169,21 @@ describe('нумерация миссий и id уроков', () => {
         expect(python[108].lesson!.academy!.number).toBe(109);
         expect(python[123].lesson!.academy!.number).toBe(124);
     });
-    test('в линии Lua миссии 1–72 прежние, затем уроки 125–145 подряд с номерами миссий 73–93', async () => {
+    test('в линии Lua миссии 1–72 прежние, затем уроки 125–150 подряд с номерами миссий 73–98', async () => {
         const build = await load();
         const lua = build('lua');
-        expect(lua).toHaveLength(93);
-        expect(lua.map(quest => quest.number)).toEqual(Array.from({ length: 93 }, (_, i) => i + 1));
+        expect(lua).toHaveLength(98);
+        expect(lua.map(quest => quest.number)).toEqual(Array.from({ length: 98 }, (_, i) => i + 1));
         expect(lua.slice(0, 72).map(quest => quest.id)).toEqual(Array.from({ length: 72 }, (_, i) => `academy-${String(i + 1).padStart(3, '0')}`));
         expect(lua[72].id).toBe('academy-125');
         expect(lua[92].id).toBe('academy-145');
+        expect(lua[97].id).toBe('academy-150');
         expect(lua.some(quest => quest.lesson!.academy!.number > 72 && quest.lesson!.academy!.number < 125)).toBe(false);
     });
     test('isAcademyPracticeReady следует каталогу, а не числу 72', async () => {
         const { isAcademyPracticeReady } = await import('../public/modules/ui/mission-guide/academy/practices/index.js');
         expect([1, 72].map(n => [isAcademyPracticeReady(n, 'lua'), isAcademyPracticeReady(n, 'python')])).toEqual([[true, true], [true, true]]);
         expect([73, 110, 111, 124].map(n => [isAcademyPracticeReady(n, 'lua'), isAcademyPracticeReady(n, 'python')])).toEqual([[false, true], [false, true], [false, true], [false, true]]);
-        expect([125, 145].map(n => [isAcademyPracticeReady(n, 'lua'), isAcademyPracticeReady(n, 'python')])).toEqual([[true, false], [true, false]]);
+        expect([125, 145, 150].map(n => [isAcademyPracticeReady(n, 'lua'), isAcademyPracticeReady(n, 'python')])).toEqual([[true, false], [true, false], [true, false]]);
     });
 });
