@@ -5,7 +5,7 @@ import { disposeObject3D } from '../../../environment/obstacles/utils.js';
 import type { TrainingProfile } from '../../../environment/training/layout.js';
 import { OBJECT_TYPE } from '../../../shared/object-types.js';
 import { APRILTAG_32, COLOR_PAD } from './evaluation/vision-color.js';
-import { createPerson, placePerson } from '../../../world/actors.js';
+import { createPerson, placePerson, poseNow } from '../../../world/actors.js';
 
 export type AcademySceneEvidence = { number: number; profile: string; seed: number; sameSeedRepeats: number; differentSeeds: number; intact: boolean };
 let owned: THREE.Object3D | null = null;
@@ -106,15 +106,24 @@ function addColorLessonTargets(terrain: THREE.Object3D): void {
 /** Люди перед стартом для миссий «Нейросети на борту» (Мини 2): нос дрона смотрит по +Y, передняя камера видит всех троих. */
 export const MINI2_PEOPLE: ReadonlyArray<readonly [x: number, y: number]> = [[-1.6, 5], [.4, 6.2], [2, 4.4]];
 
-/** Ровное поле и трое людей перед стартом. Люди стоят: живого мира с прохожими на учебном поле нет. */
+/** Кто из людей сцены поднял обе руки (номер в MINI2_PEOPLE): его ищет миссия с YoloPose. */
+export const MINI2_HANDS_UP = 1;
+/** Вертолётная площадка с надписью «ПОСАДКА» позади старта: её читает миссия с PaddleOCR нижней камерой. */
+export const MINI2_TEXT_PAD: readonly [x: number, y: number] = [0, -2.5];
+
+/** Ровное поле, трое людей перед стартом (один поднял руки) и площадка с надписью позади. Люди стоят: живого мира на поле нет. */
 export function prepareMini2PeopleScene(seed: number): boolean {
     if (!prepareAcademyScene(109, seed) || !owned) return false;
     MINI2_PEOPLE.forEach(([x, y], index) => {
         const person = createPerson('civilian', seed + index);
         placePerson(person, x, y, 0, -Math.PI / 2);
+        // Поза меняется плавно, по времени; init = false ставит её сразу, без перехода из «стоит».
+        if (index === MINI2_HANDS_UP) { person.motion.init = false; poseNow(person, 'handsUp', 0); }
         person.root.name = `Человек ${index + 1}`;
         owned!.add(person.root);
     });
+    const pad = createSceneObjectByType('heliport', {});
+    if (pad) { pad.position.set(MINI2_TEXT_PAD[0], MINI2_TEXT_PAD[1], .01); owned.add(pad); }
     return true;
 }
 

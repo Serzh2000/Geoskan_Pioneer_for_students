@@ -135,7 +135,16 @@ export function installRknnRuntimeAPI(w: Record<string, unknown>) {
         if (!sensor) return [];
         const kx = positive(inW, FRAME_WIDTH) / FRAME_WIDTH;
         const ky = positive(inH, FRAME_HEIGHT) / FRAME_HEIGHT;
-        return detectPoses(sceneTruth(), sensor, unit(objectThresh, 0.25), unit(nmsThresh, 0.45)).map((d) => [
+        const poses = detectPoses(sceneTruth(), sensor, unit(objectThresh, 0.25), unit(nmsThresh, 0.45));
+        // Журнал для проверки миссий: id 1 — обе кисти выше плеч (точки 9, 10 выше 5, 6; ось y кадра вниз), 0 — нет.
+        const drone = drones[id];
+        if (drone) recordLearningEvent(id, { kind: 'detect', time: drone.current_time, dictionary: 'yolo-pose', pos: { ...drone.pos },
+            markers: poses.map((d) => {
+                const k = d.keypoints;
+                const up = k[9][1] < k[5][1] && k[10][1] < k[6][1];
+                return { id: up ? 1 : 0, corners: [[d.box[0], d.box[1]], [d.box[2], d.box[3]]], score: d.score };
+            }) });
+        return poses.map((d) => [
             d.box[0] * kx, d.box[1] * ky, d.box[2] * kx, d.box[3] * ky, d.score,
             ...d.keypoints.flatMap(([x, y, c]) => [x * kx, y * ky, c])
         ]);
@@ -148,6 +157,10 @@ export function installRknnRuntimeAPI(w: Record<string, unknown>) {
         if (!sensor) return [];
         const kx = positive(imgW, FRAME_WIDTH) / FRAME_WIDTH;
         const ky = positive(imgH, FRAME_HEIGHT) / FRAME_HEIGHT;
-        return detectTexts(sceneTruth(), sensor).map((d) => [d.corners.flatMap(([x, y]) => [x * kx, y * ky]), d.text, d.score]);
+        const texts = detectTexts(sceneTruth(), sensor);
+        const drone = drones[id];
+        if (drone) recordLearningEvent(id, { kind: 'detect', time: drone.current_time, dictionary: 'ocr', pos: { ...drone.pos },
+            text: texts.map((d) => d.text).join('\n'), value: texts.length });
+        return texts.map((d) => [d.corners.flatMap(([x, y]) => [x * kx, y * ky]), d.text, d.score]);
     };
 }

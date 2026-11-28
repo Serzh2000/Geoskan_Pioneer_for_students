@@ -4,7 +4,8 @@ import { FLY_TO, flightProgram, groundProgram, type Sdk2Mission } from './sdk2-m
  * Глава 21 трека «Мини 2 · SDK2»: нейросети на борту, библиотека pioneer_rknn (на дроне 1.10.0, сборник «Pioneer-RKNN»).
  * В симуляторе модель не запускается: детектор отдаёт рамки по объектам сцены в кадре (python/pioneer-rknn-scene.ts),
  * и каждый вызов Yolo.run пишет найденное в журнал запуска. Проверка сверяет ответ ученика с этим журналом.
- * Сцена 'people': ровное поле, перед стартом трое людей (academy/scene.ts, MINI2_PEOPLE).
+ * Сцена 'people': ровное поле, перед стартом трое людей, средний поднял руки (academy/scene.ts, MINI2_PEOPLE), позади старта
+ * вертолётная площадка с надписями. YoloPose и PaddleOCR тоже пишут найденное в журнал.
  */
 const N = { group: 'ai', groupTitle: '21. Нейросети на борту (pioneer_rknn)' };
 
@@ -76,3 +77,99 @@ print("Людей впереди:", count)`, after: 'model.release()    # осв
         }
     }
 ];
+
+const POSE_HEAD = 'from pioneer_sdk2 import Pioneer, Camera, CameraType\nfrom pioneer_rknn import YoloPose\nimport cv2\nimport numpy as np\nimport time\n\npioneer = Pioneer()\n';
+const OCR_HEAD = 'from pioneer_sdk2 import Pioneer, Camera, CameraType\nfrom pioneer_rknn import PaddleOCR\nimport time\n\npioneer = Pioneer()\n';
+
+const lastOf = (events: Array<{ kind: string; dictionary?: string }>, dictionary: string) =>
+    [...events].reverse().find((event) => event.kind === 'detect' && event.dictionary === dictionary);
+
+AI_MISSIONS.push(
+    {
+        ...N, id: 'sdk2-ai-hands', title: 'Кто поднял руки',
+        scene: 'people',
+        goal: 'Найти скелеты людей нейросетью YoloPose и посчитать, сколько человек подняли обе руки; если такие есть — зажечь зелёный.',
+        steps: [
+            '`YoloPose` находит людей и для каждого возвращает 17 точек скелета в порядке COCO: нос, глаза, уши, плечи (5, 6), локти (7, 8), запястья (9, 10), бёдра, колени, щиколотки. У точки три числа: x, y и уверенность.',
+            'Ось y кадра направлена вниз. Подумайте, как по координатам y запястья и плеча понять, что рука поднята.',
+            'Вместо `___` впишите знак сравнения для левой руки; правая в заготовке сравнивается так же.',
+            'Нажмите «Проверить полёт»: «Руки подняты:» и число; если оно больше нуля — светодиоды зелёные.'
+        ],
+        hint: 'Чем выше точка на кадре, тем меньше её y. Поднятая кисть выше плеча, значит y запястья меньше y плеча.',
+        outcome: 'Дрон понимает жест: так человек может подать сигнал дрону без пульта — например, «я здесь» при поиске.',
+        starter: flightProgram({ head: POSE_HEAD, before: `
+camera = Camera(CameraType.MAIN)
+model = YoloPose(model_name="yolov8n-pose")
+SIZE = 640
+L_SHOULDER, R_SHOULDER, L_WRIST, R_WRIST = 5, 6, 9, 10
+${FLY_TO}
+def hands_up(person):
+    k = person.keypoint
+    left = k[L_WRIST][1] ___ k[L_SHOULDER][1]
+    right = k[R_WRIST][1] < k[R_SHOULDER][1]
+    return left and right
+`, body: `fly_to(0, 0, 1.5)
+time.sleep(1.5)
+frame = camera.get_cv_frame()
+people = model.run([np.expand_dims(cv2.resize(frame, (SIZE, SIZE)), 0)]) or []
+count = 0
+for person in people:
+    if person.score > 0.5 and hands_up(person):
+        count += 1
+print("Руки подняты:", count)
+if count > 0:
+    pioneer.led_control(r=0, g=255, b=0)
+    time.sleep(1)`, after: 'model.release()' }),
+        answers: ['<'], waitMs: 150000,
+        check: (g) => {
+            g.basics(true).armOnce().takeoff().landing();
+            const detection = lastOf(g.events, 'yolo-pose') as { markers?: Array<{ id: number; score?: number }> } | undefined;
+            if (!detection) { g.fail('Нейросеть не запускалась', 'В журнале нет ни одного вызова YoloPose.run.', 'Передайте кадр в model.run([...]) после подъёма на 1.5 м.'); return; }
+            const expected = (detection.markers ?? []).filter((item) => item.id === 1 && (item.score ?? 0) > .5).length;
+            const printed = g.numbers('Руки подняты:')?.[0];
+            if (printed === undefined || !Number.isFinite(printed)) g.fail('Нет строки «Руки подняты:»', 'Число не напечатано.', 'Оставьте print("Руки подняты:", count).');
+            else if (printed !== expected) g.fail('Число не совпало с кадром', `По скелетам руки подняты у ${expected}, напечатано ${printed}.`, 'Поднятая кисть выше плеча, а ось y кадра идёт вниз: y запястья меньше y плеча.');
+            else if (expected === 0) g.fail('Жест не найден', 'Ни у кого в кадре нет поднятых рук, а впереди один человек поднял обе.', 'Снимайте передней камерой на 1.5 м, носом вперёд.');
+            if (expected > 0 && !g.ledSequence(0).includes('green')) g.fail('Нет зелёного сигнала', 'Жест найден, а светодиоды не загорелись зелёным.', 'pioneer.led_control(r=0, g=255, b=0), если count > 0.');
+        }
+    },
+    {
+        ...N, id: 'sdk2-ai-ocr', title: 'Прочитать надпись',
+        scene: 'people',
+        goal: 'Долететь до площадки позади старта, прочитать нейросетью надписи на ней и найти слово «ПОСАДКА».',
+        steps: [
+            'Позади старта, в точке (0; −2.5), лежит вертолётная площадка: крупная «H» в центре и мелкая подпись у края, около (0; −3.15). Мелкий текст читается только вблизи, поэтому дрон зависает над подписью на высоте 0.7 м и снимает нижней камерой (`CameraType.OPT`).',
+            '`PaddleOCR` — две модели: одна находит строки текста, другая читает буквы. `ocr.run(кадр)` возвращает рамки строк и для каждой — список вариантов (текст, уверенность); без текста — `(None, None)`.',
+            'Вместо `___` впишите номер самого вероятного варианта в списке: варианты отсортированы по уверенности.',
+            'Нажмите «Проверить полёт»: «Надписи:» со словами с площадки и «Площадка найдена».'
+        ],
+        hint: 'Списки в Python нумеруются с нуля; самый вероятный вариант идёт первым.',
+        outcome: 'Дрон читает надписи: так находят нужную площадку, номер дома или табличку без меток.',
+        starter: flightProgram({ head: OCR_HEAD, before: `
+camera = Camera(CameraType.OPT)
+ocr = PaddleOCR(det_model_name="PP-OCRv5_mobile_det", rec_model_name="eslav_PP-OCRv5_mobile_rec")
+${FLY_TO}`, body: `fly_to(0, -3.15, 0.7)
+time.sleep(1.5)
+frame = camera.get_cv_frame()
+boxes, results = ocr.run(frame)
+words = []
+for variants in results or []:
+    text, score = variants[___]
+    if score > 0.6:
+        words.append(text)
+print("Надписи:", " | ".join(words))
+if "ПОСАДКА" in words:
+    print("Площадка найдена")` }),
+        answers: ['0'], waitMs: 150000,
+        check: (g) => {
+            g.basics(true).armOnce().takeoff().landing();
+            const detection = lastOf(g.events, 'ocr') as { text?: string } | undefined;
+            if (!detection) { g.fail('Нейросеть не запускалась', 'В журнале нет ни одного вызова PaddleOCR.run.', 'Передайте кадр нижней камеры в ocr.run над площадкой.'); return; }
+            const seen = (detection.text ?? '').split('\n').filter(Boolean);
+            const line = g.text('Надписи:');
+            if (!seen.includes('ПОСАДКА')) g.fail('Площадки не видно', `Нейросеть прочитала: ${seen.join(', ') || 'ничего'}.`, 'Зависните на 0.7 м над подписью площадки (0; −3.15) и снимайте нижней камерой (CameraType.OPT): мелкий текст читается только вблизи.');
+            else if (line === null || !line.includes('ПОСАДКА')) g.fail('Надпись не напечатана', `Нейросеть прочитала «ПОСАДКА», а в журнале: ${line ?? 'ничего'}.`, 'Берите первый, самый вероятный вариант: variants[0].');
+            else if (g.text('Площадка найдена') === null) g.fail('Площадка не отмечена', 'Нет строки «Площадка найдена».', 'Проверьте условие "ПОСАДКА" in words.');
+        }
+    }
+);

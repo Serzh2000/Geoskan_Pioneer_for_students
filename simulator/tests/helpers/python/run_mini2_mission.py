@@ -447,11 +447,29 @@ class JS(types.ModuleType):
                            markers=[dict(id=cls, corners=[[x1, y1], [x2, y2]], score=score) for x1, y1, x2, y2, cls, score in boxes]))
         return Result(rows)
 
-    def pioneer_rknn_pose(self, *_args):
-        return Result([])
+    def pioneer_rknn_pose(self, _id, in_w=640, in_h=640, *_rest):
+        # Трое людей на передней камере, средний поднял руки: запястья (9, 10) выше плеч (5, 6).
+        kx, ky = float(in_w) / 640, float(in_h) / 360
+        rows, marks = [], []
+        if config.get('people') and drone_view == 'front':
+            for index, (x1, y1, x2, y2, score) in enumerate([(150, 140, 190, 260, 0.82), (300, 150, 335, 250, 0.77), (430, 130, 480, 270, 0.88)]):
+                points = [[(x1 + x2) / 2, y1 + 10, 0.9] for _ in range(17)]
+                shoulder = y1 + 30
+                points[5] = [x1, shoulder, 0.9]; points[6] = [x2, shoulder, 0.9]
+                wrist = y1 + 2 if index == 1 else shoulder + 40
+                points[9] = [x1, wrist, 0.9]; points[10] = [x2, wrist, 0.9]
+                rows.append([x1 * kx, y1 * ky, x2 * kx, y2 * ky, score] + [v for x, y, c in points for v in (x * kx, y * ky, c)])
+                marks.append(dict(id=1 if index == 1 else 0, corners=[[x1, y1], [x2, y2]], score=score))
+        EVENTS.append(dict(kind='detect', time=now(), dictionary='yolo-pose', pos=vec(*world.pos), markers=marks))
+        return Result(rows)
 
-    def pioneer_rknn_ocr(self, *_args):
-        return Result([])
+    def pioneer_rknn_ocr(self, _id, img_w=640, img_h=360, *_rest):
+        # Площадка позади старта видна нижней камерой: надписи «H» и «ПОСАДКА».
+        found = []
+        if config.get('people') and drone_view == 'bottom' and world.pos[1] < -1.5:
+            found = [([280, 140, 360, 140, 360, 220, 280, 220], 'H', 0.97), ([250, 260, 390, 260, 390, 280, 250, 280], 'ПОСАДКА', 0.93)]
+        EVENTS.append(dict(kind='detect', time=now(), dictionary='ocr', pos=vec(*world.pos), text=chr(10).join(t for _, t, _ in found), value=len(found)))
+        return Result([[corners, text, score] for corners, text, score in found])
 
     # --- компьютерное зрение ---
     def pioneer_cv_detect_markers(self, dictionary, token):
