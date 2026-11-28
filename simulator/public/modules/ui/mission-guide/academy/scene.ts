@@ -4,6 +4,7 @@ import { createCityHouseMesh } from '../../../environment/obstacles/buildings/ci
 import { disposeObject3D } from '../../../environment/obstacles/utils.js';
 import type { TrainingProfile } from '../../../environment/training/layout.js';
 import { OBJECT_TYPE } from '../../../shared/object-types.js';
+import { APRILTAG_32, COLOR_PAD } from './evaluation/vision-color.js';
 
 export type AcademySceneEvidence = { number: number; profile: string; seed: number; sameSeedRepeats: number; differentSeeds: number; intact: boolean };
 let owned: THREE.Object3D | null = null;
@@ -74,6 +75,7 @@ export function prepareAcademyScene(number: number, seed: number): boolean {
             if (marker) { marker.position.set(x, y, .03); terrain.add(marker); }
         }
     }
+    if (number >= 151 && number <= 154) addColorLessonTargets(terrain);
     envGroup.add(terrain);
     owned = terrain;
     const previous = seedsByLesson.get(number) || [];
@@ -81,6 +83,18 @@ export function prepareAcademyScene(number: number, seed: number): boolean {
     seedsByLesson.set(number, seeds);
     evidence = { number, profile, seed, sameSeedRepeats: seeds.filter(value => value === seed).length, differentSeeds: new Set(seeds).size, intact: true };
     return true;
+}
+
+/** Глава 22: красная площадка (цель по цвету) и метка AprilTag 36h11 №32; координаты совпадают с evaluation/vision-color.ts. */
+function addColorLessonTargets(terrain: THREE.Object3D): void {
+    const pad = new THREE.Mesh(new THREE.CircleGeometry(COLOR_PAD.radius, 48), new THREE.MeshStandardMaterial({ color: 0xd8261c, roughness: .85 }));
+    pad.position.set(COLOR_PAD.x, COLOR_PAD.y, .02);
+    pad.name = 'Красная площадка';
+    pad.userData = { label: 'Красная площадка · урок', collidable: false };
+    pad.receiveShadow = true;
+    terrain.add(pad);
+    const tag = createSceneObjectByType('apriltag', { value: '32', markerDictionary: 'DICT_APRILTAG_36h11' });
+    if (tag) { tag.position.set(APRILTAG_32.x, APRILTAG_32.y, .03); terrain.add(tag); }
 }
 
 export function getAcademySceneEvidence(): AcademySceneEvidence | undefined {

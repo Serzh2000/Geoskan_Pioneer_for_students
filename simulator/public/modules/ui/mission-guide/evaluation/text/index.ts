@@ -26,6 +26,7 @@ import { gradeTelemetryAcademy } from '../../academy/evaluation/telemetry.js';
 import { gradeSdkExtrasAcademy } from '../../academy/evaluation/sdk-extras.js';
 import { gradeSdkPythonAcademy } from '../../academy/evaluation/sdk-python.js';
 import { gradeLuaExtrasAcademy } from '../../academy/evaluation/lua-extras.js';
+import { gradeVisionColorAcademy } from '../../academy/evaluation/vision-color.js';
 import { gradeVisionAcademy } from '../../academy/evaluation/vision.js';
 import { buildFlightTimeline } from './timeline.js';
 import { gradeSdk2Mission, isSdk2Mission } from '../../mini2/sdk2-missions.js';
@@ -144,6 +145,7 @@ async function evaluateTextLesson(
         if (number <= 110) return gradeSdkExtrasAcademy(number, samples, events);
         if (number <= 124) return gradeSdkPythonAcademy(number, samples, events);
         if (number <= 150) return gradeLuaExtrasAcademy(number, samples, events);
+        if (number <= 154) return gradeVisionColorAcademy(number, samples, events);
     }
 
     if (pioneer) {

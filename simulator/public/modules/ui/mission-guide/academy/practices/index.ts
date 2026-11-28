@@ -8,6 +8,7 @@ import { getVisualNavigationAcademyPractices } from './visual-navigation.js';
 import { getSdkExtrasAcademyPractices } from './sdk-extras.js';
 import { getSdkPythonAcademyPractices } from './sdk-python.js';
 import { getLuaExtrasAcademyPractices } from './lua-extras.js';
+import { getVisionColorAcademyPractices } from './vision-color.js';
 import { ACADEMY_LESSONS } from '../catalog.js';
 
 /** Уроки, для которых есть готовое задание (хотя бы на одном языке). */
@@ -17,5 +18,5 @@ export const isAcademyPracticeReady = (number: number, language: 'lua' | 'python
     ACADEMY_READY_NUMBERS.has(number) && Boolean(ACADEMY_LESSONS[number - 1]?.languages.includes(language));
 export function getAcademyTextPractices(language: 'lua' | 'python') {
     return [...getDroneAcademyPractices(language), ...getSignalsCodePractices(language), ...getTimeAcademyPractices(language), ...getFlightAcademyPractices(language), ...getTelemetryAcademyPractices(language),
-        ...(language === 'python' ? [...getCameraArucoAcademyPractices(), ...getVisualNavigationAcademyPractices(), ...getSdkExtrasAcademyPractices(), ...getSdkPythonAcademyPractices()] : getLuaExtrasAcademyPractices())];
+        ...(language === 'python' ? [...getCameraArucoAcademyPractices(), ...getVisualNavigationAcademyPractices(), ...getSdkExtrasAcademyPractices(), ...getSdkPythonAcademyPractices(), ...getVisionColorAcademyPractices()] : getLuaExtrasAcademyPractices())];
 }

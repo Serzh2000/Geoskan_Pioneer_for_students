@@ -164,8 +164,10 @@ describe('нумерация миссий и id уроков', () => {
     test('id уроков 1–110 не сдвинулись, новые идут в конце', async () => {
         const build = await load();
         const python = build('python');
-        expect(python).toHaveLength(124);
-        expect(python.map(quest => quest.id)).toEqual(Array.from({ length: 124 }, (_, i) => `academy-${String(i + 1).padStart(3, '0')}`));
+        expect(python).toHaveLength(128);
+        expect(python.slice(0, 124).map(quest => quest.id)).toEqual(Array.from({ length: 124 }, (_, i) => `academy-${String(i + 1).padStart(3, '0')}`));
+        // Глава 22 (Python, уроки 151–154) идёт после Lua-главы 21: номера 125–150 в линии Python пропущены.
+        expect(python.slice(124).map(quest => quest.id)).toEqual(['academy-151', 'academy-152', 'academy-153', 'academy-154']);
         expect(python[108].lesson!.academy!.number).toBe(109);
         expect(python[123].lesson!.academy!.number).toBe(124);
     });
