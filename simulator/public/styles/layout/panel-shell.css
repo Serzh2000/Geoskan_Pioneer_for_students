@@ -95,6 +95,30 @@
     outline-offset: 2px;
 }
 
+/* The three world tools share a fixed title and read-only status while the body scrolls. */
+.sidebar-panel--world .panel-header {
+    flex-shrink: 0;
+    column-gap: 8px;
+}
+
+.sidebar-panel--world .panel-title {
+    font-size: 19px;
+    font-weight: 650;
+    letter-spacing: -0.025em;
+}
+
+.sidebar-panel--world .panel-header > .pk-chip {
+    height: auto;
+    padding: 0;
+    background: transparent;
+    font-variant-numeric: tabular-nums;
+    font-weight: 500;
+}
+
+.sidebar-panel--world .panel-header > :is(.pk-chip--plain, [data-tone='plain']) {
+    color: var(--pc-muted);
+}
+
 .panel-content {
     flex: 1;
     overflow-y: auto;

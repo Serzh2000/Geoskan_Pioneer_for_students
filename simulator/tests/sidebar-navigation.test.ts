@@ -17,6 +17,8 @@ test.each([800, 1280])('the visible panel owns the active tab during switches an
                 <div class="sidebar-panels">
                     <div id="editor-panel" class="sidebar-panel"></div>
                     <div id="manager-panel" class="sidebar-panel"></div>
+                    <div id="drones-panel" class="sidebar-panel"></div>
+                    <div id="telemetry-panel" class="sidebar-panel"></div>
                     <div id="account-panel" class="sidebar-panel">
                         <button type="button" onclick="closePanel()">×</button>
                     </div>
@@ -25,6 +27,7 @@ test.each([800, 1280])('the visible panel owns the active tab during switches an
             </aside>
             <div data-mobile-workspace-panel="scene"></div>
         </main>
+        <button id="rail-toggle-btn" type="button">Панели</button>
         <div class="viewport-run-controls"></div>`, { url: 'https://simulator.test/', runScripts: 'dangerously' });
     const window = dom.window as Window & typeof globalThis;
     const document = window.document;
@@ -60,8 +63,16 @@ test.each([800, 1280])('the visible panel owns the active tab during switches an
         };
 
         await expectPanel('editor-panel');
+        const panelColumn = document.querySelector<HTMLElement>('.sidebar-panels')!;
+        for (const id of ['manager-panel', 'drones-panel', 'telemetry-panel']) {
+            clickTab(id);
+            await expectPanel(id);
+            expect(panelColumn.style.width).toBe(width <= 980 ? '100%' : '384px');
+        }
+        window.localStorage.setItem('sidebar-width:manager-panel', '450px');
         clickTab('manager-panel');
         await expectPanel('manager-panel');
+        expect(panelColumn.style.width).toBe(width <= 980 ? '100%' : '450px');
         clickTab('account-panel');
         await expectPanel('account-panel');
         closeAccount();
@@ -72,10 +83,13 @@ test.each([800, 1280])('the visible panel owns the active tab during switches an
         await expectPanel('editor-panel');
 
         clickTab('account-panel');
+        document.querySelector<HTMLButtonElement>('#account-panel button')!.focus();
         closeAccount();
         await expectPanel('account-panel');
         jest.advanceTimersByTime(300);
         await expectPanel();
+        const returnTarget = width <= 980 ? '.sidebar-tab-btn[onclick*="account-panel"]' : '#rail-toggle-btn';
+        expect(document.activeElement).toBe(document.querySelector(returnTarget));
     } finally {
         jest.useRealTimers();
         dom.window.close();

@@ -10,6 +10,11 @@ const stateStatus = document.getElementById('state-status') as HTMLElement | nul
 const chartAltLine = document.getElementById('flight-chart-alt-line');
 const chartAltArea = document.getElementById('flight-chart-alt-area');
 const chartSpdLine = document.getElementById('flight-chart-spd-line');
+const chartAltMax = document.getElementById('flight-chart-alt-max');
+const chartSpdMax = document.getElementById('flight-chart-spd-max');
+const chartAltMin = document.getElementById('flight-chart-alt-min');
+const chartLower = document.getElementById('flight-chart-lower');
+const chartAltZero = document.getElementById('flight-chart-alt-zero');
 const stateBatBar = document.getElementById('state-bat-bar') as HTMLElement | null;
 const stateTime = document.getElementById('state-time') as HTMLElement | null;
 const stateMode = document.getElementById('state-mode') as HTMLElement | null;
@@ -122,6 +127,12 @@ const CHART_SAMPLE_MS = 250;
 const chartSamples: Array<{ at: number; alt: number; spd: number }> = [];
 let chartDroneId = '';
 
+function chartCeiling(value: number): number {
+    const power = 10 ** Math.floor(Math.log10(value));
+    const step = value / power;
+    return power * (step <= 1 ? 1 : step <= 2 ? 2 : step <= 5 ? 5 : 10);
+}
+
 function updateFlightChart(alt: number, speed: number): void {
     if (!chartAltLine || !chartAltArea || !chartSpdLine) return;
     const now = performance.now();
@@ -131,18 +142,26 @@ function updateFlightChart(alt: number, speed: number): void {
     }
     const last = chartSamples[chartSamples.length - 1];
     if (last && now - last.at < CHART_SAMPLE_MS) return;
-    chartSamples.push({ at: now, alt: Math.max(0, alt), spd: speed });
+    chartSamples.push({ at: now, alt, spd: speed });
     while (chartSamples.length && now - chartSamples[0].at > CHART_WINDOW_MS) chartSamples.shift();
 
-    const maxAlt = Math.max(2, ...chartSamples.map(sample => sample.alt));
-    const maxSpd = Math.max(1, ...chartSamples.map(sample => sample.spd));
-    const x = (at: number) => (100 - ((now - at) / CHART_WINDOW_MS) * 100).toFixed(2);
-    const y = (value: number, max: number) => (38 - (value / max) * 34).toFixed(2);
-    const altPoints = chartSamples.map(sample => `${x(sample.at)},${y(sample.alt, maxAlt)}`).join(' ');
+    const maxAlt = chartCeiling(Math.max(2, ...chartSamples.map(sample => sample.alt)));
+    const maxSpd = chartCeiling(Math.max(1, ...chartSamples.map(sample => sample.spd)));
+    const lowest = Math.min(0, ...chartSamples.map(sample => sample.alt));
+    const minAlt = lowest < -.005 ? -chartCeiling(-lowest) : 0;
+    if (chartLower) chartLower.hidden = minAlt === 0;
+    if (chartAltMin && chartAltMin.textContent !== String(minAlt)) chartAltMin.textContent = String(minAlt);
+    if (chartAltMax && chartAltMax.textContent !== String(maxAlt)) chartAltMax.textContent = String(maxAlt);
+    if (chartSpdMax && chartSpdMax.textContent !== String(maxSpd)) chartSpdMax.textContent = String(maxSpd);
+    const x = (at: number) => (99 - ((now - at) / CHART_WINDOW_MS) * 98).toFixed(2);
+    const y = (value: number, max: number, min = 0) => (39 - ((value - min) / (max - min)) * 38).toFixed(2);
+    const zero = y(0, maxAlt, minAlt);
+    const altPoints = chartSamples.map(sample => `${x(sample.at)},${y(sample.alt, maxAlt, minAlt)}`).join(' ');
+    chartAltZero?.setAttribute('d', minAlt < 0 ? `M1 ${zero}H99` : '');
     chartAltLine.setAttribute('points', altPoints);
     chartSpdLine.setAttribute('points', chartSamples.map(sample => `${x(sample.at)},${y(sample.spd, maxSpd)}`).join(' '));
     const firstX = chartSamples.length ? x(chartSamples[0].at) : '0';
-    chartAltArea.setAttribute('points', `${firstX},40 ${altPoints} 100,40`);
+    chartAltArea.setAttribute('points', `${firstX},${zero} ${altPoints} 99,${zero}`);
 }
 
 function updateTelemetry(speed: number): void {
@@ -179,20 +198,17 @@ function updateTelemetry(speed: number): void {
     }
 }
 
-// Строка «Автопилот» в телеметрии: то же слово, что в чипе, плюс режим пульта, когда он подключён.
-// Скрывается классом, только если данных нет (нет выбранного дрона).
+// Состояние автопилота видно в шапке; отдельная строка нужна, когда пульт сообщает свой режим.
 function updateFlightMode(): void {
     const drone = drones[currentDroneId];
-    const hasData = Boolean(drone);
+    const hasData = Boolean(simSettings.gamepadConnected && drone?.flightMode);
 
     if (hudStatMode && lastHudModeVisible !== hasData) {
-        hudStatMode.classList.toggle('metric--empty', !hasData);
+        hudStatMode.hidden = !hasData;
         lastHudModeVisible = hasData;
     }
-    if (!drone) return;
-
-    const label = describeAutopilotState(drone.status).label;
-    const rowText = simSettings.gamepadConnected ? `${label} · ${drone.flightMode}` : label;
+    if (!hasData) return;
+    const rowText = drone.flightMode;
     if (stateMode && lastAutopilotRowText !== rowText) {
         stateMode.textContent = rowText;
         lastAutopilotRowText = rowText;
@@ -246,10 +262,9 @@ function updateLeds(): void {
         // чёрным пятном вместо углубления в плате.
         const isLit = r + g + b > 0;
         ledEl.style.backgroundColor = isLit ? colorStr : '';
-        ledEl.style.boxShadow = isLit ? `0 0 10px ${colorStr}, inset 0 0 6px rgba(255, 255, 255, 0.3)` : '';
-        ledEl.title = i < 4
-            ? `Базовый светодиод ${i}\nRGB: ${r}, ${g}, ${b}`
-            : `Светодиод матрицы ${i}\nRGB: ${r}, ${g}, ${b}`;
+        const label = i < 4 ? `Бортовой светодиод ${i}` : `Светодиод матрицы ${i}`;
+        ledEl.title = isLit ? `${label}, RGB ${r}, ${g}, ${b}` : `${label}, погашен`;
+        ledEl.setAttribute('aria-label', ledEl.title);
         lastLedStyles[i] = signature;
     }
 
@@ -259,8 +274,8 @@ function updateLeds(): void {
         if (!ledEl) continue;
 
         ledEl.style.backgroundColor = '';
-        ledEl.style.boxShadow = '';
-        ledEl.title = '';
+        ledEl.title = i < 4 ? `Бортовой светодиод ${i}, погашен` : `Светодиод матрицы ${i}, погашен`;
+        ledEl.setAttribute('aria-label', ledEl.title);
         lastLedStyles[i] = '';
     }
 }

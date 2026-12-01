@@ -29,7 +29,7 @@ export function renderSceneManager(
 
     const selectionChanged = lastSelectedId !== selected.id;
     syncSelectedInputs(elements, selected, selectionChanged, isSceneEditorFocused(elements));
-    updateSelectedControls(callbacks, elements, selected, activeTransformMode);
+    updateSelectedControls(callbacks, elements, selected, activeTransformMode, objects.filter(item => item.selected).length);
 
     return selected.id;
 }

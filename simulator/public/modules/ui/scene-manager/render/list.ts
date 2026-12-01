@@ -2,6 +2,7 @@ import type { UICallbacks } from '../../index.js';
 import type { SceneManagerDomRefs, SceneManagerEntry } from '../types.js';
 import type { SceneTreeState } from '../view-state.js';
 import { escapeHtml } from './format.js';
+import { buildVisibleRows, type VisibleRow } from './tree.js';
 import { getSceneObjectIcon } from './icons.js';
 import { tablerIcon } from '../../icons/tabler.js';
 import {
@@ -18,48 +19,6 @@ import {
 const TWISTY_ICON = tablerIcon('chevron-right');
 const FOCUS_ICON = tablerIcon('focus-2');
 const DELETE_ICON = tablerIcon('trash');
-
-type VisibleRow = {
-    entry: SceneManagerEntry;
-    hasChildren: boolean;
-    expanded: boolean;
-};
-
-function buildVisibleRows(objects: SceneManagerEntry[], tree: SceneTreeState): VisibleRow[] {
-    const query = tree.query.trim().toLowerCase();
-    const childrenOf = new Map<string, SceneManagerEntry[]>();
-    for (const entry of objects) {
-        const key = entry.parentId || '';
-        if (!childrenOf.has(key)) childrenOf.set(key, []);
-        childrenOf.get(key)!.push(entry);
-    }
-
-    const rows: VisibleRow[] = [];
-    const walk = (parentId: string) => {
-        for (const entry of childrenOf.get(parentId) || []) {
-            const children = childrenOf.get(entry.id) || [];
-            const subtreeMatches = query ? subtreeHasMatch(entry, childrenOf, query) : true;
-            if (!subtreeMatches) continue;
-
-            const hasChildren = children.length > 0;
-            // While filtering, containers open themselves so matching descendants stay reachable.
-            const expanded = hasChildren && (!!query || tree.expandedIds.has(entry.id));
-            rows.push({ entry, hasChildren, expanded });
-            if (expanded) walk(entry.id);
-        }
-    };
-    walk('');
-    return rows;
-}
-
-function subtreeHasMatch(
-    entry: SceneManagerEntry,
-    childrenOf: Map<string, SceneManagerEntry[]>,
-    query: string
-): boolean {
-    if (matchesQuery(entry, query)) return true;
-    return (childrenOf.get(entry.id) || []).some((child) => subtreeHasMatch(child, childrenOf, query));
-}
 
 function createRow(
     row: VisibleRow,
@@ -263,7 +222,6 @@ export function renderObjectList(
         const label = selected.length > 1 ? `Выбрано объектов: ${selected.length}`
             : selected.length === 1 ? getEntryTitle(selected[0]) : 'Выберите объект в списке или на сцене';
         if (summary.textContent !== label) summary.textContent = label;
-        summary.closest('.scene-selection-bar')?.classList.toggle('has-selection', selected.length > 0);
     }
     const tabCount = document.getElementById('scene-tab-inspector-count');
     if (tabCount) tabCount.textContent = selected.length ? String(selected.length) : '';
@@ -273,11 +231,7 @@ export function renderObjectList(
             ? `${matchCount} из ${objects.length}` : formatObjectCount(objects.length);
     }
     const hint = document.getElementById('scene-tree-hint');
-    if (hint) {
-        hint.innerHTML = selected.length === 0
-            ? 'Выберите объект в списке или на сцене: откроются его свойства.'
-            : 'Двойной щелчок — перейти к объекту. Несколько объектов — <span class="pk-kbd">Ctrl</span> + щелчок.';
-    }
+    if (hint) hint.hidden = selected.length === 0;
 
     const toolbar = document.querySelector<HTMLElement>('.scene-tree-toolbar');
     if (toolbar) toolbar.hidden = objects.length < 8 && !tree.query.trim();
@@ -318,7 +272,7 @@ export function renderObjectList(
     addButton?.classList.toggle('btn-secondary', !needsFirstObject);
 
     // The tree: two folders, their rows one level deeper. A folder holding the selection (or a search hit) opens itself.
-    const appendFolder = (name: string, group: VisibleRow[], isOpen: boolean, toggle: () => void, empty?: string) => {
+    const appendFolder = (name: string, group: VisibleRow[], isOpen: boolean, toggle: () => void) => {
         const folder = document.createElement('div');
         folder.className = 'scene-tree-folder';
         folder.setAttribute('role', 'treeitem');
@@ -332,12 +286,6 @@ export function renderObjectList(
         folder.appendChild(head);
         listEl.appendChild(folder);
         if (!isOpen) return;
-        if (!group.length && empty) {
-            const note = document.createElement('p');
-            note.className = 'scene-tree-invite';
-            note.innerHTML = empty;
-            listEl.appendChild(note);
-        }
         for (const row of group) listEl.appendChild(createRow(row, selectedId, callbacks, tree, rerender, 1));
     };
     const holdsSelection = (group: VisibleRow[]) => group.some(row => row.entry.selected || row.entry.id === selectedId);
@@ -348,11 +296,11 @@ export function renderObjectList(
             rerender();
         });
     }
-    if (mine.length || !filtering) {
+    if (mine.length) {
         appendFolder('Ваши объекты', mine, filtering || tree.mineOpen || holdsSelection(mine), () => {
             tree.mineOpen = !tree.mineOpen;
             rerender();
-        }, 'Пока пусто. Нажмите <strong>«Добавить»</strong> и расставьте ворота, пилон или флаг по полигону.');
+        });
     }
     const buttons = Array.from(elements.listEl.querySelectorAll<HTMLButtonElement>('.scene-tree-main'));
     if (!buttons.some(button => button.tabIndex === 0) && buttons[0]) buttons[0].tabIndex = 0;

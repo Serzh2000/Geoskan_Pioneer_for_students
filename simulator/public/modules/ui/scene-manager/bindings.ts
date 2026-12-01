@@ -32,8 +32,9 @@ function registerTabBindings({ elements, setActiveTab: setActiveTabUnchecked }: 
         if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
         event.preventDefault();
         const inspector = event.key === 'End' || (event.key !== 'Home' && document.activeElement === elements.hierarchyTabBtn);
-        setActiveTab(inspector ? 'inspector' : 'hierarchy');
-        (inspector ? elements.inspectorTabBtn : elements.hierarchyTabBtn)?.focus();
+        const canInspect = inspector && elements.inspectorTabBtn?.getAttribute('aria-disabled') !== 'true';
+        setActiveTab(canInspect ? 'inspector' : 'hierarchy');
+        (canInspect ? elements.inspectorTabBtn : elements.hierarchyTabBtn)?.focus();
     });
     elements.inspectorTabBtn?.addEventListener('click', () => {
         setActiveTab('inspector');

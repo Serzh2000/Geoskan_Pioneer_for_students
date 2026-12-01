@@ -1,4 +1,4 @@
-            <div id="telemetry-panel" class="sidebar-panel">
+            <div id="telemetry-panel" class="sidebar-panel sidebar-panel--world">
                 <div class="panel-header">
                     <div class="panel-header__lead">
                         <span class="panel-title">Полёт</span>
@@ -7,72 +7,59 @@
                     <button type="button" class="panel-close-btn" onclick="closePanel()" aria-label="Закрыть панель полёта"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6l-12 12"/><path d="M6 6l12 12"/></svg></button>
                 </div>
                 <div class="panel-content telemetry-panel-content">
-                    <section class="pk-section" aria-labelledby="flight-readouts-title">
-                        <div class="pk-section__head"><h3 id="flight-readouts-title" class="pk-section__title">Показания полёта</h3></div>
-                        <div class="pk-metrics">
-                            <div class="pk-metric pk-metric--hero pk-metric--wide">
-                                <span class="pk-metric__label">Высота</span>
-                                <span class="pk-metric__value"><span id="state-alt">0.00</span><span class="pk-metric__unit">м</span></span>
+                    <section class="flight-instrument" aria-label="Телеметрия выбранного дрона">
+                        <dl class="flight-readings">
+                            <div class="flight-reading flight-reading--alt">
+                                <dt><span class="flight-key flight-key--alt" aria-hidden="true"></span>Высота</dt>
+                                <dd><span id="state-alt">0.00</span><span class="flight-unit">м</span></dd>
                             </div>
-                            <div class="pk-metric">
-                                <span class="pk-metric__label">Скорость</span>
-                                <span class="pk-metric__value"><span id="state-spd">0.0</span><span class="pk-metric__unit">м/с</span></span>
+                            <div class="flight-reading">
+                                <dt><span class="flight-key flight-key--spd" aria-hidden="true"></span>Скорость</dt>
+                                <dd><span id="state-spd">0.0</span><span class="flight-unit">м/с</span></dd>
                             </div>
-                            <div class="pk-metric">
-                                <span class="pk-metric__label">Время полёта</span>
-                                <span class="pk-metric__value"><span id="state-time">0.0</span><span class="pk-metric__unit">с</span></span>
+                        </dl>
+                        <figure class="flight-chart" aria-label="График высоты и скорости за последние 30 секунд">
+                            <div class="flight-chart__scales">
+                                <span><span class="flight-chart__scale-name">Высота до </span><span id="flight-chart-alt-max">2</span> м</span>
+                                <span><span class="flight-chart__scale-name">Скорость до </span><span id="flight-chart-spd-max">1</span> м/с</span>
                             </div>
-                            <div class="pk-metric pk-metric--text pk-metric--wide" id="hud-stat-mode">
-                                <span class="pk-metric__label">Автопилот</span>
-                                <span class="pk-metric__value"><span id="state-mode">На земле</span></span>
-                            </div>
-                        </div>
-
-                        <figure class="flight-chart" aria-label="Высота и скорость за последние 30 секунд">
                             <svg class="flight-chart__plot" viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true">
-                                <polygon id="flight-chart-alt-area" class="flight-chart__area" points="0,40 100,40"></polygon>
+                                <path class="flight-chart__grid" d="M0 1H100 M0 20H100 M0 39H100 M1 1V39 M50 1V39 M99 1V39"></path>
+                                <path id="flight-chart-alt-zero" class="flight-chart__zero" d=""></path>
+                                <polygon id="flight-chart-alt-area" class="flight-chart__area" points=""></polygon>
                                 <polyline id="flight-chart-alt-line" class="flight-chart__line flight-chart__line--alt" points=""></polyline>
                                 <polyline id="flight-chart-spd-line" class="flight-chart__line flight-chart__line--spd" points=""></polyline>
                             </svg>
-                            <figcaption class="flight-chart__legend">
-                                <span class="flight-chart__key flight-chart__key--alt">Высота</span>
-                                <span class="flight-chart__key flight-chart__key--spd">Скорость</span>
-                                <span class="flight-chart__span">последние 30 с</span>
-                            </figcaption>
+                            <div class="flight-chart__scales flight-chart__lower" id="flight-chart-lower" hidden>
+                                <span><span class="flight-chart__scale-name">Высота от </span><span id="flight-chart-alt-min">0</span> м</span>
+                                <span><span class="flight-chart__scale-name">Скорость от </span>0 м/с</span>
+                            </div>
+                            <figcaption class="flight-chart__time"><span>−30 с</span><span>−15 с</span><span>Сейчас</span></figcaption>
                         </figure>
-
-                        <div class="pk-field">
-                            <span class="pk-field__label">Батарея <span class="pk-field__value"><span id="state-bat">100</span> %</span></span>
-                            <div class="pk-meter" role="meter" aria-label="Заряд батареи" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100" aria-valuetext="100 %">
-                                <div class="pk-meter__fill pk-meter__fill--success" id="state-bat-bar"></div>
+                        <dl class="flight-details">
+                            <div class="flight-detail"><dt>Время полёта</dt><dd><span id="state-time">0.0</span><span class="flight-unit">с</span></dd></div>
+                            <div class="flight-detail" id="hud-stat-mode" hidden><dt>Режим пульта</dt><dd id="state-mode"></dd></div>
+                            <div class="flight-detail flight-detail--battery"><dt>Батарея</dt><dd>
+                                <span class="flight-battery pk-meter" role="meter" aria-label="Заряд батареи" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100" aria-valuetext="100 %">
+                                    <span class="pk-meter__fill pk-meter__fill--success" id="state-bat-bar"></span>
+                                </span><span id="state-bat">100</span><span class="flight-unit">%</span>
+                            </dd></div>
+                        </dl>
+                    </section>
+                    <section class="flight-indicators" aria-label="Бортовые индикаторы">
+                        <div class="flight-output">
+                            <h3 id="flight-base-title">Бортовые LED</h3>
+                            <div class="led-base-grid" role="group" aria-labelledby="flight-base-title">
+                                <div id="led-base-0" class="led-pixel-base" data-index="0" role="img" aria-label="Бортовой светодиод 0, погашен"></div>
+                                <div id="led-base-1" class="led-pixel-base" data-index="1" role="img" aria-label="Бортовой светодиод 1, погашен"></div>
+                                <div id="led-base-2" class="led-pixel-base" data-index="2" role="img" aria-label="Бортовой светодиод 2, погашен"></div>
+                                <div id="led-base-3" class="led-pixel-base" data-index="3" role="img" aria-label="Бортовой светодиод 3, погашен"></div>
                             </div>
                         </div>
-                    </section>
-
-                    <section class="pk-section">
-                        <div class="pk-section__head">
-                            <h3 class="pk-section__title">Бортовые индикаторы</h3>
-                            <span class="pk-section__meta">0–3</span>
+                        <div class="flight-output flight-output--matrix">
+                            <h3 id="flight-matrix-title">Матрица <span>5×5</span></h3>
+                            <div class="led-matrix-grid" id="led-matrix-grid" role="group" aria-labelledby="flight-matrix-title"></div>
                         </div>
-                        <div class="led-board led-board--base">
-                            <div class="led-base-grid">
-                                <div id="led-base-0" class="led-pixel-base" data-index="0" title="Базовый светодиод 0"></div>
-                                <div id="led-base-1" class="led-pixel-base" data-index="1" title="Базовый светодиод 1"></div>
-                                <div id="led-base-2" class="led-pixel-base" data-index="2" title="Базовый светодиод 2"></div>
-                                <div id="led-base-3" class="led-pixel-base" data-index="3" title="Базовый светодиод 3"></div>
-                            </div>
-                        </div>
-                    </section>
-
-                    <section class="pk-section">
-                        <div class="pk-section__head">
-                            <h3 class="pk-section__title">LED-матрица</h3>
-                            <span class="pk-section__meta">5 × 5</span>
-                        </div>
-                        <div class="led-board led-board--matrix">
-                            <div class="led-matrix-grid" id="led-matrix-grid"></div>
-                        </div>
-                        <p class="pk-section__hint">Цвета выбранного дрона в реальном времени.</p>
                     </section>
                 </div>
             </div>

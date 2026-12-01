@@ -223,8 +223,11 @@ chip slot (`pk-chip`, tone by fill) and the 36 px close control; the body is fla
 `pk-row` with selection by `--accent-soft` fill and in-row actions that keep their
 slot; fields use `pk-field` with the label above a 36 px control; mode switches are
 `pk-seg`, on/off settings are `pk-toggle` + `pk-switch`. State is always a fill: no
-underlines, edge stripes, gradients, glows or `!important`. Default panel widths are
-360 px, telemetry 320, scene manager 420. The code editor always fills the workspace;
+underlines, edge stripes, gradients, glows or `!important`. The three world panels
+(Сцена, Рой, Полёт) each open at 384 px, so switching tools keeps the scene in place.
+Each remembers its own manually resized width. Their titles are 19 px, and the header
+status is unboxed text with a dot for flight state. General tools default to 360 px.
+The code editor always fills the workspace;
 controller setup uses a full-window dialog matching the textbook. Other tool panels
 keep the scene visible beside them. The rail separates workspace
 panels from utility buttons with a rule and labels every button through one

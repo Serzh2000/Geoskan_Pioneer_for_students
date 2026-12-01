@@ -3,6 +3,9 @@ export type DroneManagerDom = {
     listCount: HTMLElement | null;
     addBtn: HTMLButtonElement | null;
     addMini2Btn: HTMLButtonElement | null;
+    addToggle: HTMLButtonElement | null;
+    addModels: HTMLElement | null;
+    runningNote: HTMLElement | null;
     modelSeg: HTMLElement | null;
     modelHint: HTMLElement | null;
     languageSeg: HTMLElement | null;
@@ -40,6 +43,9 @@ export function collectDroneManagerDom(): DroneManagerDom {
         listCount: document.getElementById('drone-list-count'),
         addBtn: document.getElementById('add-drone-btn') as HTMLButtonElement | null,
         addMini2Btn: document.getElementById('add-mini2-btn') as HTMLButtonElement | null,
+        addToggle: document.getElementById('swarm-add-toggle') as HTMLButtonElement | null,
+        addModels: document.getElementById('swarm-add-models'),
+        runningNote: document.getElementById('swarm-running-note'),
         modelSeg: document.getElementById('drone-model-seg'),
         modelHint: document.getElementById('drone-model-hint'),
         languageSeg: document.getElementById('drone-language-seg'),

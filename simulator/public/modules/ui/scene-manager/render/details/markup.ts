@@ -1,6 +1,6 @@
 import type { SceneManagerEntry } from '../../types.js';
 import { escapeHtml } from '../format.js';
-import { getEntryKind, getEntryTitle, isGroundEntry, isGroupEntry, isPresetEntry } from '../label.js';
+import { getEntryKind, getEntryMeta, getEntryTitle, isGroundEntry, isGroupEntry, isPresetEntry } from '../label.js';
 import { getSceneObjectIcon } from '../icons.js';
 import { PRESET_MISSIONS } from '../../preset-missions.js';
 
@@ -22,7 +22,8 @@ export function renderSelectedDetailsMarkup(selected: SceneManagerEntry) {
     const meta = (selected.metaLines || []).filter(line => !line.startsWith('Пресет:'));
     const missions = PRESET_MISSIONS[selected.presetName || ''] || [];
     const rowKind = selected.isDrone ? 'drone' : isGroundEntry(selected) ? 'ground' : isGroupEntry(selected) || isPresetEntry(selected) ? 'group' : 'prop';
-    const subtitle = kind && kind !== getEntryTitle(selected) ? kind : selected.draggable ? 'Ваш объект' : 'Часть полигона';
+    const subtitle = selected.isDrone ? getEntryMeta(selected) : kind && kind !== getEntryTitle(selected)
+        ? kind : selected.draggable ? 'Ваш объект' : 'Часть полигона';
     return `<div class="scene-details-card" data-kind="${rowKind}">
         <div class="scene-details-hero">
             <span class="scene-details-hero__tile" aria-hidden="true">${getSceneObjectIcon(selected)}</span>
@@ -32,7 +33,7 @@ export function renderSelectedDetailsMarkup(selected: SceneManagerEntry) {
             </div>
         </div>
         <div class="scene-details-chips">
-            <span class="scene-chip ${selected.draggable ? 'scene-chip--movable' : 'scene-chip--locked'}">${selected.draggable ? 'Можно перемещать' : 'Зафиксирован'}</span>
+            ${selected.isDrone ? '' : `<span class="scene-chip ${selected.draggable ? 'scene-chip--movable' : 'scene-chip--locked'}">${selected.draggable ? 'Можно перемещать' : 'Зафиксирован'}</span>`}
             <span class="scene-chip">Поворот по Z <b>${degrees.toFixed(1)}°</b></span>
         </div>
         ${meta.length ? `<div class="scene-details-meta">${meta.map(line => `<div class="scene-details-meta__item">${escapeHtml(line)}</div>`).join('')}</div>` : ''}

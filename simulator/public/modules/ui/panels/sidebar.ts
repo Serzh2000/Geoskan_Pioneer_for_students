@@ -12,6 +12,7 @@ export function initSidebar(callbacks: UICallbacks) {
     const ACTIVE_PANEL_STORAGE_KEY = 'geoskan_sidebar_active_panel_v1';
     const CLOSED_PANEL_SENTINEL = '__closed__';
     const DEFAULT_SIDEBAR_WIDTH = 360;
+    const WORLD_PANEL_WIDTH = 384;
     const MIN_SIDEBAR_WIDTH = 320;
     const MAX_SIDEBAR_WIDTH = 1000;
     // Keep in sync with --scene-min-width in styles/layout/container.css: on desktop
@@ -21,9 +22,10 @@ export function initSidebar(callbacks: UICallbacks) {
     // Column width a panel opens with until the user drags it to another one.
     const PANEL_DEFAULT_WIDTHS: Record<string, number> = {
         'editor-panel': 520,
-        'telemetry-panel': 320,
+        'telemetry-panel': WORLD_PANEL_WIDTH,
+        'drones-panel': WORLD_PANEL_WIDTH,
         'drone-link-panel': 360,
-        'manager-panel': 420,
+        'manager-panel': WORLD_PANEL_WIDTH,
         'gamepad-panel': 440
     };
     const PANEL_MIN_WIDTHS: Record<string, number> = {
@@ -162,7 +164,14 @@ export function initSidebar(callbacks: UICallbacks) {
         activePanel.classList.add('is-closing');
         closeAnimationTimer = window.setTimeout(() => {
             closeAnimationTimer = 0;
+            const returnToTool = activePanel.contains(document.activeElement);
+            const opener = document.querySelector<HTMLButtonElement>('.sidebar-tab-btn.active');
             finishClosePanel();
+            if (returnToTool) {
+                const railVisible = isMobileSidebar() || document.body.classList.contains('is-rail-docked');
+                const target = railVisible ? opener : document.getElementById('rail-toggle-btn');
+                target?.focus({ preventScroll: true });
+            }
         }, 220);
     };
 

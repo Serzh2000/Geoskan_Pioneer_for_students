@@ -41,6 +41,8 @@ export function createSceneManagerViewState(): SceneManagerViewState {
  */
 export function syncTabVisibility(elements: SceneManagerDomRefs, activeTab: SceneManagerTab) {
     const isInspector = activeTab === 'inspector';
+    const closedPane = isInspector ? elements.hierarchyPanelEl : elements.inspectorPanelEl;
+    const focusWasInClosedPane = !!closedPane?.contains(document.activeElement);
     if (elements.tabsEl) elements.tabsEl.hidden = false;
 
     elements.hierarchyTabBtn?.classList.toggle('is-active', !isInspector);
@@ -55,6 +57,7 @@ export function syncTabVisibility(elements: SceneManagerDomRefs, activeTab: Scen
     elements.inspectorPanelEl?.classList.toggle('is-active', isInspector);
     if (elements.hierarchyPanelEl) elements.hierarchyPanelEl.hidden = isInspector;
     if (elements.inspectorPanelEl) elements.inspectorPanelEl.hidden = !isInspector;
+    if (focusWasInClosedPane) (isInspector ? elements.inspectorTabBtn : elements.hierarchyTabBtn)?.focus();
 }
 
 export function syncInspectorAvailability(elements: SceneManagerDomRefs, state: SceneManagerViewState) {

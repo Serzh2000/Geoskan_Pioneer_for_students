@@ -1,2 +1,22 @@
-.swarm-mono { font-family: var(--font-mono); overflow-wrap: anywhere; }
-#drones-panel .pk-section__hint code { font: 12px/1.5 var(--font-mono); color: var(--text-color); }
+.swarm-bridge > summary { min-height: 49px; font-size: 14px; font-weight: 650; }
+.swarm-step__state { margin-left: auto; font-size: 12px; font-weight: 450; color: var(--text-muted); }
+.swarm-step__state[data-tone='success'] { color: var(--pc-success); }
+.swarm-bridge__body { display: grid; gap: 10px; min-width: 0; padding-bottom: 10px; }
+.swarm-steps { display: grid; gap: 11px; margin: 0; padding-left: 21px; }
+.swarm-step {
+    min-width: 0; padding-left: 1px;
+    color: var(--text-color); font: 500 13px/1.6 var(--font-sans);
+}
+.swarm-step::marker { color: var(--text-muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.swarm-step__code, .swarm-mono { font-family: var(--font-mono); }
+.swarm-step__code { color: var(--text-strong); }
+.swarm-mono { display: block; color: var(--text-muted); font-size: 11px; line-height: 1.6; overflow-wrap: anywhere; }
+.swarm-step__switch { min-height: 24px; justify-content: space-between; }
+.swarm-snippet { min-width: 0; overflow: hidden; margin: 7px 0; border-radius: var(--radius-sm); background: var(--pk-inset); }
+.swarm-snippet__bar {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    padding: 4px 6px 4px 10px; border-bottom: 1px solid var(--pk-line);
+    font-size: 12px; color: var(--text-muted);
+}
+.swarm-snippet__code { margin: 0; padding: 8px 10px; overflow-x: auto; font: 500 12px/1.6 var(--font-mono); color: var(--text-strong); }
+.swarm-camera { margin-top: 4px; }

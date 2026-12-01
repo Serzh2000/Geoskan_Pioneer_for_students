@@ -1,4 +1,4 @@
-import { isProtectedEntry } from '../label.js';
+import { isGroupEntry, isProtectedEntry } from '../label.js';
 import type { UICallbacks } from '../../../index.js';
 import {
     clampFloors,
@@ -113,12 +113,12 @@ export function updateSelectedControls(
     callbacks: UICallbacks,
     elements: SceneManagerDomRefs,
     selected: SceneManagerEntry,
-    mode: TransformMode
+    mode: TransformMode,
+    selectionCount: number
 ) {
     const isBuildingSelected = selected.sceneType === 'Многоэтажка';
     const isVisualEditing = callbacks.sceneManager?.isLinearEditingActive(selected.id) || false;
     const isAnyLinearEditing = callbacks.sceneManager?.isLinearEditingActive() || false;
-    const isGroup = selected.sceneType.toLowerCase() === 'group' || selected.name.toLowerCase() === 'group';
     const isMarkerDictionaryEditable = !!selected.supportsMarkerDictionary;
     const hasValueField = selected.supportsValue && !isBuildingSelected;
     const hasPointsField = !!selected.supportsPoints;
@@ -134,8 +134,8 @@ export function updateSelectedControls(
     elements.applyMetaBtn?.toggleAttribute('disabled', false);
     elements.deleteBtn?.toggleAttribute('disabled', isProtectedEntry(selected));
     if (elements.deleteBtn) elements.deleteBtn.title = isProtectedEntry(selected) ? 'Базовые объекты сцены защищены от удаления' : 'Удалить выбранный объект';
-    elements.groupBtn?.toggleAttribute('disabled', false);
-    elements.ungroupBtn?.toggleAttribute('disabled', !isGroup);
+    elements.groupBtn?.toggleAttribute('disabled', selectionCount < 2);
+    elements.ungroupBtn?.toggleAttribute('disabled', !isGroupEntry(selected));
     elements.resetDroneBtn?.toggleAttribute('disabled', !selected.isDrone);
     if (elements.resetDroneBtn) elements.resetDroneBtn.hidden = !selected.isDrone;
     elements.clearSelectionBtn?.toggleAttribute('disabled', false);

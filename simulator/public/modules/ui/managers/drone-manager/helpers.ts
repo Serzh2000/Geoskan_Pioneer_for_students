@@ -44,9 +44,7 @@ export function getNextAvailableCameraPort(preferredPort: number): number {
 
 export function getDroneAddress(droneId: string): string {
     const connection = ensureDronePythonConnectionSettings(droneId);
-    return connection.connectionMethod === 'serial'
-        ? `Кабель ${connection.device}`
-        : `Адрес ${connection.ip}`;
+    return connection.connectionMethod === 'serial' ? connection.device : `${connection.ip}:${connection.mavlinkPort}`;
 }
 
 export function getDroneTransportSummary(droneId: string): string {

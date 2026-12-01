@@ -5,7 +5,7 @@
 /* SIDEBAR PANELS */
 .sidebar-panels {
     height: 100%;
-    /* Default column; sidebar.ts sets the real width per panel (360 / 320 / 420 / 440). */
+    /* sidebar.ts applies the open panel’s preferred or saved width. */
     width: 360px;
     background: var(--panel-bg);
     border-right: 1px solid var(--border-color);

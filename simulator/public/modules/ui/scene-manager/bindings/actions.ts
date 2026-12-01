@@ -108,6 +108,7 @@ export function registerSelectionBindings({ callbacks, elements, render }: Bindi
 
     elements.clearSelectionBtn?.addEventListener('click', () => {
         callbacks.sceneManager?.clearSelection();
+        elements.hierarchyTabBtn?.focus();
         render();
     });
 }

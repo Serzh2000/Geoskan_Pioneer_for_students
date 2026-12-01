@@ -58,6 +58,15 @@ function hideTransformUiPreserveSelection() {
 }
 
 export function updateObjectSelectionVisuals(obj: THREE.Object3D, selected: boolean) {
+    if (obj.userData.presetName === 'map-kudrovo') {
+        // The entire city is one editable object. Use its selection bounds so the
+        // street materials and any residents sharing a material keep their colours.
+        if (selectionHelper) {
+            if (selected) selectionHelper.setFromObject(obj);
+            selectionHelper.visible = selected;
+        }
+        return;
+    }
     const emissiveColor = new THREE.Color(0x38bdf8);
     obj.traverse((node: any) => {
         if (node.isMesh && node.material) {

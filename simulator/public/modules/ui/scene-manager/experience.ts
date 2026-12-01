@@ -1,4 +1,5 @@
 import type { BindingOptions } from './bindings/shared.js';
+import { getEntryTitle } from './render/label.js';
 
 const PRESETS: Record<string, { text: string; shape: string }> = {
     'preset-race-track': { text: '8 ворот, слалом и поиск двух контрольных меток.', shape: '<ellipse cx="46" cy="30" rx="35" ry="20"/><ellipse cx="46" cy="30" rx="24" ry="11"/><path d="M11 25v10M81 25v10M42 10h8M42 50h8"/>' },
@@ -42,14 +43,12 @@ function registerPresetOptions(select: HTMLSelectElement | null) {
 
     const sync = () => {
         const addButton = document.getElementById('scene-preset-btn');
-        const current = document.getElementById('scene-preset-current');
-        if (current) current.textContent = select.selectedOptions[0]?.textContent?.trim() ?? 'Выберите полигон';
         if (addButton) addButton.textContent = select.value.startsWith('training-') ? 'Настроить карту' :
             `Добавить «${select.selectedOptions[0]?.textContent?.trim() ?? 'сцену'}»`;
         cards.forEach((card) => {
-        const checked = card.dataset.value === select.value;
-        card.setAttribute('aria-checked', String(checked));
-        card.tabIndex = checked ? 0 : -1;
+            const checked = card.dataset.value === select.value;
+            card.setAttribute('aria-checked', String(checked));
+            card.tabIndex = checked ? 0 : -1;
         });
     };
     select.addEventListener('change', sync);
@@ -112,7 +111,7 @@ export function registerSceneExperience({ elements, callbacks }: BindingOptions)
         const type = button === elements.presetBtn ? elements.presetTypeEl?.value : elements.addTypeEl?.value;
         if (type === 'map-kudrovo' || type?.startsWith('training-')) return;
         const selected = callbacks.sceneManager?.list().find(entry => entry.id === callbacks.sceneManager?.getSelectedId());
-        if (selected) announce(`Добавлено: ${selected.name}. Настройки — во вкладке «Свойства».`);
+        if (selected) announce(`В сцену добавлен ${button === elements.presetBtn ? 'полигон' : 'объект'} «${getEntryTitle(selected)}».`);
     });
     elements.applyMetaBtn?.addEventListener('click', () => announce('Параметры применены.'));
 }

@@ -55,6 +55,7 @@ export interface UICallbacks {
             sceneType: string;
             draggable: boolean;
             isDrone: boolean;
+            droneModelTitle?: string;
             selected: boolean;
             position: { x: number; y: number; z: number };
             rotation: { x: number; y: number; z: number };

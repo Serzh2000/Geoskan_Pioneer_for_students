@@ -19,8 +19,8 @@ export function isGroundEntry(entry: SceneManagerEntry): boolean {
 }
 
 export function isGroupEntry(entry: SceneManagerEntry): boolean {
-    const sceneType = String(entry.sceneType || '').toLowerCase();
-    return sceneType === 'group' || String(entry.name || '').toLowerCase() === 'group';
+    // User-created groups carry the explicit scene type. THREE.Group also describes the drone mesh.
+    return entry.sceneType === 'group';
 }
 
 export function isPresetEntry(entry: SceneManagerEntry): boolean {
@@ -43,7 +43,7 @@ export function getEntryKind(entry: SceneManagerEntry): string {
 }
 
 export function getEntryTitle(entry: SceneManagerEntry): string {
-    if (entry.isDrone) return 'Дрон';
+    if (entry.isDrone) return entry.label?.trim() || 'Дрон';
     if (isGroundEntry(entry)) return 'Земля';
 
     const name = String(entry.name || '').trim();
@@ -65,7 +65,8 @@ export function getEntryTitle(entry: SceneManagerEntry): string {
  * ("Земля / Земля"), which cost a whole row of vertical space and told the reader nothing.
  */
 export function getEntryMeta(entry: SceneManagerEntry): string {
-    if (entry.isDrone) return 'Управляемый аппарат';
+    if (entry.isDrone) return entry.droneModelTitle && !getEntryTitle(entry).includes(entry.droneModelTitle)
+        ? entry.droneModelTitle : 'Управляемый аппарат';
     if (isGroundEntry(entry)) return 'Плоскость полигона';
 
     const childCount = Number(entry.childCount || 0);

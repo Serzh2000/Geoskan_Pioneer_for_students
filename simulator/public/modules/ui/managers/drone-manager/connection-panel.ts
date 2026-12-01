@@ -14,7 +14,7 @@ type ConnectionPanelOptions = {
     refreshUi: () => void;
 };
 
-const BRIDGE_SUMMARY_TEXT = 'Запускайте программы из IDLE или PyCharm, а не из редактора здесь. Они будут управлять выбранным дроном в симуляторе.';
+const BRIDGE_SUMMARY_TEXT = 'Подключите программу из IDLE или PyCharm к выбранному дрону симулятора.';
 
 /** The published simulator; an external script reaches it by this name, wherever the student's computer is. */
 const SIMULATOR_HOST = 'simulator.sakoryagin.ru';
@@ -47,8 +47,8 @@ export function createConnectionPanel(options: ConnectionPanelOptions) {
     const { dom, getActiveDroneId, emitConnectionSettingsChanged, onSceneUpdate, refreshUi } = options;
 
     const focusConnectionCard = () => {
-        dom.executionTargetEl?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        window.setTimeout(() => dom.executionTargetEl?.focus(), 50);
+        const control = dom.executionTargetEl ?? dom.modelSeg?.querySelector<HTMLButtonElement>('[aria-checked="true"]');
+        control?.focus();
     };
 
     const updateConnectionModeHint = (droneId: string | null) => {
@@ -175,7 +175,7 @@ export function createConnectionPanel(options: ConnectionPanelOptions) {
 
         dom.bridgeSummary.textContent = BRIDGE_SUMMARY_TEXT;
         if (!activeDroneId || !drones[activeDroneId]) {
-            setBridgeStatus('Запрещено', 'plain');
+            setBridgeStatus('Выключен', 'plain');
             dom.bridgeTransport.textContent = '';
             if (dom.bridgeSnippet) dom.bridgeSnippet.textContent = 'pioneer = Pioneer()';
             if (dom.bridgeCameraSnippet) dom.bridgeCameraSnippet.textContent = 'camera = Camera()';
@@ -186,12 +186,12 @@ export function createConnectionPanel(options: ConnectionPanelOptions) {
         const profile = droneModelProfile(drones[activeDroneId].model);
         const steps = dom.bridgeSummary.parentElement?.querySelector<HTMLElement>('.swarm-steps');
         const onboard = usesOnboardSdk(drones[activeDroneId]);
-        if (steps) steps.hidden = onboard;
-        if (onboard) {
-            dom.bridgeSummary.textContent = `${profile.title} выполняет Python-программу на своём борту через pioneer_sdk2. Пишите её во вкладке «Код» - внешнее подключение с компьютера не нужно.`;
-        }
         const bridgeEnabled = isExternalBridgeEnabled(activeDroneId);
-        setBridgeStatus(bridgeEnabled ? 'Разрешено' : 'Запрещено', bridgeEnabled ? 'success' : 'plain');
+        if (steps) steps.hidden = onboard && !bridgeEnabled;
+        if (onboard) {
+            dom.bridgeSummary.textContent = `${profile.title} выполняет программу на борту через pioneer_sdk2. Откройте вкладку «Код», чтобы запустить её.`;
+        }
+        setBridgeStatus(bridgeEnabled ? 'Включён' : onboard ? 'На борту' : 'Выключен', bridgeEnabled ? 'success' : 'plain');
         const connection = ensureDronePythonConnectionSettings(activeDroneId);
         dom.bridgeTransport.textContent = `Порты: MAVLink ${connection.mavlinkPort}, камера ${connection.cameraPort}`;
         if (dom.bridgeCameraSnippet) dom.bridgeCameraSnippet.textContent = buildCameraSnippet(activeDroneId);

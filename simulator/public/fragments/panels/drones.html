@@ -1,84 +1,80 @@
-            <div id="drones-panel" class="sidebar-panel">
-                <div class="panel-header">
-                    <div class="panel-header__lead">
-                        <span class="panel-title">Рой</span>
-                    </div>
-                    <span id="drone-list-count" class="pk-chip pk-chip--plain" role="status">0 дронов</span>
-                    <button type="button" class="panel-close-btn" onclick="closePanel()" aria-label="Закрыть рой"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6l-12 12"/><path d="M6 6l12 12"/></svg></button>
+<div id="drones-panel" class="sidebar-panel sidebar-panel--world">
+    <div class="panel-header">
+        <div class="panel-header__lead"><span class="panel-title">Рой</span></div>
+        <span id="drone-list-count" class="pk-chip pk-chip--plain" role="status">0 дронов</span>
+        <button type="button" class="panel-close-btn" onclick="closePanel()" aria-label="Закрыть рой"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6l-12 12M6 6l12 12"/></svg></button>
+    </div>
+    <div class="panel-content panel-content--drones">
+        <div class="swarm-manager">
+            <section class="swarm-roster" aria-labelledby="drone-list-title">
+                <div class="swarm-roster__bar">
+                    <h3 id="drone-list-title">Состав роя</h3>
+                    <button id="swarm-add-toggle" type="button" class="btn-secondary btn--sm" aria-expanded="false" aria-controls="swarm-add-models">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Добавить
+                    </button>
                 </div>
-                <div class="panel-content panel-content--drones">
-                    <div class="swarm-manager">
-                        <section class="pk-section" aria-labelledby="drone-list-title">
-                            <div class="pk-section__head">
-                                <h3 id="drone-list-title" class="pk-section__title">Дроны</h3>
-                                <button id="add-drone-btn" class="btn-secondary btn--sm" type="button" data-drone-model="pioneer-basic" title="Добавить Пионер Базовый: Lua и Python (pioneer_sdk)">
-                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14"></path><path d="M5 12h14"></path></svg>
-                                    <span>Базовый</span>
-                                </button>
-                                <button id="add-mini2-btn" class="btn-secondary btn--sm" type="button" data-drone-model="pioneer-mini2" title="Добавить Пионер Мини 2: только Python (pioneer_sdk2)">
-                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14"></path><path d="M5 12h14"></path></svg>
-                                    <span>Мини 2</span>
-                                </button>
-                            </div>
-                            <div id="drone-list" class="pk-list swarm-list" role="listbox" aria-label="Список дронов"></div>
-                            <button id="del-drone-btn" type="button" hidden>Удалить</button>
-                        </section>
-                        <section class="pk-section" aria-labelledby="drone-model-title">
-                            <div class="pk-section__head"><h3 id="drone-model-title" class="pk-section__title">Модель дрона</h3></div>
-                            <div id="drone-model-seg" class="pk-seg" role="radiogroup" aria-labelledby="drone-model-title">
-                                <button type="button" class="pk-seg__btn" role="radio" aria-checked="false" data-drone-model="pioneer-basic">Пионер Базовый</button>
-                                <button type="button" class="pk-seg__btn" role="radio" aria-checked="false" data-drone-model="pioneer-mini2">Пионер Мини 2</button>
-                            </div>
-                            <p id="drone-model-hint" class="pk-section__hint"></p>
-                        </section>
-                        <section class="pk-section" aria-labelledby="drone-language-title">
-                            <div class="pk-section__head"><h3 id="drone-language-title" class="pk-section__title">Язык программы</h3></div>
-                            <div id="drone-language-seg" class="pk-seg" role="radiogroup" aria-labelledby="drone-language-title"></div>
-                            <p id="drone-language-hint" class="pk-section__hint"></p>
-                        </section>
-                        <section class="pk-section" aria-labelledby="swarm-bridge-title">
-                            <div class="pk-section__head"><h3 id="swarm-bridge-title" class="pk-section__title">Внешний Python</h3></div>
-                            <p class="pk-section__hint" id="swarm-bridge-summary"></p>
-                            <ol class="swarm-steps">
-                                <li class="swarm-step">
-                                    <span class="swarm-step__text">Запустите <code class="swarm-step__code">start.cmd</code></span>
-                                </li>
-                                <li class="swarm-step">
-                                    <label class="pk-toggle swarm-step__switch">
-                                        <span class="pk-toggle__text"><span class="pk-toggle__title">Разрешить управление</span></span>
-                                        <span id="swarm-bridge-status" class="swarm-step__state" role="status">Запрещено</span>
-                                        <input type="checkbox" id="swarm-bridge-toggle" role="switch">
-                                        <span class="pk-switch" aria-hidden="true"></span>
-                                    </label>
-                                </li>
-                                <li class="swarm-step swarm-step--code" id="swarm-bridge-code-step">
-                                    <span class="swarm-step__text">Вставьте в начало программы</span>
-                                    <div class="swarm-snippet">
-                                        <div class="swarm-snippet__bar">
-                                            <span>Python</span>
-                                            <button class="btn-secondary btn--sm swarm-snippet__copy" type="button" data-copy-target="swarm-bridge-snippet">Копировать</button>
-                                        </div>
-                                        <pre class="swarm-snippet__code"><code id="swarm-bridge-snippet">pioneer = Pioneer()</code></pre>
-                                    </div>
-                                    <span class="swarm-step__note swarm-mono" id="swarm-bridge-transport"></span>
-                                    <details class="pk-disclosure swarm-camera">
-                                        <summary>Нужна камера? Прогрев UDP</summary>
-                                        <p class="pk-section__hint">Камера шлёт кадры по UDP, а роутер пускает их внутрь, только если компьютер сам отправил пакет с того же порта. Этот класс отправляет такой пакет сразу после подключения.</p>
-                                        <div class="swarm-snippet">
-                                            <div class="swarm-snippet__bar">
-                                                <span>Python</span>
-                                                <button class="btn-secondary btn--sm swarm-snippet__copy" type="button" data-copy-target="swarm-bridge-camera-snippet">Копировать</button>
-                                            </div>
-                                            <pre class="swarm-snippet__code"><code id="swarm-bridge-camera-snippet">camera = Camera()</code></pre>
-                                        </div>
-                                    </details>
-                                </li>
-                            </ol>
-                            <div class="pk-btn-row" hidden>
-                                <button id="enable-external-bridge-btn" type="button">Разрешить управление из Python</button>
-                                <button id="disable-external-bridge-btn" type="button" hidden>Запретить управление из Python</button>
-                            </div>
-                        </section>
+                <div id="swarm-add-models" class="swarm-add-models" role="group" aria-label="Добавить дрон в рой" hidden>
+                    <button id="add-drone-btn" type="button" class="btn-secondary" data-drone-model="pioneer-basic">Пионер Базовый</button>
+                    <button id="add-mini2-btn" type="button" class="btn-secondary" data-drone-model="pioneer-mini2">Пионер Мини 2</button>
+                </div>
+                <div id="drone-list" class="pk-list swarm-list" role="listbox" aria-label="Список дронов"></div>
+                <button id="del-drone-btn" type="button" hidden>Удалить</button>
+            </section>
+            <section class="swarm-config" aria-labelledby="swarm-config-title">
+                <h3 id="swarm-config-title">Настройки дрона</h3>
+                <div class="swarm-setting">
+                    <h4 id="drone-model-title">Модель</h4>
+                    <div id="drone-model-seg" class="pk-seg" role="radiogroup" aria-labelledby="drone-model-title">
+                        <button type="button" class="pk-seg__btn" role="radio" aria-checked="false" data-drone-model="pioneer-basic">Базовый</button>
+                        <button type="button" class="pk-seg__btn" role="radio" aria-checked="false" data-drone-model="pioneer-mini2">Мини 2</button>
                     </div>
                 </div>
-            </div>
+                <div class="swarm-setting">
+                    <h4 id="drone-language-title">Язык программы</h4>
+                    <div id="drone-language-seg" class="pk-seg" role="radiogroup" aria-labelledby="drone-language-title"></div>
+                </div>
+                <p id="swarm-running-note" class="swarm-hint" role="status" hidden>Остановите программу, чтобы изменить модель или язык.</p>
+                <details class="swarm-disclosure swarm-help">
+                    <summary>О модели и языке</summary>
+                    <div class="swarm-help__body"><p id="drone-model-hint"></p><p id="drone-language-hint"></p></div>
+                </details>
+            </section>
+            <details class="swarm-disclosure swarm-bridge">
+                <summary id="swarm-bridge-title"><span>Внешний Python</span><span id="swarm-bridge-status" class="swarm-step__state" role="status">Выключен</span></summary>
+                <div class="swarm-bridge__body">
+                    <p class="swarm-hint" id="swarm-bridge-summary"></p>
+                    <ol class="swarm-steps">
+                        <li class="swarm-step"><span>Запустите <code class="swarm-step__code">start.cmd</code> на компьютере.</span></li>
+                        <li class="swarm-step">
+                            <label class="pk-toggle swarm-step__switch">
+                                <span>Разрешить управление</span>
+                                <input type="checkbox" id="swarm-bridge-toggle" role="switch">
+                                <span class="pk-switch" aria-hidden="true"></span>
+                            </label>
+                        </li>
+                        <li class="swarm-step" id="swarm-bridge-code-step">
+                            <span>Добавьте в начало программы</span>
+                            <div class="swarm-snippet">
+                                <div class="swarm-snippet__bar"><span>Python</span><button class="btn-secondary btn--sm" type="button" data-copy-target="swarm-bridge-snippet">Копировать</button></div>
+                                <pre class="swarm-snippet__code"><code id="swarm-bridge-snippet">pioneer = Pioneer()</code></pre>
+                            </div>
+                            <span class="swarm-mono" id="swarm-bridge-transport"></span>
+                            <details class="swarm-disclosure swarm-camera">
+                                <summary>Подключение камеры по UDP</summary>
+                                <p class="swarm-hint">Камера передаёт кадры по UDP. Класс отправляет первый пакет с порта камеры, чтобы роутер пропустил ответ.</p>
+                                <div class="swarm-snippet">
+                                    <div class="swarm-snippet__bar"><span>Python</span><button class="btn-secondary btn--sm" type="button" data-copy-target="swarm-bridge-camera-snippet">Копировать</button></div>
+                                    <pre class="swarm-snippet__code"><code id="swarm-bridge-camera-snippet">camera = Camera()</code></pre>
+                                </div>
+                            </details>
+                        </li>
+                    </ol>
+                    <div hidden>
+                        <button id="enable-external-bridge-btn" type="button">Разрешить управление из Python</button>
+                        <button id="disable-external-bridge-btn" type="button" hidden>Запретить управление из Python</button>
+                    </div>
+                </div>
+            </details>
+        </div>
+    </div>
+</div>

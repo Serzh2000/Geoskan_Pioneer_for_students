@@ -35,6 +35,8 @@ function buildSceneManagerRenderSignature(
         objects: objects.map((item) => ({
             id: item.id,
             name: item.name,
+            label: item.label,
+            droneModelTitle: item.droneModelTitle,
             sceneType: item.sceneType,
             isDrone: item.isDrone,
             selected: item.selected,

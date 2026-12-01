@@ -28,22 +28,20 @@
 .pk-section__hint { margin: 0; font-size: 12px; line-height: 1.5; color: var(--text-muted); text-wrap: pretty; }
 
 /*
- * The card: every panel's sections are soft cards on the panel surface, one recipe for all of them. Cards sit
- * `--pk-card-gap` apart (the panels' content containers set that gap); controls inside a card step back to the panel
- * surface so they stay readable on it. Instruments (LED boards, the horizon) are their own darker surfaces inside.
+ * Settings and hardware dialogs use inset groups. The world tools keep sections on one surface.
  */
-:is(#telemetry-panel, #drones-panel, #manager-panel, #settings-panel, #drone-link-panel, #gamepad-panel) .pk-section {
+:is(#settings-panel, #drone-link-panel, #gamepad-panel) .pk-section {
     gap: 12px;
     padding: 14px;
     border-radius: var(--panel-radius-inner);
     background: var(--pk-inset);
 }
-:is(#telemetry-panel, #drones-panel, #manager-panel, #settings-panel, #drone-link-panel, #gamepad-panel) .pk-section + .pk-section {
+:is(#settings-panel, #drone-link-panel, #gamepad-panel) .pk-section + .pk-section {
     margin-top: 0;
     padding-top: 14px;
     border-top: 0;
 }
-:is(#telemetry-panel, #drones-panel, #manager-panel, #settings-panel, #drone-link-panel, #gamepad-panel) .pk-section__head {
+:is(#settings-panel, #drone-link-panel, #gamepad-panel) .pk-section__head {
     min-height: 24px;
     margin-bottom: 0;
 }
@@ -51,7 +49,7 @@
     font-size: 14px;
     font-weight: 700;
 }
-:is(#telemetry-panel, #drones-panel, #manager-panel, #settings-panel, #drone-link-panel, #gamepad-panel) .pk-section :is(select, .btn-secondary, input[type='text'], input[type='number'], input[type='search']) {
+:is(#settings-panel, #drone-link-panel, #gamepad-panel) .pk-section :is(select, .btn-secondary, input[type='text'], input[type='number'], input[type='search']) {
     background: var(--panel-bg);
 }
 

@@ -1,53 +1,160 @@
-/*
- * Telemetry on the shared panel kit (panel-shell.css, panel-chrome.css, panel-kit.css):
- *   Header       title "Полёт" and the state chip (#state-status, a .pk-chip whose label and tone stats.ts sets from describeAutopilotState).
- *   Flight       one block, no card: altitude dominates, speed and time share a row, the "Автопилот" row (#hud-stat-mode, hidden by .metric--empty only without a drone) and battery meter follow.
- *   Indicators   the four base LEDs on a dark board.
- *   LED matrix   25 LEDs on a dark board and one line of hint.
- * Numbers are tabular figures in the interface font, not a mono face: they sit in a sentence with their units.
- * The LED boards are the only surfaces in this panel, and they stay dark in both themes on purpose:
- * an emitted colour only reads true against black (tokens --pc-device-* in panel-chrome.css).
- */
-#telemetry-panel .telemetry-panel-content { display: flex; flex-direction: column; gap: var(--pk-card-gap); padding: var(--panel-content-pad); }
-
-/* Flight readout: the shared .pk-metric component (panel-kit.css) */
-
-/* Flight profile: last 30 s, altitude as a filled line, speed as a plain one, scales set by the data. */
-#telemetry-panel .flight-chart { display: grid; gap: 6px; margin: 4px 0 0; }
-#telemetry-panel .flight-chart__plot { display: block; width: 100%; height: 64px; overflow: visible; border-bottom: 1px solid var(--pk-line-strong); }
-#telemetry-panel .flight-chart__line { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
-#telemetry-panel .flight-chart__line--alt { stroke: var(--pc-accent); }
-#telemetry-panel .flight-chart__line--spd { stroke: var(--text-strong); stroke-width: 1.5; }
-#telemetry-panel .flight-chart__area { fill: color-mix(in srgb, var(--pc-accent) 16%, transparent); stroke: none; }
-#telemetry-panel .flight-chart__legend { display: flex; align-items: center; gap: 14px; font-size: 12px; color: var(--pc-muted); }
-#telemetry-panel .flight-chart__key { display: inline-flex; align-items: center; gap: 6px; }
-#telemetry-panel .flight-chart__key::before { content: ''; width: 14px; height: 3px; border-radius: 2px; background: var(--pc-accent); }
-#telemetry-panel .flight-chart__key--spd::before { background: var(--text-strong); }
-#telemetry-panel .flight-chart__span { margin-left: auto; }
-
-/* Battery: the fill takes the tone of the charge (stats.ts toggles is-low / is-critical). */
-#telemetry-panel #state-bat-bar { width: 100%; }
-#telemetry-panel #state-bat-bar.is-low { background: var(--pc-warning); }
-#telemetry-panel #state-bat-bar.is-critical { background: var(--pc-danger); }
-
-/* LED boards */
-#telemetry-panel .led-board { box-sizing: border-box; width: 100%; max-width: 320px; margin-inline: auto; padding: 14px; border-radius: var(--panel-radius-inner); background: var(--pc-device-bg); }
-#telemetry-panel .led-board--matrix { padding: 12px; }
-#telemetry-panel .led-base-grid { display: grid; grid-template-columns: repeat(4, 1fr); justify-items: center; gap: 14px; }
-#telemetry-panel .led-matrix-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; max-width: none; margin: 0; }
-/* An unlit LED is a dark lens with a faint rim; a lit one gets its colour and glow inline from stats.ts. */
-#telemetry-panel :is(.led-pixel, .led-pixel-base) {
-    background-color: var(--pc-device-lens);
-    border: 0;
-    box-shadow: inset 0 0 0 1px var(--pc-device-rim);
-    transition: background-color .12s, box-shadow .12s;
+/* A single instrument face. The plot shares its legend with the two live readings. */
+#telemetry-panel .telemetry-panel-content {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    container-type: inline-size;
+    padding: var(--panel-content-pad);
+    font-variant-numeric: tabular-nums;
 }
-#telemetry-panel .led-pixel-base { position: relative; width: 26px; height: 26px; margin-bottom: 18px; border-radius: 50%; }
-#telemetry-panel .led-pixel-base::after { content: attr(data-index); position: absolute; top: calc(100% + 4px); left: 50%; transform: translateX(-50%); font: 500 11px/1 var(--font-mono); color: var(--pc-device-label); }
-#telemetry-panel .led-matrix-grid > div { width: 100%; height: auto; min-height: 0; aspect-ratio: 1; border-radius: 4px; }
-
-/* Light theme: no black board. The LED is a black outline with a white fill; a lit one keeps the outline and takes its colour. */
-:root:not([data-theme='dark']) #telemetry-panel .led-board { padding: 4px 0; background: transparent; }
-:root:not([data-theme='dark']) #telemetry-panel :is(.led-pixel, .led-pixel-base) { box-sizing: border-box; border: 1.5px solid var(--pc-device-rim); box-shadow: none; }
-
-@media (prefers-reduced-motion: reduce) { #telemetry-panel :is(.led-pixel, .led-pixel-base) { transition: none; } }
+#telemetry-panel :where(.flight-readings, .flight-details, .flight-chart, dd, .flight-output h3) { margin: 0; }
+#telemetry-panel .flight-instrument { min-width: 0; }
+#telemetry-panel .flight-readings {
+    display: grid;
+    grid-template-columns: minmax(0, 1.24fr) minmax(0, 1fr);
+    gap: 12px;
+}
+#telemetry-panel .flight-reading { min-width: 0; }
+#telemetry-panel .flight-reading dt {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font: 550 13px/1.35 var(--font-sans);
+    color: var(--pc-muted);
+}
+#telemetry-panel .flight-key { width: 15px; flex: 0 0 15px; border-top: 2px solid var(--pc-accent); }
+#telemetry-panel .flight-key--spd { border-top: 2px dashed var(--text-strong); }
+#telemetry-panel .flight-reading dd {
+    display: flex;
+    align-items: baseline;
+    gap: 4px;
+    margin-top: 5px;
+    color: var(--text-strong);
+    font: 600 27px/1.12 var(--font-sans);
+    letter-spacing: -.04em;
+    font-variant-numeric: tabular-nums;
+}
+#telemetry-panel .flight-reading--alt dd { font-size: 37px; }
+#telemetry-panel .flight-unit { color: var(--pc-muted); font: 450 13px/1 var(--font-sans); letter-spacing: 0; }
+#telemetry-panel .flight-chart { margin: 17px 0 15px; }
+#telemetry-panel :is(.flight-chart__scales, .flight-chart__time) {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    color: var(--pc-muted);
+    font: 450 11px/1.35 var(--font-sans);
+    font-variant-numeric: tabular-nums;
+}
+#telemetry-panel .flight-chart__scales { padding-bottom: 4px; }
+#telemetry-panel .flight-chart__lower { padding: 3px 0 0; }
+#telemetry-panel .flight-chart__lower[hidden] { display: none; }
+#telemetry-panel .flight-chart__scales > :first-child { color: var(--pc-accent); }
+#telemetry-panel .flight-chart__scale-name {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+#telemetry-panel .flight-chart__time { padding-top: 5px; }
+#telemetry-panel .flight-chart__plot { display: block; width: 100%; height: 75px; overflow: hidden; }
+#telemetry-panel .flight-chart__grid {
+    fill: none;
+    stroke: var(--pk-line-strong);
+    stroke-opacity: .6;
+    stroke-width: 1px;
+    vector-effect: non-scaling-stroke;
+}
+#telemetry-panel .flight-chart__line {
+    fill: none;
+    stroke-width: 2px;
+    stroke-linejoin: round;
+    stroke-linecap: round;
+    vector-effect: non-scaling-stroke;
+}
+#telemetry-panel .flight-chart__line--alt { stroke: var(--pc-accent); }
+#telemetry-panel .flight-chart__zero { fill: none; stroke: var(--pc-accent); stroke-width: 1px; stroke-dasharray: 1 4; vector-effect: non-scaling-stroke; }
+#telemetry-panel .flight-chart__line--spd { stroke: var(--text-strong); stroke-width: 1.5px; stroke-dasharray: 4 4; }
+#telemetry-panel .flight-chart__area { fill: color-mix(in srgb, var(--pc-accent) 9%, transparent); }
+#telemetry-panel .flight-details { border-top: 1px solid var(--pk-line); }
+#telemetry-panel .flight-detail {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 34px;
+    font: 500 13px/1.35 var(--font-sans);
+}
+#telemetry-panel .flight-detail[hidden] { display: none; }
+#telemetry-panel .flight-detail dt { color: var(--pc-muted); }
+#telemetry-panel .flight-detail dd {
+    display: flex;
+    align-items: baseline;
+    gap: 4px;
+    min-width: 0;
+    color: var(--text-strong);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+}
+#telemetry-panel .flight-battery { display: block; align-self: center; width: 60px; height: 6px; margin-right: 5px; background: var(--pk-line); }
+#telemetry-panel #state-bat-bar { display: block; width: 100%; }
+#telemetry-panel #state-bat-bar.is-low { background-color: var(--pc-warning); }
+#telemetry-panel #state-bat-bar.is-critical { background-color: var(--pc-danger); }
+#telemetry-panel .flight-indicators {
+    display: grid;
+    grid-template-columns: minmax(0, 1.24fr) minmax(0, 1fr);
+    align-items: start;
+    gap: 12px;
+    padding-top: 16px;
+    border-top: 1px solid var(--pk-line);
+}
+#telemetry-panel .flight-output h3 {
+    color: var(--text-strong);
+    font: 650 14px/1.35 var(--font-sans);
+}
+#telemetry-panel .flight-output h3 span { color: var(--pc-muted); font-weight: 450; }
+#telemetry-panel .led-base-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 17px);
+    gap: 9px;
+    margin: 17px 0 20px;
+}
+#telemetry-panel :is(.led-pixel, .led-pixel-base) {
+    --led-lens: #363b40;
+    box-sizing: border-box;
+    background: var(--led-lens);
+    border: 1px solid #22262a;
+    border-radius: 50%;
+}
+#telemetry-panel .led-pixel-base { position: relative; width: 17px; height: 17px; }
+#telemetry-panel .led-pixel-base::after {
+    content: attr(data-index);
+    position: absolute;
+    top: calc(100% + 6px);
+    left: 50%;
+    transform: translateX(-50%);
+    color: var(--pc-muted);
+    font: 500 10px/1 var(--font-mono);
+}
+#telemetry-panel .led-matrix-grid {
+    box-sizing: border-box;
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    grid-template-rows: repeat(5, minmax(0, 1fr));
+    gap: 3px;
+    width: 90px;
+    height: 90px;
+    margin: 10px 0 0;
+    padding: 7px;
+    border: 1px solid #32363a;
+    border-radius: 7px;
+    background: #232629;
+}
+#telemetry-panel .led-matrix-grid > div { min-width: 0; min-height: 0; width: 100%; height: 100%; border-color: #44494d; }
+:root[data-theme='dark'] #telemetry-panel .led-pixel-base { border-color: #666b70; }
+@container (max-width: 265px) {
+    #telemetry-panel .flight-reading--alt dd { font-size: 32px; }
+    #telemetry-panel .flight-reading dd { flex-wrap: wrap; }
+    #telemetry-panel .led-base-grid { gap: 6px; }
+}

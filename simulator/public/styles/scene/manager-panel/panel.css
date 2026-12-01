@@ -9,16 +9,24 @@
     flex-direction: column;
     width: 100%;
     max-width: 760px;
-    min-height: 100%;
     margin-inline: auto;
     padding: 0 var(--sm-pad) var(--sm-pad);
-    gap: 20px;
+    gap: 12px;
     background: var(--sm-bg);
 }
-#manager-panel .scene-manager-head { position: sticky; top: 0; z-index: 3; margin: 0 calc(var(--sm-pad) * -1) -8px; padding: var(--sm-pad) var(--sm-pad) 8px; background: var(--sm-bg); }
-#manager-panel .scene-panel-view { display: none; flex-direction: column; gap: 20px; min-width: 0; }
+#manager-panel .scene-manager-head { position: sticky; top: 0; z-index: 3; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 0; border-bottom: 1px solid var(--pk-line); background: var(--sm-bg); }
+#manager-panel .scene-manager-tabs { min-width: 0; }
+#manager-panel .scene-manager-tabs .pk-seg__btn { flex: 0 0 auto; padding-inline: 8px; }
+@container (max-width: 325px) {
+    #manager-panel .scene-add-noun { display: none; }
+    #manager-panel #scene-add-object-btn { padding-inline: 8px; }
+}
+#manager-panel .scene-manager-head:has(#scene-tab-inspector[aria-selected='true']) #scene-add-object-btn { display: none; }
+#manager-panel .scene-panel-view { display: none; flex-direction: column; gap: 12px; min-width: 0; }
 #manager-panel .scene-panel-view.is-active { display: flex; }
 #manager-panel .scene-panel-view.is-empty > :not(:first-child) { display: none; }
+#manager-panel .scene-panel-view > .pk-section { gap: 10px; padding: 0; border-radius: 0; background: transparent; }
+#manager-panel .scene-panel-view > .pk-section + .pk-section { padding-top: 12px; border-top: 1px solid var(--pk-line); }
 
 /* Tabs: pk-seg owns the look; the selection counter is a small plain chip. */
 #manager-panel .scene-manager-tab[aria-disabled='true'] { opacity: .55; cursor: default; }
@@ -63,9 +71,9 @@
 #manager-panel .scene-tree-row[data-kind='ground'] .pk-row__icon { background: var(--pk-success-soft); color: var(--pc-success); }
 #manager-panel .scene-tree-row[data-kind='drone'] .pk-row__icon, #manager-panel .scene-tree-row[data-kind='group'] .pk-row__icon { background: var(--panel-bg); color: var(--text-strong); }
 
-/* The tree sits on its own soft surface; folders are quiet rows with a chevron and a count, their rows one level deeper. */
-#manager-panel .scene-manager-list { padding: 6px; border-radius: var(--sm-r); background: var(--pk-inset); }
-#manager-panel .scene-manager-list .scene-tree-row:hover { background: var(--panel-bg); }
+/* The indent, chevron and row count show the hierarchy without adding another surface. */
+#manager-panel .scene-manager-list { margin: 0; }
+#manager-panel .scene-manager-list .scene-tree-row:hover { background: var(--sm-inset); }
 #manager-panel .scene-manager-list .scene-tree-row.is-selected { background: var(--panel-bg); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--pc-accent, var(--accent-color)) 38%, transparent); }
 #manager-panel .scene-tree-folder { display: block; }
 #manager-panel .scene-tree-group { display: flex; align-items: center; gap: 6px; width: 100%; margin: 0; padding: 8px 8px 6px; border: 0; border-radius: var(--sm-r); background: transparent; color: var(--sm-strong); font: 650 12px/1.4 var(--font-sans); text-align: left; cursor: pointer; }
@@ -76,11 +84,25 @@
 #manager-panel .scene-tree-group__chevron { display: grid; place-items: center; width: 14px; color: var(--sm-muted); transition: transform .15s; }
 #manager-panel .scene-tree-group__chevron svg { width: 14px; height: 14px; }
 #manager-panel .scene-tree-group.is-open .scene-tree-group__chevron { transform: rotate(90deg); }
-#manager-panel .scene-tree-invite { margin: 2px 8px 6px 34px; font-size: 12px; line-height: 1.6; color: var(--sm-muted); }
-#manager-panel .scene-tree-invite strong { color: var(--sm-strong); font-weight: 600; }
-
-/* A ready-made field is a way to start: its tile is accented too. */
-#manager-panel .scene-preset-library > summary .pk-row__icon { background: var(--accent-soft); color: var(--pc-accent, var(--accent-color)); }
+#manager-panel .scene-panel-view > .scene-composer { gap: 0; padding-top: 0; }
+#manager-panel .scene-composer .scene-subsection > summary { box-sizing: border-box; margin: 0; width: 100%; padding: 10px 0; min-height: 52px; list-style: none; }
+#manager-panel .scene-subsection > summary::-webkit-details-marker { display: none; }
+#manager-panel .scene-subsection > summary .pk-row__icon { background: transparent; color: var(--sm-text); }
+#manager-panel .scene-subsection + .scene-subsection { border-top: 1px solid var(--pk-line); }
+#manager-panel .scene-subsection[open] > summary .scene-disclosure-chevron { transform: rotate(90deg); }
+#manager-panel .scene-preset-library__body,
+#manager-panel .scene-file-section__body { display: grid; gap: 10px; padding: 0 0 14px; }
+#manager-panel .scene-preset-options { margin: 0; max-height: min(250px, 32dvh); overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
+#manager-panel .scene-preset-card { flex: 0 0 auto; align-items: flex-start; height: auto; min-height: 38px; }
+#manager-panel .scene-preset-card__preview { flex: 0 0 36px; width: 36px; height: 24px; background: transparent; }
+#manager-panel .scene-preset-card__art { width: 36px; height: 24px; }
+#manager-panel .scene-preset-card__check { visibility: hidden; }
+#manager-panel .scene-preset-card .pk-row__meta { display: none; }
+#manager-panel .scene-preset-card[aria-checked='true'] { background: var(--sm-inset); }
+#manager-panel .scene-preset-card[aria-checked='true'] .pk-row__meta { display: block; white-space: normal; }
+#manager-panel .scene-preset-card[aria-checked='true'] .scene-preset-card__check { visibility: visible; color: var(--sm-accent); }
+#manager-panel:has(.scene-preset-library[open]) #scene-add-object-btn { background: var(--sm-inset); color: var(--sm-strong); }
+#manager-panel .scene-atlas-link { justify-self: start; font-size: 12px; color: var(--sm-text); text-underline-offset: 3px; }
 
 /* Inline delete question: the row text asks, the two answers take the action slots' place. */
 #manager-panel .scene-tree-actions.is-confirming { gap: 4px; }
@@ -113,8 +135,8 @@
 #manager-panel .scene-details-meta__item, #manager-panel .scene-details-empty__text { color: var(--sm-muted); font-size: 12px; line-height: 1.55; }
 #manager-panel .scene-details-empty__title { color: var(--sm-strong); font-size: 13px; font-weight: 650; }
 
-/* The other blocks of the inspector are cards like in every panel (panel-kit.css); the selected-object summary heads the stack. */
-#manager-panel #scene-panel-inspector { display: grid; gap: var(--pk-card-gap); align-content: start; }
+/* Only the active inspector participates in layout; an inactive tab must remain hidden. */
+#manager-panel #scene-panel-inspector.is-active { display: grid; align-content: start; }
 #manager-panel #scene-panel-inspector > .pk-section:first-child { padding: 4px 2px 2px; background: transparent; }
 #manager-panel #scene-panel-inspector > .pk-section:first-child > .pk-section__head .pk-section__title { color: var(--sm-muted); font-size: 12px; font-weight: 600; }
 #manager-panel #scene-panel-inspector .pk-section__title { font-size: 13px; }
@@ -133,7 +155,8 @@
 #manager-panel .scene-rotate-preset-btn { min-height: 32px; min-width: 0; padding: 0 2px; font: 12px/1.4 var(--font-mono); }
 #manager-panel .scene-inspector-actions { padding-top: 0; }
 /* Only actions that can run are offered; deleting sits apart from the neutral ones. */
-#manager-panel .scene-inspector-actions > #scene-ungroup-btn:disabled { display: none; }
+#manager-panel .scene-inspector-actions > :disabled,
+#manager-panel .scene-object-actions:not(:has(.scene-inspector-actions > button:enabled)) { display: none; }
 #manager-panel .scene-inspector-actions > #scene-delete-btn { margin-left: auto; }
 
 /* Selected object header: the way out of the selection is a small action, not a main button. */

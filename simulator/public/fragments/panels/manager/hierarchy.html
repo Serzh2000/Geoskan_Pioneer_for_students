@@ -1,15 +1,5 @@
                         <section id="scene-panel-hierarchy" class="scene-panel-view is-active" role="tabpanel" aria-labelledby="scene-tab-hierarchy">
                             <div class="pk-section scene-objects">
-                                <div class="pk-section__head">
-                                    <h2 class="pk-section__title">Объекты сцены</h2>
-                                    <!-- Opens the viewport's placement hotbar (ui/scene-hotbar) - the
-                                         one place objects get added, surfaced here too so the
-                                         panel that lists objects also says how to add one. -->
-                                    <button id="scene-add-object-btn" type="button" class="btn-secondary btn--sm" title="Открыть панель расстановки объектов в сцене">
-                                        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5l0 14"/><path d="M5 12l14 0"/></svg>
-                                        <span>Добавить</span>
-                                    </button>
-                                </div>
                                 <div class="scene-tree-toolbar">
                                     <div class="scene-tree-search">
                                         <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="scene-tree-search__icon" aria-hidden="true"><path d="M3 10a7 7 0 1 0 14 0a7 7 0 1 0 -14 0"/><path d="M21 21l-6 -6"/></svg>
@@ -22,7 +12,7 @@
                                 <div id="scene-object-list" class="scene-manager-list pk-list" role="tree" aria-label="Дерево объектов сцены"></div>
                                 <!-- The selected row and the "Свойства" tab already show the selection; this line is only the live-region announcement. -->
                                 <span id="scene-selection-summary" class="scene-selection-live" aria-live="polite">Выберите объект в списке или на сцене</span>
-                                <p id="scene-tree-hint" class="scene-tree-footer pk-section__hint">Двойной щелчок — перейти к объекту. Несколько объектов — <span class="pk-kbd">Ctrl</span> + щелчок.</p>
+                                <p id="scene-tree-hint" class="scene-tree-footer pk-section__hint" hidden>Двойной щелчок наводит камеру. Для выбора нескольких объектов удерживайте <kbd class="pk-kbd">Ctrl</kbd>.</p>
                             </div>
 
                             <div class="pk-section scene-composer">
@@ -70,14 +60,13 @@
                                             <option value="pad-charge">Площадка ⚡</option>
                                         </select>
                                     </div>
-                                <details class="scene-subsection scene-preset-library">
+                                <details name="scene-library" class="scene-subsection scene-preset-library">
                                     <summary class="pk-row">
                                         <span class="pk-row__icon" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 18.5l-3 -1.5l-6 3v-13l6 -3l6 3l6 -3v7.5"/><path d="M9 4v13"/><path d="M15 7v5.5"/><path d="M21.121 20.121a3 3 0 1 0 -4.242 0c.418 .419 1.125 1.045 2.121 1.879c1.051 -.89 1.759 -1.516 2.121 -1.879z"/><path d="M19 18v.01"/></svg></span>
-                                        <span class="pk-row__text"><span class="pk-row__name">Готовые полигоны</span><span id="scene-preset-current" class="pk-row__meta">Гоночная трасса</span></span>
+                                        <span class="pk-row__text"><span class="pk-row__name">Готовые полигоны</span><span class="pk-row__meta">Трассы, города и природная местность</span></span>
                                         <span class="pk-row__end"><svg class="scene-disclosure-chevron" xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6l-6 6"/></svg></span>
                                     </summary>
                                     <div class="scene-preset-library__body">
-                                        <p class="pk-section__hint">Выберите местность для своей миссии.</p>
                                         <!-- The select stays the source of truth for scene-io/actions
                                              bindings; the radio rows below it (rendered by
                                              experience.ts) just drive its value. -->
@@ -96,13 +85,13 @@
                                             <option value="training-mixed">Учебный: экспедиция</option>
                                         </select>
                                         <div id="scene-preset-options" class="scene-preset-options pk-list" role="radiogroup" aria-label="Готовая сцена"></div>
-                                        <button id="scene-preset-btn" type="button" class="btn-secondary btn--full">Добавить «Гоночная трасса»</button>
-                                        <p class="pk-section__hint">Добавленные отдельно объекты сохранятся.</p>
-                                        <a href="./kudrovo.html" target="_blank" rel="noopener" class="btn-secondary">Кудрово · обзор карты ↗</a>
+                                        <button id="scene-preset-btn" type="button" class="btn-primary btn--full">Добавить «Гоночная трасса»</button>
+                                        <p class="pk-section__hint">Объекты, которые вы расставили сами, сохранятся.</p>
+                                        <a href="./kudrovo.html" target="_blank" rel="noopener" class="scene-atlas-link">Открыть обзорную карту Кудрово ↗</a>
                                     </div>
                                 </details>
 
-                                <details class="scene-subsection scene-file-section">
+                                <details name="scene-library" class="scene-subsection scene-file-section">
                                     <summary class="pk-row">
                                         <span class="pk-row__icon" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3v4a1 1 0 0 0 1 1h4"/><path d="M17 21h-10a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2h7l5 5v11a2 2 0 0 1 -2 2"/><path d="M10 13l-1 2l1 2"/><path d="M14 13l1 2l-1 2"/></svg></span>
                                         <span class="pk-row__text"><span class="pk-row__name">Файл сцены</span><span class="pk-row__meta">Сохранить или открыть JSON</span></span>

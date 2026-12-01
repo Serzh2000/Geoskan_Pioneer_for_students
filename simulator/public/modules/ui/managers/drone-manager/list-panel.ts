@@ -131,22 +131,30 @@ export function createDroneListPanel(options: DroneListPanelOptions) {
         const model = droneModelProfile(drone?.model).id;
         const choices = languageChoicesFor(model);
         const active = drone ? currentLanguageChoice(drone) : null;
+        const heldFocus = seg.contains(document.activeElement);
         seg.replaceChildren(...choices.map((choice) => {
             const button = document.createElement('button');
             button.type = 'button';
             button.className = `pk-seg__btn${choice === active ? ' is-active' : ''}`;
             button.setAttribute('role', 'radio');
             button.setAttribute('aria-checked', choice === active ? 'true' : 'false');
+            button.tabIndex = choice === active ? 0 : -1;
             button.dataset.droneLanguage = choice;
-            button.textContent = languageLabel(choice, model);
+            if (choice === 'python-sdk1' || choice === 'python-sdk2') {
+                const sdk = document.createElement('small');
+                sdk.textContent = choice === 'python-sdk1' ? 'SDK 1' : 'SDK 2';
+                button.append('Python', sdk);
+                button.setAttribute('aria-label', languageLabel(choice, model));
+            } else {
+                button.textContent = languageLabel(choice, model);
+            }
             button.title = LANGUAGE_HINTS[choice];
             button.disabled = !drone || drone.running;
             return button;
         }));
+        if (heldFocus) seg.querySelector<HTMLButtonElement>('[aria-checked="true"]')?.focus({ preventScroll: true });
         if (dom.languageHint) {
-            dom.languageHint.textContent = drone?.running
-                ? 'Остановите программу, чтобы сменить язык.'
-                : active ? LANGUAGE_HINTS[active] : '';
+            dom.languageHint.textContent = active ? LANGUAGE_HINTS[active] : '';
         }
     }
 
@@ -158,13 +166,13 @@ export function createDroneListPanel(options: DroneListPanelOptions) {
             const active = button.dataset.droneModel === model;
             button.classList.toggle('is-active', active);
             button.setAttribute('aria-checked', active ? 'true' : 'false');
+            button.tabIndex = active ? 0 : -1;
             button.disabled = !drone || drone.running;
         });
         if (dom.modelHint) {
-            dom.modelHint.textContent = drone?.running
-                ? 'Остановите программу, чтобы сменить модель.'
-                : MODEL_HINTS[model];
+            dom.modelHint.textContent = drone ? MODEL_HINTS[model] : '';
         }
+        if (dom.runningNote) dom.runningNote.hidden = !drone?.running;
         renderLanguageSwitch();
         // Переключатель в шапке редактора показывает ту же модель.
         window.dispatchEvent(new CustomEvent('drone-model-changed'));
@@ -249,15 +257,14 @@ export function createDroneListPanel(options: DroneListPanelOptions) {
 
         // machine_id юнитов роя (Swarm Kit) - тот же, что видит pioneer_swarm в программе.
         const machineIds = assignMachineIds(droneIds.map((id) => ({ id, name: drones[id].name })));
-        droneIds.forEach((id, index) => {
-            const connection = ensureDronePythonConnectionSettings(id);
+        droneIds.forEach((id) => {
             const isSelected = id === currentDroneId;
             const isConfirming = canDelete && id === pendingDeleteId;
             const item = document.createElement('div');
             item.id = `drone-list-item-${id}`;
             item.className = `pk-row${isSelected ? ' is-selected' : ''}`;
             item.dataset.droneId = id;
-            item.tabIndex = 0;
+            item.tabIndex = isSelected ? 0 : -1;
             item.setAttribute('role', 'option');
             item.setAttribute('aria-selected', isSelected ? 'true' : 'false');
 
@@ -278,7 +285,7 @@ export function createDroneListPanel(options: DroneListPanelOptions) {
             const onboard = usesOnboardSdk(drones[id]);
             meta.textContent = isConfirming
                 ? 'Удалить этого дрона?'
-                : onboard ? `Python на борту · ${machineIds.get(id) ?? 'pioneer_sdk2'}` : getDroneAddress(id);
+                : onboard ? `SDK 2 · ${machineIds.get(id) ?? 'pioneer_sdk2'}` : getDroneAddress(id);
 
             text.appendChild(name);
             text.appendChild(meta);
@@ -305,11 +312,6 @@ export function createDroneListPanel(options: DroneListPanelOptions) {
                 confirm.appendChild(no);
                 item.appendChild(confirm);
             } else {
-                const port = document.createElement('span');
-                port.className = 'pk-row__end swarm-list__port';
-                port.textContent = onboard ? 'SDK 2' : `порт ${connection.mavlinkPort || index + 1}`;
-                item.appendChild(port);
-
                 if (canDelete) {
                     const action = document.createElement('button');
                     action.type = 'button';
@@ -319,11 +321,6 @@ export function createDroneListPanel(options: DroneListPanelOptions) {
                     action.title = 'Удалить';
                     action.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 7h14"></path><path d="M8 7V5.8A1.8 1.8 0 0 1 9.8 4h4.4A1.8 1.8 0 0 1 16 5.8V7"></path><path d="M6.2 7 7 18a2 2 0 0 0 2 1.8h6a2 2 0 0 0 2-1.8L17.8 7"></path><path d="M10 11v5"></path><path d="M14 11v5"></path></svg>';
                     item.appendChild(action);
-                } else {
-                    const spacer = document.createElement('span');
-                    spacer.className = 'pk-row__spacer';
-                    spacer.setAttribute('aria-hidden', 'true');
-                    item.appendChild(spacer);
                 }
             }
             listEl.appendChild(item);
@@ -340,6 +337,35 @@ export function createDroneListPanel(options: DroneListPanelOptions) {
     }
 
     const bind = () => {
+        const showAddModels = (open: boolean) => {
+            if (dom.addModels) dom.addModels.hidden = !open;
+            dom.addToggle?.setAttribute('aria-expanded', String(open));
+        };
+        dom.addToggle?.addEventListener('click', () => showAddModels(Boolean(dom.addModels?.hidden)));
+        dom.addModels?.addEventListener('keydown', (event) => {
+            if (event.key !== 'Escape') return;
+            event.preventDefault();
+            showAddModels(false);
+            dom.addToggle?.focus();
+        });
+        for (const group of [dom.modelSeg, dom.languageSeg]) {
+            group?.addEventListener('keydown', (event) => {
+                const buttons = Array.from(group.querySelectorAll<HTMLButtonElement>('[role="radio"]:enabled'));
+                const index = buttons.indexOf(event.target as HTMLButtonElement);
+                if (index < 0) return;
+                let next: number;
+                switch (event.key) {
+                    case 'ArrowRight': case 'ArrowDown': next = (index + 1) % buttons.length; break;
+                    case 'ArrowLeft': case 'ArrowUp': next = (index + buttons.length - 1) % buttons.length; break;
+                    case 'Home': next = 0; break;
+                    case 'End': next = buttons.length - 1; break;
+                    default: return;
+                }
+                event.preventDefault();
+                buttons[next].focus();
+                buttons[next].click();
+            });
+        }
         const itemFromEvent = (event: Event) => {
             const target = event.target as HTMLElement | null;
             return target?.closest('.pk-row[data-drone-id]') as HTMLElement | null;
@@ -373,12 +399,15 @@ export function createDroneListPanel(options: DroneListPanelOptions) {
             if (action === 'delete-confirm') {
                 pendingDeleteId = null;
                 deleteDrone(droneId);
+                const active = getActiveDroneId();
+                if (active) focusRow(active);
                 return;
             }
 
             pendingDeleteId = null;
             switchDrone(droneId);
             updateList();
+            focusRow(droneId);
         });
 
         listEl?.addEventListener('dblclick', (event) => {
@@ -466,6 +495,8 @@ export function createDroneListPanel(options: DroneListPanelOptions) {
             reportDroneManagerDebug('H5', 'Created drone from manager', { id, name });
             switchDrone(id);
             updateList();
+            showAddModels(false);
+            focusRow(id);
             log(usesOnboardSdk(created)
                 ? `Добавлен новый дрон: ${name} (Python, pioneer_sdk2)`
                 : `Добавлен новый дрон: ${name} (${createdConnection.ip}:${createdConnection.mavlinkPort}, camera:${createdConnection.cameraPort}, ${createdConnection.connectionMethod})`, 'success');
@@ -489,7 +520,7 @@ export function createDroneListPanel(options: DroneListPanelOptions) {
             window.dispatchEvent(new CustomEvent<{ choice: ProgramLanguageChoice }>('drone-language-request', { detail: { choice } }));
         });
         // Редактор (language-selector) применил язык - кнопки показывают его.
-        window.addEventListener('drone-language-changed', () => { renderLanguageSwitch(); updateList(); });
+        window.addEventListener('drone-language-changed', updateList);
 
         // Запрос смены модели из шапки редактора (editor-model-switch.ts).
         window.addEventListener('drone-model-request', (event) => {

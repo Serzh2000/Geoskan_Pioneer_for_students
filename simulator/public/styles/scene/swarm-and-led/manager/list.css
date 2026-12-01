@@ -1,27 +1,34 @@
-.swarm-list { max-height: 320px; overflow-y: auto; overflow-x: hidden; }
-.swarm-list .pk-row:focus-visible { outline: 2px solid var(--accent-color); outline-offset: -2px; }
-.swarm-list__port { font: 500 12px/1 var(--font-mono); color: var(--text-muted); }
-.swarm-list__confirm { display: inline-flex; align-items: center; gap: 6px; flex: 0 0 auto; }
-.swarm-list__empty { display: flex; align-items: center; justify-content: center; min-height: 80px; padding: 16px; color: var(--text-muted); font-size: 12px; line-height: 1.5; text-align: center; }
-.swarm-list .pk-row__spacer { width: 28px; height: 28px; flex: 0 0 28px; }
-
-/* External Python: three steps in the order they are done. The code step stays quiet until step two is on. */
-.swarm-steps { display: grid; gap: 14px; margin: 0; padding: 0; list-style: none; counter-reset: swarm-step; }
-.swarm-step { position: relative; display: grid; gap: 8px; min-width: 0; padding-left: 32px; counter-increment: swarm-step; }
-.swarm-step::before { content: counter(swarm-step); position: absolute; left: 0; top: 0; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--pk-inset); font: 600 12px/1 var(--font-sans); color: var(--pc-muted); }
-.swarm-step__text { font-size: 13px; font-weight: 500; line-height: 22px; color: var(--text-strong); }
-.swarm-step__code { padding: 1px 6px; border-radius: 4px; background: var(--pk-inset); font: 500 12px/1.4 var(--font-mono); }
-.swarm-step__note { font-size: 12px; color: var(--pc-muted, var(--text-muted)); }
-/* The switch row is as tall as a text line, so its label sits level with the step number. */
-.swarm-step__switch { margin: 0; min-height: 22px; }
-.swarm-step__switch .pk-toggle__title { font-size: 13px; font-weight: 500; line-height: 22px; }
-.swarm-camera { margin-top: 4px; }
-.swarm-camera .swarm-snippet { margin-top: 8px; }
-.swarm-step__state { margin-right: 8px; font-size: 12px; color: var(--pc-muted, var(--text-muted)); }
-.swarm-step__state[data-tone='success'] { color: var(--pc-success, var(--success)); }
-.swarm-step__state[data-tone='warning'] { color: var(--pc-warning, var(--warning)); }
-/* One block: a header bar (language, copy) over the code; the copy button never covers the text. */
-.swarm-snippet { display: block; overflow: hidden; border-radius: var(--radius-sm); background: var(--pk-inset); }
-.swarm-snippet__bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 6px 4px 12px; border-bottom: 1px solid var(--pk-line); font-size: 12px; color: var(--pc-muted, var(--text-muted)); }
-.swarm-snippet__code { box-sizing: border-box; margin: 0; padding: 10px 12px; overflow-x: auto; font: 500 12px/1.6 var(--font-mono); color: var(--text-strong); white-space: pre; }
-.swarm-step--code.is-off .swarm-step__text, .swarm-step--code.is-off .swarm-snippet, .swarm-step--code.is-off .swarm-step__note { opacity: .5; }
+.swarm-roster { display: grid; gap: 9px; padding-bottom: 17px; }
+.swarm-roster__bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+#swarm-add-toggle { gap: 4px; min-height: 30px; padding-inline: 9px; }
+#swarm-add-toggle svg { width: 15px; height: 15px; }
+.swarm-add-models { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; min-width: 0; }
+.swarm-add-models button { min-width: 0; min-height: 32px; padding-inline: 4px; font-size: 12px; }
+.swarm-list {
+    max-height: min(29vh, 255px);
+    min-height: 48px;
+    margin: 0;
+    gap: 2px;
+    overflow-y: auto;
+    overflow-x: hidden;
+    overscroll-behavior-y: contain;
+}
+.swarm-list .pk-row { min-height: 48px; gap: 10px; padding: 6px 9px; }
+.swarm-list .pk-row.is-selected { background: var(--pk-inset); }
+.swarm-list .pk-row__text { gap: 3px; }
+.swarm-list .pk-row__icon { background: transparent; }
+.swarm-list .pk-row.is-selected .pk-row__icon { color: var(--pc-accent); background: transparent; }
+.swarm-list .pk-row__icon svg { width: 22px; height: 22px; }
+.swarm-list .pk-row__name { color: var(--text-strong); font-size: 13px; }
+.swarm-list .pk-row.is-selected .pk-row__name { color: var(--text-strong); font-weight: 700; }
+.swarm-list .pk-row__meta { font: 400 11px/1.35 var(--font-mono); color: var(--text-muted); }
+.swarm-list .pk-row__action { opacity: .8; }
+.swarm-list__confirm { display: inline-flex; gap: 4px; align-items: center; }
+.swarm-list__confirm button { min-height: 28px; padding-inline: 7px; }
+.swarm-list__empty { padding: 10px 0; color: var(--text-muted); font: 400 13px/1.5 var(--font-sans); }
+.swarm-list .pk-row:has(.swarm-list__confirm) { flex-wrap: wrap; }
+.swarm-list .pk-row:has(.swarm-list__confirm) .pk-row__meta { font-family: var(--font-sans); }
+@container (max-width: 340px) {
+    .swarm-list__confirm { margin-left: 38px; }
+    .swarm-list .pk-row:has(.swarm-list__confirm) .pk-row__text { min-width: calc(100% - 38px); }
+}
