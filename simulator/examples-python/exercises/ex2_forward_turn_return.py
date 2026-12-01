@@ -21,11 +21,11 @@ def exercise_02():
         drone.takeoff()
         time.sleep(5)
         
-        # 2. Полет вперед (x=1.0)
+        # 2. Полет вперед (y=1.0)
         dist = 1.0
-        print(f"Этап 1: Вперед к x={dist}...")
-        grader.set_target(dist, 0.0, 1.0, 0.0)
-        drone.go_to_local_point(x=dist, y=0.0, z=1.0, yaw=0.0)
+        print(f"Этап 1: Вперед к y={dist}...")
+        grader.set_target(0.0, dist, 1.0, 0.0)
+        drone.go_to_local_point(x=0.0, y=dist, z=1.0, yaw=0.0)
         time.sleep(5)
         grader.check_checkpoint("Точка Вперед")
         
@@ -35,18 +35,18 @@ def exercise_02():
         # Используем радианы для yaw, так как это стандарт.
         yaw_180 = math.radians(180)
         
-        grader.set_target(dist, 0.0, 1.0, 180.0) # Ожидаем yaw=180 в точке x=1
-        drone.go_to_local_point(x=dist, y=0.0, z=1.0, yaw=yaw_180) 
+        grader.set_target(0.0, dist, 1.0, 180.0)
+        drone.go_to_local_point(x=0.0, y=dist, z=1.0, yaw=yaw_180)
         time.sleep(3)
         grader.check_checkpoint("Разворот 180")
         
-        # 4. Возврат на старт (x=0)
+        # 4. Возврат на старт (y=0) с курсом 180 градусов
         # Мы сохраняем yaw=180, то есть летим "носом" к точке старта.
         print("Этап 3: Возврат на старт...")
         grader.set_target(0.0, 0.0, 1.0, 180.0)
         drone.go_to_local_point(x=0.0, y=0.0, z=1.0, yaw=yaw_180)
         time.sleep(5)
-        grader.check_checkpoint("Точка Дома (Задом)")
+        grader.check_checkpoint("Точка Дома")
         
         drone.land()
         time.sleep(5)  # ждём, пока дрон сядет: disarm() в finally выключает моторы сразу

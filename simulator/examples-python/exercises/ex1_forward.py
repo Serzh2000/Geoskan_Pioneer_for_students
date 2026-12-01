@@ -24,13 +24,13 @@ def exercise_01():
         drone.takeoff()
         time.sleep(5)
         
-        # 2. Установка цели (x=1.0, y=0, z=1.0)
-        target_x = 1.0
-        grader.set_target(target_x, 0.0, 1.0, 0.0)
+        # 2. Установка цели (x=0, y=1.0, z=1.0)
+        target_y = 1.0
+        grader.set_target(0.0, target_y, 1.0, 0.0)
         
         # 3. Полет вперед
-        print(f"Полет к точке x={target_x}...")
-        drone.go_to_local_point(x=target_x, y=0.0, z=1.0, yaw=0.0)
+        print(f"Полет к точке y={target_y}...")
+        drone.go_to_local_point(x=0.0, y=target_y, z=1.0, yaw=0.0)
         
         # Ожидание прибытия (около 5 с)
         time.sleep(5)

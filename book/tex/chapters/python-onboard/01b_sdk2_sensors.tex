@@ -16,7 +16,7 @@ get\_mag() & показания магнитометра $(m_x, m_y, m_z)$ \\
 get\_orientation() & крен, тангаж, рыскание $(roll, pitch, yaw)$, градусы \\
 get\_altitude() & высота по барометру, метры \\
 get\_dist\_sensor\_data() & дальность дальномера вниз, метры \\
-get\_optical\_data() & оптический поток: $(flow_x, flow_y, дальность)$; поток --- числа датчика, дальность --- метры \\
+get\_optical\_data() & оптический поток: $(flow_x, flow_y, \text{дальность})$; поток --- числа датчика, дальность --- метры \\
 get\_ranger\_data() & пять расстояний модуля Ranger, метры: справа, слева, спереди, сзади, по вертикали (в симуляторе --- вниз) \\
 get\_motors\_rpm() & список из четырёх чисел --- обороты моторов \\
 \bottomrule
@@ -76,9 +76,9 @@ get\_local\_position\_lps() & позиция $(x, y, z)$, метры \\
 get\_local\_velocity\_lps() & скорость $(v_x, v_y, v_z)$, м/с \\
 get\_local\_yaw\_lps() & курс, градусы, от $-180$ до $180$ \\
 get\_nav\_status\_gps() & \verb|NavStatus| GPS \\
-get\_global\_position\_gps() & $(широта, долгота, высота)$: градусы, градусы, метры \\
-get\_global\_velocity\_gps() & $(v_{север}, v_{восток}, v_{вертикаль})$, м/с \\
-get\_satellites\_count() & $(число спутников GPS, число спутников ГЛОНАСС)$ \\
+get\_global\_position\_gps() & $(\text{широта}, \text{долгота}, \text{высота})$: градусы, градусы, метры \\
+get\_global\_velocity\_gps() & $(v_{\text{север}}, v_{\text{восток}}, v_{\text{вертикаль}})$, м/с \\
+get\_satellites\_count() & $(\text{число спутников GPS}, \text{число спутников ГЛОНАСС})$ \\
 \bottomrule
 \end{tabularx}
 \end{center}

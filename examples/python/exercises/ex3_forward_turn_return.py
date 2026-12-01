@@ -21,23 +21,23 @@ def exercise_03():
         drone.takeoff()
         time.sleep(5)
         
-        # 2. Полет вперед (x=1.0)
+        # 2. Полет вперед (y=1.0)
         dist = 1.0
-        print(f"Этап 1: Вперед к x={dist}...")
-        grader.set_target(dist, 0.0, 1.0, 0.0)
-        drone.go_to_local_point(x=dist, y=0.0, z=1.0, yaw=0.0)
+        print(f"Этап 1: Вперед к y={dist}...")
+        grader.set_target(0.0, dist, 1.0, 0.0)
+        drone.go_to_local_point(x=0.0, y=dist, z=1.0, yaw=0.0)
         time.sleep(5)
         grader.check_checkpoint("Точка Вперед")
         
         # 3. Строгий разворот на 180
         print("Этап 2: Строгий разворот на 180...")
         yaw_180 = math.radians(180)
-        grader.set_target(dist, 0.0, 1.0, 180.0) # Ожидаем 180 градусов
-        drone.go_to_local_point(x=dist, y=0.0, z=1.0, yaw=yaw_180)
+        grader.set_target(0.0, dist, 1.0, 180.0)
+        drone.go_to_local_point(x=0.0, y=dist, z=1.0, yaw=yaw_180)
         time.sleep(3)
         grader.check_checkpoint("Разворот Завершен")
         
-        # 4. Возврат на старт (x=0) с ТЕМ ЖЕ КУРСОМ (Heading)
+        # 4. Возврат на старт (y=0) с курсом 180 градусов
         # "Возврат к стартовой координате с тем же курсом".
         # Это означает сохранение ориентации yaw=180.
         print("Этап 3: Возврат на старт (Удержание курса)...")
@@ -47,6 +47,7 @@ def exercise_03():
         grader.check_checkpoint("Точка Дома")
         
         drone.land()
+        time.sleep(5)  # ждём посадки перед выключением моторов
         
     finally:
         grader.finish_mission()
