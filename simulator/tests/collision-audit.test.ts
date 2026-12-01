@@ -1,7 +1,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as THREE from 'three';
-import { NON_COLLIDABLE_TYPES, DRONE_COLLISION_RADIUS } from '../public/modules/physics/constants.js';
+import { NON_COLLIDABLE_TYPES, droneCollisionClearance } from '../public/modules/physics/constants.js';
 
 /*
  * Аудит коллизий: создаёт каждый объект каталога сцены и описывает область, по которой его видит физика
@@ -58,7 +58,7 @@ function describe_(slug: string, root: THREE.Object3D): Row {
         const u = new THREE.Box3();
         for (const b of boxes) u.union(new THREE.Box3(new THREE.Vector3(b[0], b[1], b[2]), new THREE.Vector3(b[3], b[4], b[5])));
         notes.push(`объединение коробок (локально): ${fmt(u)}`);
-    } else mode = 'меши: осевая коробка каждого меша + 0.18 м';
+    } else mode = 'меши: осевая коробка каждого меша с запасом на корпус дрона';
 
     // Дети, которых физика пропускает или проверяет отдельно.
     const skippedKids = new Set<string>();
@@ -97,7 +97,7 @@ function describe_(slug: string, root: THREE.Object3D): Row {
 
     if (mode.startsWith('меши')) {
         notes.push(`мешей: ${meshCount}; твёрдых: ${solidCount}; прозрачных (<0.2, пролёт): ${thinCount}; плоских (≤8 см, посадка): ${flatCount}`);
-        if (solidCount) notes.push(`итоговая область столкновения: ${fmt(solidBoxes.clone().expandByScalar(DRONE_COLLISION_RADIUS))}`);
+        if (solidCount) notes.push(`итоговая область столкновения для Базового: ${fmt(solidBoxes.clone().expandByScalar(droneCollisionClearance().wallRadius))}`);
         else notes.push('твёрдых мешей нет → объект ПУСТОЙ для физики');
         if (inflatedCount) {
             worst.sort((a, b) => b.ratio - a.ratio);
@@ -124,7 +124,7 @@ test('аудит областей коллизии всех объектов к�
         }
     }
     const lines = ['# Аудит коллизий объектов сцены', '',
-        'Сгенерировано тестом `tests/collision-audit.test.ts`. Радиус дрона для коллизий: ' + DRONE_COLLISION_RADIUS + ' м.', ''];
+        'Сгенерировано тестом `tests/collision-audit.test.ts`. Запас от стены составляет 0,171 м для Базового и 0,11 м для Мини 2.', ''];
     for (const r of rows) {
         lines.push(`## ${r.type} (\`${r.slug}\`)`, `- Режим: ${r.mode}`, ...r.notes.map(n => `- ${n}`), '');
     }
@@ -160,6 +160,7 @@ test('аудит областей коллизии всех объектов к�
         }
     }
     if (failed.length) lines.push('## Не удалось создать', ...failed.map(x => `- ${x}`));
-    fs.writeFileSync(path.join(process.cwd(), 'docs', 'collision-audit.md'), lines.join('\n'));
+    const reportPath = process.env.COLLISION_AUDIT_REPORT_PATH ?? path.join(process.cwd(), 'docs', 'collision-audit.md');
+    fs.writeFileSync(reportPath, lines.join('\n'));
     expect(failed).toEqual([]);
 }, 120_000);

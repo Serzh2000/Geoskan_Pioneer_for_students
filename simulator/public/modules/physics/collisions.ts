@@ -1,9 +1,12 @@
 import * as THREE from 'three';
+import { solidMaps, mapCollision } from '../environment/kudrovo/spatial.js';
 import { distanceToWater, trainingHeightAt } from '../environment/training/world-plan.js';
 import type { TrainingLayout } from '../environment/training/layout.js';
+import type { DroneModelId } from '../core/drone-models.js';
 import {
     COLLISION_SAMPLE_STEP,
-    DRONE_COLLISION_RADIUS,
+    droneCollisionClearance,
+    type DroneCollisionClearance,
     NON_COLLIDABLE_TYPES
 } from './constants.js';
 import { OBJECT_TYPE } from '../shared/object-types.js';
@@ -25,7 +28,6 @@ import {
 } from '../shared/fpv-cube-geometry.js';
 
 function shouldSkipCollisionForObject(obj: THREE.Object3D) {
-    if (obj.userData?.collidable === false) return true;
     const type = String(obj.userData?.type || obj.name || '');
     return NON_COLLIDABLE_TYPES.has(type);
 }
@@ -38,11 +40,6 @@ function isFpvCubeObject(obj: THREE.Object3D | null | undefined) {
     return String(obj?.userData?.type || obj?.name || '') === OBJECT_TYPE.FPV_CUBE;
 }
 
-/** Props whose solid shape is not their mesh: they are tested by their own function and skipped by the generic mesh walk. */
-function hasCustomCollisionShape(obj: THREE.Object3D | null | undefined) {
-    return isGateObject(obj) || isFpvCubeObject(obj);
-}
-
 export function sampleSegmentPoints(start: THREE.Vector3, end: THREE.Vector3) {
     const distance = start.distanceTo(end);
     const steps = Math.max(1, Math.ceil(distance / COLLISION_SAMPLE_STEP));
@@ -53,8 +50,8 @@ export function sampleSegmentPoints(start: THREE.Vector3, end: THREE.Vector3) {
     return samples;
 }
 
-function intersectsExpandedBox(box: THREE.Box3, samples: THREE.Vector3[]) {
-    const expanded = box.clone().expandByScalar(DRONE_COLLISION_RADIUS);
+function intersectsExpandedBox(box: THREE.Box3, samples: THREE.Vector3[], reach: number) {
+    const expanded = box.clone().expandByScalar(reach);
     return samples.some((sample) => expanded.containsPoint(sample));
 }
 
@@ -66,7 +63,13 @@ function capsuleDistanceToPoint(point: THREE.Vector3, start: THREE.Vector3, end:
     return point.distanceTo(start.clone().add(segment.multiplyScalar(t)));
 }
 
-function gateHasCollision(gate: THREE.Object3D, samples: THREE.Vector3[]) {
+function localReach(obj: THREE.Object3D, reach: number): number {
+    const scale = obj.getWorldScale(new THREE.Vector3());
+    return reach / Math.max(.001, Math.min(Math.abs(scale.x), Math.abs(scale.y), Math.abs(scale.z)));
+}
+
+function gateHasCollision(gate: THREE.Object3D, samples: THREE.Vector3[], radius: number) {
+    const reach = localReach(gate, radius);
     const localSamples = samples.map((sample) => gate.worldToLocal(sample.clone()));
     for (const local of localSamples) {
         const leftLegDistance = capsuleDistanceToPoint(
@@ -79,13 +82,13 @@ function gateHasCollision(gate: THREE.Object3D, samples: THREE.Vector3[]) {
             new THREE.Vector3(0, 0.21, 0.46),
             new THREE.Vector3(0, 1.13, 0.46)
         );
-        if (leftLegDistance <= GATE_STAND_RADIUS + DRONE_COLLISION_RADIUS || rightLegDistance <= GATE_STAND_RADIUS + DRONE_COLLISION_RADIUS) {
+        if (leftLegDistance <= GATE_STAND_RADIUS + reach || rightLegDistance <= GATE_STAND_RADIUS + reach) {
             return true;
         }
 
         const radial = Math.hypot(local.y, local.z - GATE_RING_CENTER_HEIGHT);
         const torusTubeDistance = Math.hypot(radial - GATE_RING_RADIUS, local.x) - GATE_RING_TUBE_RADIUS;
-        if (torusTubeDistance <= DRONE_COLLISION_RADIUS) {
+        if (torusTubeDistance <= reach) {
             return true;
         }
     }
@@ -96,12 +99,12 @@ function gateHasCollision(gate: THREE.Object3D, samples: THREE.Vector3[]) {
  * The FPV cube is four fabric frames and a stand, hollow in between: a drone may fly through any of the four square
  * openings, but hits the border of a frame or a leg. Sample points are tested in the cube's own coordinates.
  */
-function fpvCubeHasCollision(cube: THREE.Object3D, samples: THREE.Vector3[]) {
+function fpvCubeHasCollision(cube: THREE.Object3D, samples: THREE.Vector3[], radius: number) {
     const height = clampFpvCubeHeight(cube.userData?.fpvCubeHeight);
     const centre = fpvCubeFrameCentre(height);
     const half = FPV_CUBE_FRAME_SIZE / 2;
     const openHalf = FPV_CUBE_OPENING / 2;
-    const reach = DRONE_COLLISION_RADIUS;
+    const reach = localReach(cube, radius);
     const legTop = centre - half;
     for (const sample of samples) {
         const local = cube.worldToLocal(sample.clone());
@@ -134,13 +137,14 @@ function fpvCubeHasCollision(cube: THREE.Object3D, samples: THREE.Vector3[]) {
  * а не по габаритам мешей: у скатной крыши над карнизом нет невидимой стены. Масштаб и поворот учитывает worldToLocal.
  */
 const localProbe = new THREE.Vector3();
-function boxesHit(obj: THREE.Object3D, samples: THREE.Vector3[]): boolean {
+function boxesHit(obj: THREE.Object3D, samples: THREE.Vector3[], radius: number): boolean {
     const boxes = obj.userData.collisionBoxes as Array<[number, number, number, number, number, number]>;
-    obj.updateWorldMatrix(true, false);
-    const scale = obj.getWorldScale(new THREE.Vector3());
-    const reach = DRONE_COLLISION_RADIUS / Math.max(.001, Math.min(Math.abs(scale.x), Math.abs(scale.y), Math.abs(scale.z)));
+    const bounds = obj.userData.collisionBounds as number[] | undefined;
+    const reach = localReach(obj, radius);
     for (const sample of samples) {
         localProbe.copy(sample); obj.worldToLocal(localProbe);
+        if (bounds && (localProbe.x < bounds[0] - reach || localProbe.x > bounds[3] + reach || localProbe.y < bounds[1] - reach
+            || localProbe.y > bounds[4] + reach || localProbe.z < bounds[2] - reach || localProbe.z > bounds[5] + reach)) continue;
         for (const b of boxes) {
             if (localProbe.x > b[0] - reach && localProbe.x < b[3] + reach && localProbe.y > b[1] - reach && localProbe.y < b[4] + reach
                 && localProbe.z > b[2] - reach && localProbe.z < b[5] + reach) return true;
@@ -149,9 +153,15 @@ function boxesHit(obj: THREE.Object3D, samples: THREE.Vector3[]): boolean {
     return false;
 }
 
+type DroneFootprint = DroneModelId | DroneCollisionClearance;
+
+function clearanceOf(footprint?: DroneFootprint): DroneCollisionClearance {
+    return typeof footprint === 'object' ? footprint : droneCollisionClearance(footprint);
+}
+
 /** Первое тело живого мира (люди, машины), которого касается дрон на пути `samples`; радиус дрона учитывается. */
-export function worldSolidHit(solids: readonly import('../world/runtime.js').WorldSolid[], samples: THREE.Vector3[]) {
-    const r = DRONE_COLLISION_RADIUS;
+export function worldSolidHit(solids: readonly import('../world/runtime.js').WorldSolid[], samples: THREE.Vector3[], footprint?: DroneFootprint) {
+    const r = clearanceOf(footprint).wallRadius;
     for (const solid of solids) {
         const cos = Math.cos(solid.heading), sin = Math.sin(solid.heading);
         for (const sample of samples) {
@@ -167,58 +177,38 @@ export function worldSolidHit(solids: readonly import('../world/runtime.js').Wor
     return null;
 }
 
+const sweptBounds = new THREE.Box3(), propBounds = new THREE.Box3();
+
 /** ignore - меш, который не считается препятствием (опора, с которой дрон взлетает). */
-export function obstacleHasCollision(obj: THREE.Object3D, samples: THREE.Vector3[], ignore: THREE.Object3D | null = null) {
-    if (isGateObject(obj)) {
-        return gateHasCollision(obj, samples);
-    }
-    if (isFpvCubeObject(obj)) {
-        return fpvCubeHasCollision(obj, samples);
-    }
-    if (shouldSkipCollisionForObject(obj)) return false;
-    if (obj.userData?.collisionBoxes) return obj.visible && boxesHit(obj, samples);
-
-    const nested: THREE.Object3D[] = [];
-    obj.traverse((node) => {
-        if (node !== obj && hasCustomCollisionShape(node)) {
-            nested.push(node);
-        }
-    });
-    for (const part of nested) {
-        if (isFpvCubeObject(part) ? fpvCubeHasCollision(part, samples) : gateHasCollision(part, samples)) {
-            return true;
-        }
-    }
-
-    obj.updateWorldMatrix(true, true);
-    if ((obj as THREE.Mesh).isMesh && obj.visible && obj !== ignore && meshBlocks(obj as THREE.Mesh, samples)) return true;
-    return meshesHit(obj, samples, ignore);
+export function obstacleHasCollision(obj: THREE.Object3D, samples: THREE.Vector3[], ignore: THREE.Object3D | null = null, footprint?: DroneFootprint) {
+    if (!samples.length) return false;
+    const clearance = clearanceOf(footprint);
+    sweptBounds.setFromPoints(samples).expandByScalar(Math.max(clearance.radius, clearance.wallRadius));
+    obj.updateWorldMatrix(true, false);
+    return meshesHit(obj, samples, ignore, clearance);
 }
 
-/*
- * Walks the object's own meshes, but not into a nested part that is itself
- * a non-collidable type: a preset scene is one group whose children include
- * start positions, roads, rails and pads, and checking only the preset's own
- * top-level type let those flat parts count as walls - a drone taking off
- * from a preset's start position crashed at 10 cm. Gates are skipped here
- * because obstacleHasCollision already tested them with their real shape.
- */
-const FAR_PROP_DISTANCE = 60;      // the biggest prop (the mall) is about 25 m across from its centre
-const farProbe = new THREE.Vector3();
-
-function meshesHit(node: THREE.Object3D, samples: THREE.Vector3[], ignore: THREE.Object3D | null = null): boolean {
+/** Presets can contain custom solids and non-collidable pads at any depth. */
+function meshesHit(node: THREE.Object3D, samples: THREE.Vector3[], ignore: THREE.Object3D | null, footprint: DroneCollisionClearance): boolean {
+    if (node === ignore || node.userData.collidable === false) return false;
+    if (!node.visible && !node.userData.lodHidden && !node.parent?.userData.lodFar &&
+        !(node.userData.lodDetail === true && node.parent?.userData.lodDetailOn === false)) return false;
+    const bounds = node.userData.collisionBounds as number[] | undefined;
+    if (bounds) {
+        propBounds.min.fromArray(bounds);
+        propBounds.max.fromArray(bounds, 3);
+        if (!propBounds.applyMatrix4(node.matrixWorld).intersectsBox(sweptBounds)) return false;
+    }
+    const indexed = solidMaps.get(node);
+    if (indexed) return mapCollision(node, indexed, samples, footprint.wallRadius, ignore);
+    if (isGateObject(node)) return gateHasCollision(node, samples, footprint.radius);
+    if (isFpvCubeObject(node)) return fpvCubeHasCollision(node, samples, footprint.radius);
+    if (shouldSkipCollisionForObject(node)) return false;
+    if (node.userData.collisionBoxes) return boxesHit(node, samples, footprint.wallRadius);
+    if ((node as THREE.Mesh).isMesh && meshBlocks(node as THREE.Mesh, samples, footprint.wallRadius)) return true;
     for (const child of node.children) {
-        if (!child.visible || child === ignore) continue;
-        // A training map holds thousands of props: those far from the drone cannot touch it, so skip them cheaply
-        // instead of building their bounding boxes every physics step.
-        if (child.userData.presetSlot !== undefined && samples.length) {
-            child.getWorldPosition(farProbe);
-            if (farProbe.distanceTo(samples[0]) > FAR_PROP_DISTANCE) continue;
-        }
-        if (hasCustomCollisionShape(child) || shouldSkipCollisionForObject(child)) continue;
-        if (child.userData.collisionBoxes) { if (boxesHit(child, samples)) return true; continue; }
-        if ((child as THREE.Mesh).isMesh && meshBlocks(child as THREE.Mesh, samples)) return true;
-        if (meshesHit(child, samples, ignore)) return true;
+        child.updateWorldMatrix(false, false);
+        if (meshesHit(child, samples, ignore, footprint)) return true;
     }
     return false;
 }
@@ -233,11 +223,10 @@ const TERRAIN_PENETRATION = 0.05;
 const TREE_CANOPY_BASE = 0.3;
 const TREE_TRUNK_RADIUS = 0.25;
 
-function meshBlocks(mesh: THREE.Mesh, samples: THREE.Vector3[]): boolean {
+function meshBlocks(mesh: THREE.Mesh, samples: THREE.Vector3[], reach: number): boolean {
     if (mesh.userData.trainingGround) {
         const layout = mesh.userData.trainingGround as TrainingLayout;
-        const scale = mesh.getWorldScale(new THREE.Vector3());
-        const radius = DRONE_COLLISION_RADIUS / Math.max(.001, Math.min(scale.x, scale.y, scale.z));
+        const radius = localReach(mesh, reach);
         return samples.some(sample => {
             const local = mesh.worldToLocal(sample.clone());
             if (Math.max(Math.abs(local.x), Math.abs(local.y)) > layout.size / 2) return false;
@@ -249,23 +238,29 @@ function meshBlocks(mesh: THREE.Mesh, samples: THREE.Vector3[]): boolean {
         });
     }
     if (mesh.userData.trainingTrees) {
-        const trees = mesh.userData.trainingTrees as Array<{x:number;y:number;z:number;radius:number;height:number;variant?:number}>;
-        const scale = mesh.getWorldScale(new THREE.Vector3());
-        const radius = DRONE_COLLISION_RADIUS / Math.max(.001, Math.min(scale.x, scale.y, scale.z));
+        const trees = mesh.userData.trainingTrees as Array<{ x: number; y: number; z: number; radius: number; height: number;
+            variant?: number; trunkRadius?: number; canopyBase?: number }>;
+        const instances = mesh as THREE.InstancedMesh;
+        const count = instances.isInstancedMesh ? Math.min(instances.count, trees.length) : trees.length;
+        if (count === 0) return false;
+        const radius = localReach(mesh, reach);
         return samples.some(sample => {
             const local = mesh.worldToLocal(sample.clone());
-            return trees.some(tree => {
-                if (local.z < tree.z - radius || local.z > tree.z + tree.height + radius) return false;
+            for (let i = 0; i < count; i++) {
+                const tree = trees[i];
+                if (local.z < tree.z - radius || local.z > tree.z + tree.height + radius) continue;
                 // Под кроной - только ствол: цилиндр радиуса кроны от самой земли был невидимой стеной под деревом. Кусты (4) без ствола.
-                const underCanopy = tree.variant !== 4 && local.z - tree.z < tree.height * TREE_CANOPY_BASE;
-                const reach = underCanopy ? Math.min(tree.radius, TREE_TRUNK_RADIUS) : tree.radius;
-                return Math.hypot(local.x - tree.x, local.y - tree.y) <= reach + radius;
-            });
+                const canopyBase = tree.canopyBase === undefined ? tree.height * TREE_CANOPY_BASE : tree.canopyBase - radius;
+                const underCanopy = tree.variant !== 4 && local.z - tree.z < canopyBase;
+                const reach = underCanopy ? tree.trunkRadius ?? Math.min(tree.radius, TREE_TRUNK_RADIUS) : tree.radius;
+                if (Math.hypot(local.x - tree.x, local.y - tree.y) <= reach + radius) return true;
+            }
+            return false;
         });
     }
     const material = Array.isArray(mesh.material) ? mesh.material[0] : mesh.material;
     if (material && 'opacity' in material && material.opacity !== undefined && material.opacity < 0.2) return false;
     const box = new THREE.Box3().setFromObject(mesh);
     if (box.isEmpty() || box.max.z <= FLAT_SURFACE_MAX_TOP) return false;
-    return intersectsExpandedBox(box, samples);
+    return intersectsExpandedBox(box, samples, reach);
 }

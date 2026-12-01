@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { camera, scene } from '../scene/core/scene-init.js';
-import { envGroup } from '../environment/index.js';
+import { activeTrainingTerrain } from '../environment/index.js';
 import {
     DEFAULT_ATMOSPHERE, landscapeFogDensity, mixColor, normalizeHour, sanitizeAtmosphere, seasonLook, sunAt, weatherLook,
     type AtmosphereState, type Season, type Weather
@@ -45,10 +45,6 @@ export function setAtmosphere(patch: Partial<AtmosphereState>): void {
     if (seasonChanged) appliedTerrain = null;     // re-colour the ground and trees
     apply();
     listeners.forEach(listener => listener(getAtmosphere()));
-}
-
-function terrain(): THREE.Group | null {
-    return (envGroup?.children.find(child => child.userData?.trainingLayout) as THREE.Group | undefined) ?? null;
 }
 
 // ------------------------------------------------------------------ lights, sky, fog
@@ -297,7 +293,7 @@ function animateWeather(dt: number) {
 // ------------------------------------------------------------------ orchestration
 
 export function apply(): void {
-    const ground = terrain();
+    const ground = activeTrainingTerrain();
     const active = Boolean(ground);
     const clock = state.mode === 'clock';
     if (!active) {
@@ -322,7 +318,7 @@ function frame(now: number) {
     requestAnimationFrame(frame);
     const dt = Math.min(.1, (now - (lastFrame || now)) / 1000);
     lastFrame = now;
-    const ground = terrain();
+    const ground = activeTrainingTerrain();
     if (ground !== appliedTerrain) apply();          // a new map was built: colour it for the current season
     if (state.auto && ground && state.mode === 'clock') {
         state = { ...state, hour: normalizeHour(state.hour + dt * 24 / DAY_SECONDS) };

@@ -1,6 +1,7 @@
 import { distanceToPath, distanceToPolygon, nearestOnPath, segmentCrossing, type Box, type Point2, type WaterProbe } from './geography.js';
 import type { TrainingLayout } from './layout.js';
 import type { WorldPath } from './world-plan.js';
+import { LESSON_HALF_WIDTH } from './lesson-reserve.js';
 
 /*
  * The road book: every road, rail and footpath of a generated map goes through here, so that
@@ -14,14 +15,18 @@ export type RoadSpec = { id: string; kind: WorldPath['kind']; hierarchy?: Hierar
     /** May cross water (a bridge is added later). */ bridge?: boolean; /** May cross a railway (level crossing / overpass). */ crossRail?: boolean };
 
 /** The lesson strip: start pad, 5 m corridor and the four ArUco markers. No road or path may touch it. */
-export const LESSON_BOX: Box = { x0: -14, y0: -20, x1: 14, y1: 96 };
+export const LESSON_BOX: Box = { x0: -LESSON_HALF_WIDTH, y0: -20, x1: LESSON_HALF_WIDTH, y1: 96 };
 
-export const ROAD_WIDTH: Record<Hierarchy, number> = { arterial: 6, collector: 4.8, street: 3.8, lane: 2.8, link: 3.4 };
+/** Настоящий масштаб (дома с этажом 3 м): полоса 3-3.5 м, улица на две полосы 7 м, проспект 10 м, переулок-проезд 4.5 м. */
+export const ROAD_WIDTH: Record<Hierarchy, number> = { arterial: 10, collector: 8, street: 7, lane: 4.5, link: 6 };
+/** Полоса отвода одного пути: балласт под шпалой 2.7 м и плечи. */
+export const RAIL_WIDTH = 3.2;
 
 export class RoadBook {
     private readonly half: number;
     private readonly lakes: TrainingLayout['water'];
-    constructor(readonly layout: TrainingLayout, readonly probe: WaterProbe) { this.half = layout.size / 2; this.lakes = layout.water.filter(w => w.kind === 'lake'); }
+    /** `lesson` - полоса урока в той системе координат, в которой строится карта (world-builder строит её и отражённой). */
+    constructor(readonly layout: TrainingLayout, readonly probe: WaterProbe, readonly lesson: Box = LESSON_BOX) { this.half = layout.size / 2; this.lakes = layout.water.filter(w => w.kind === 'lake'); }
 
     private samples(points: Point2[], step: number): Point2[] {
         const out: Point2[] = [];
@@ -43,8 +48,9 @@ export class RoadBook {
         if (kind !== 'rail') for (const end of [samples[0], samples[samples.length - 1]]) if (this.probe.distance(end, width / 2 + 2) < width / 2 + 2) return false;
         for (const s of samples) {
             if (Math.abs(s.x) > this.half - 3 || Math.abs(s.y) > this.half - 3) return false;
-            if (kind !== 'rail' && s.x > LESSON_BOX.x0 - width / 2 - 1.5 && s.x < LESSON_BOX.x1 + width / 2 + 1.5
-                && s.y > LESSON_BOX.y0 - width / 2 - 1.5 && s.y < LESSON_BOX.y1 + width / 2 + 1.5) return false;
+            const L = this.lesson;
+            if (kind !== 'rail' && s.x > L.x0 - width / 2 - 1.5 && s.x < L.x1 + width / 2 + 1.5
+                && s.y > L.y0 - width / 2 - 1.5 && s.y < L.y1 + width / 2 + 1.5) return false;
             if (this.probe.distance(s, width / 2 + 1.2) < width / 2 + 1.2) {
                 // Only a river takes a bridge; a lake is never crossed.
                 if (this.lakes.some(l => distanceToPolygon(s, l.points) < width / 2 + 1.2)) return false;

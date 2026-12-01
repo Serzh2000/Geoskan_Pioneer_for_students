@@ -3,7 +3,7 @@
  * (pk-seg, pk-row, pk-field, pk-section, btn--sm); this file only adapts native fields and
  * keeps the --sm-* aliases that the object catalog modal (catalog.css) is built on.
  */
-#manager-panel, #scene-type-modal {
+#manager-panel, #scene-type-modal, #training-map-picker {
     --sm-bg: var(--panel-bg);
     --sm-text: var(--text-color);
     --sm-strong: var(--text-strong);
@@ -20,8 +20,8 @@
     color: var(--sm-text);
     font-family: var(--font-sans);
 }
-#scene-type-modal :is(button, input, select):focus-visible { outline: 2px solid var(--sm-accent); outline-offset: 2px; }
-#scene-type-modal button:disabled { opacity: .5; cursor: default; }
+:is(#scene-type-modal, #training-map-picker) :is(button, input, select):focus-visible { outline: 2px solid var(--sm-accent); outline-offset: 2px; }
+:is(#scene-type-modal, #training-map-picker) button:disabled { opacity: .5; cursor: default; }
 
 /* Buttons: global .btn-primary / .btn-secondary own the look; only layout lives here. */
 #manager-panel :is(.btn-primary, .btn-secondary):disabled { cursor: default; }

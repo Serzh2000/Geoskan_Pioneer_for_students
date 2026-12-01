@@ -29,24 +29,12 @@ export function explodeDrone(id: string, mesh: THREE.Object3D) {
         }
 
         partsToExplode.forEach((part) => {
-            const worldPos = new THREE.Vector3();
-            const worldQuat = new THREE.Quaternion();
-            const worldScale = new THREE.Vector3();
-
-            part.getWorldPosition(worldPos);
-            part.getWorldQuaternion(worldQuat);
-            part.getWorldScale(worldScale);
-
             part.userData.originalParent = part.parent;
             part.userData.originalPos = part.position.clone();
             part.userData.originalRot = part.rotation.clone();
             part.userData.originalScale = part.scale.clone();
 
-            mesh.add(part);
-
-            mesh.worldToLocal(worldPos);
-            part.position.copy(worldPos);
-            part.quaternion.copy(worldQuat);
+            mesh.attach(part);
 
             part.userData.vel = new THREE.Vector3(
                 (Math.random() - 0.5) * 10,

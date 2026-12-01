@@ -14,6 +14,8 @@ export type Settlement = {
     cores?: Array<{ c: Point2; a: number; b: number }>;
     /** Housing blocks kept free of lanes for a hospital, school or church, which need a plot no street cuts across. */
     civic?: Cell[];
+    /** Тип застройки каждого квартала (assignZones): многоэтажный или частный; парки, площади и урок в нём не числятся. */
+    zones?: Map<Cell, 'apartments' | 'houses'>;
 };
 
 /** Everything the town-building passes share: the context, the settlements so far, and a few land-claim helpers. */

@@ -8,8 +8,11 @@ flow board's white 1×8 headers.
 The source `.blend` is not modified. Source and output hashes and ownership
 information are recorded in `pioneer-basic.json`.
 
-The export uses the simulator's Z-up axes and existing enlarged scale
-(2 scene units per physical metre), with the feet at z=0. Studio objects,
+The GLBs use Z-up and two asset units per metre, with the feet at z=0.
+The simulator mounts both airframes and their add-ons (including Radxa) under
+a shared scale of 0.5 in `drone-model/asset-space.ts`. The drone root and flight
+coordinates are in metres. The Basic measures 284.3 × 284.3 × 105.5 mm with
+guards, and the Mini 2 measures 199 × 149.2 × 48.5 mm. Studio objects,
 reference photos, and archived versions of parts are excluded. Static parts
 are combined by material; tiny component bevels are omitted for browser use.
 
@@ -72,7 +75,7 @@ and stable rotor references during asynchronous loading.
 
 `pioneer_sdk2` works on the Basic only with a Radxa Zero 3W on board, so when a Basic drone is set to
 "Python · SDK2" the simulator shows the module under the centre of the optical-flow board, plugged onto its two
-central 2x6 headers (x = +-0.04, y = 0, header bottoms at z = 0.083; not the white 1x8 strips at the front, which are
+central 2x6 headers (x = ±0.02 m, y = 0, header bottoms at z = 0.0415 m; not the white 1x8 strips at the front, which are
 the ESP32 slot). Python then runs on the Radxa, so the ESP32 module is kept hidden. Code: `drone-model/radxa-module.ts` (lazy GLB load, added/removed per drone every frame from
 `drone/index.ts`).
 
@@ -85,8 +88,8 @@ orange camera bracket, antenna; assembly order from `constr.pdf`) by `tools/expo
 
 The script joins the 870 source objects by material, decimates each material to a triangle budget (218 000 -> ~32 000),
 flips the module lens-down (it is mounted on the underside), converts to simulator axes/scale and seats it on the
-central headers. Nodes: `radxa_module` (root, meshes inside) and `radxa_camera` (lens centre, not used yet: the FPV camera
-stays where it is). Checks: `tests/radxa-module.test.ts`.
+central headers. The `radxa_module` node contains the meshes, and `radxa_camera`
+anchors the downward SDK2 camera at the lens. Checks are in `tests/radxa-module.test.ts`.
 
 ### Cameras of the Basic (drone-model/camera-specs.ts)
 

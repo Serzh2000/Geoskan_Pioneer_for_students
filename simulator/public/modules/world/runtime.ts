@@ -1,24 +1,32 @@
 import * as THREE from 'three';
-import { envGroup } from '../environment/index.js';
+import { GROUND_LAYER_Z } from '../environment/ground/layers.js';
+import { activeTrainingTerrain } from '../environment/index.js';
 import { createLandscapeAsset } from '../environment/training/landscape-assets.js';
+import { setRepairTruckOutriggers } from '../environment/obstacles/street-ru.js';
 import { createWireSpan } from '../environment/training/world-details.js';
 import { trainingHeightAt } from '../environment/training/world-plan.js';
 import type { TrainingLayout } from '../environment/training/layout.js';
 import type { Point2 } from '../environment/training/geography.js';
 import { log } from '../shared/logging/logger.js';
 import { resetMailbox } from './mailbox.js';
-import { findPoliceSite, findStationSite, lineBreakWorkPoint, planIncidents, planLineBreak } from './incidents.js';
+import { lineBreakWorkPoint, planIncidents, planLineBreak } from './incidents.js';
 import { createFireCrew, createPoliceCrew, createRepairCrew, type Crew, type CrewState, type PoliceCrew } from './crews.js';
-import { buildRoadGraph, findRoute, overpassLift } from './roads.js';
+import { buildRoadGraph, roadSurfaceOf, type RoadSurfaceAt } from './roads.js';
 import { createTraffic, type EmergencyVehicle, type Traffic, type TrafficAgent } from './traffic.js';
-import { createPoliceCar } from './car-model.js';
+import { placeRoadVehicle, roadChassisPose, type WheelSurface } from './road-vehicle.js';
+import { vehicleParts } from './car-model.js';
 import { createFleet, type Fleet, type FleetCar } from './car-fleet.js';
 import { createSignalLights, type SignalLights } from './signal-lights.js';
 import { createRoadMarks, type RoadMarks } from './road-marks.js';
-import { createCrowd, createCrowdView, type Crowd, type CrowdView, type Vehicle } from './pedestrians.js';
+import { STROLLER_HALF_LENGTH, STROLLER_HALF_WIDTH } from './person-accessories.js';
+import { createCrowd, createCrowdView, type Crowd, type CrowdView, type Pedestrian, type Vehicle } from './pedestrians.js';
 import { drones } from '../core/state.js';
-import { VEHICLES } from './vehicle-kinds.js';
+import { CAR_COLORS, VEHICLES } from './vehicle-kinds.js';
 import { createWorldServices, type Responder, type ServiceEvent, type WorldServices } from './services.js';
+import { createServiceParking, serviceParkingRoute } from './service-parking.js';
+import { getAtmosphere } from './atmosphere.js';
+import { readPlaygrounds } from './people-places.js';
+import { buildWalkNet, transitStopsOf } from './walknet.js';
 
 /*
  * The living part of a training map: wind-turbine rotors, ambient traffic, an aeroplane over the
@@ -27,29 +35,24 @@ import { createWorldServices, type Responder, type ServiceEvent, type WorldServi
  * always yields the same station site, burning building and torn wire.
  */
 /** An ambient car: the mesh follows the pose of its agent in traffic.ts, which does the driving. */
-type CarRun = { car: FleetCar; agent: TrafficAgent };
+type CarRun = { car: FleetCar; agent: TrafficAgent; axles: readonly [number, number] };
 type World = {
     key: string; terrain: THREE.Group; root: THREE.Group; layout: TrainingLayout; services: WorldServices;
-    meshes: Map<Responder, THREE.Object3D>; cars: CarRun[]; fleet: Fleet | null; traffic: Traffic | null; lights: SignalLights | null; marks: RoadMarks | null; rotors: THREE.Object3D[];
+    meshes: Map<Responder, THREE.Object3D>; roadSurface: RoadSurfaceAt; cars: CarRun[]; fleet: Fleet | null; traffic: Traffic | null; lights: SignalLights | null; marks: RoadMarks | null; rotors: THREE.Object3D[];
     plane: { mesh: THREE.Object3D; track: Point2[]; lengths: number[]; total: number; s: number } | null;
     fire: { flames: THREE.Group; light: THREE.PointLight } | null;
     wire: { intact: THREE.Object3D | null; broken: THREE.Object3D | null; sparks: THREE.Object3D } | null;
     crews: Crew[]; policeCrew: PoliceCrew | null; crewState: CrewState;
     crowd: Crowd; crowdView: CrowdView;
+    busDoors: Map<number, THREE.Mesh>;
 };
 
 let world: World | null = null;
 let running = false;
 let phase = 0;
 
-const GROUND = .06;
 const EMERGENCY_LANE = .95;                    // m to the right of the centre line while driving
 const laneOffset = new WeakMap<object, number>();
-const CAR_COLORS = [0x2e6fd8, 0xc4382f, 0xe4e1d8, 0x3a8f5a, 0x30343a, 0xd9a521];
-
-function terrainGroup(): THREE.Group | null {
-    return (envGroup?.children.find(child => child.userData?.trainingLayout) as THREE.Group | undefined) ?? null;
-}
 
 function polylineLengths(points: Point2[]) {
     const lengths = [0];
@@ -63,8 +66,6 @@ function sampleAt(points: Point2[], lengths: number[], s: number): { x: number; 
     const a = points[i - 1], b = points[i], span = lengths[i] - lengths[i - 1] || 1, t = Math.max(0, Math.min(1, (s - lengths[i - 1]) / span));
     return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, heading: Math.atan2(b.y - a.y, b.x - a.x) };
 }
-
-const buildPolice = createPoliceCar;
 
 function buildFlames(): { flames: THREE.Group; light: THREE.PointLight } {
     const flames = new THREE.Group();
@@ -90,14 +91,14 @@ function teardown() {
     world.services.dispose();
     world.lights?.dispose();
     world.crowdView.dispose();
+    for (const mesh of world.busDoors.values()) (mesh.material as THREE.Material).dispose();
     world.fleet?.dispose();
     world.marks?.dispose();
     world.root.parent?.remove(world.root);
     world.root.traverse(node => {
         const mesh = node as THREE.Mesh;
-        if (mesh.isMesh) mesh.geometry?.dispose();
+        if (mesh.isMesh && !mesh.userData.sharedGeometry) mesh.geometry?.dispose();
     });
-    resetMailbox();
     world = null;
 }
 
@@ -107,49 +108,47 @@ function build(terrain: THREE.Group): World {
     root.name = 'Живой мир'; root.userData = { collidable: false, label: 'Живой мир', worldRuntime: true };
     terrain.add(root);
     // Почту не чистим: мир собирается при старте уже после того, как программы дронов задали бортномера
-    // (mailbox.setHullNumber), и очистка стёрла бы их. Почту очищает сброс (teardown).
+    // (mailbox.setHullNumber), и очистка стёрла бы их. Почту очищает явный сброс (resetWorld).
 
     const graph = buildRoadGraph(layout.paths);
-    const route = (from: Point2, to: Point2) => findRoute(graph, from, to);
+    const roadSurface = roadSurfaceOf(layout.paths, layout.bridges);
     const incidents = planIncidents(layout);
-    const site = findStationSite(layout);
-
-    // Crews are parked on the forecourt of their station, noses toward the road, one per bay: the fire station has bays
-    // at -6.5, 0 and +6.5 m, the police station two garage bays at -7.2 and -2.4 m.
-    const policeSite = findPoliceSite(layout);
-    const homes: Partial<Record<'fire' | 'repair' | 'police', Point2 & { heading: number }>> = {};
-    const parkAt = (s: { x: number; y: number; rotation: number }, bay: number, depth: number) => {
-        const front = { x: Math.sin(s.rotation), y: -Math.cos(s.rotation) }, right = { x: Math.cos(s.rotation), y: Math.sin(s.rotation) };
-        return { x: s.x + front.x * depth + right.x * bay, y: s.y + front.y * depth + right.y * bay, heading: Math.atan2(front.y, front.x) };
-    };
-    if (site) {
-        homes.fire = parkAt(site, 0, 7.6);
-        homes.repair = parkAt(site, -6.5, 7.6);
-        homes.police = parkAt(site, 6.5, 8.2);
-    }
-    if (policeSite) homes.police = parkAt(policeSite, -2.4, 8);
-    const stationDoor = policeSite ? (() => { const f = { x: Math.sin(policeSite.rotation), y: -Math.cos(policeSite.rotation) }; return { x: policeSite.x + f.x * 6.2 + Math.cos(policeSite.rotation) * 6, y: policeSite.y + f.y * 6.2 + Math.sin(policeSite.rotation) * 6 }; })() : undefined;
+    const { bays, stationDoor } = createServiceParking(layout);
+    const homes = Object.fromEntries(bays.map(bay => [bay.kind, bay.home]));
 
     // Pedestrians (pedestrians.ts); emergency vehicles wait for anyone on a crossing in front of them.
-    const traffic = createTraffic(layout.paths, { seed: layout.seed });
-    const crowd = createCrowd(layout, { seed: layout.seed, signals: traffic.signals });
-    const services = createWorldServices({ incidents, homes, route, hold: responder => {
+    const net = buildWalkNet(layout, { playgrounds: readPlaygrounds(terrain, layout) });
+    const transitStops = transitStopsOf(net);
+    const traffic = createTraffic(layout.paths, { seed: layout.seed, transitStops });
+    const crowd = createCrowd(layout, { seed: layout.seed, net, signals: traffic.signals, ground: (x, y) => trainingHeightAt(layout, x, y),
+        city: { climate: getAtmosphere, transit: traffic.transit } });
+    const busDoors = new Map<number, THREE.Mesh>();
+    for (const id of traffic.transit?.buses.keys() ?? []) {
+        const door = new THREE.Mesh(new THREE.BoxGeometry(.91, .028, 1.94), new THREE.MeshStandardMaterial({ color: 0x21252a, roughness: .9 }));
+        door.userData.collidable = false; door.visible = false;
+        root.add(door); busDoors.set(id, door);
+    }
+    const services = createWorldServices({ incidents, homes, route: (from, to) => serviceParkingRoute(graph, bays, from, to), hold: responder => {
         const hx = Math.cos(responder.heading), hy = Math.sin(responder.heading);
         return crowd.onRoad().some(w => { const dx = w.x - responder.x, dy = w.y - responder.y, along = dx * hx + dy * hy; return along > -1 && along < 9 && Math.abs(dx * hy - dy * hx) < 2.6; });
     } });
     const meshes = new Map<Responder, THREE.Object3D>();
-    for (const responder of services.responders) {
-        const mesh = responder.kind === 'fire' ? createLandscapeAsset('FireTruck') : responder.kind === 'repair' ? createLandscapeAsset('RepairTruck') : buildPolice();
+    for (const { kind, mesh } of bays) {
+        const responder = services.responders.find(r => r.kind === kind)!;
         mesh.userData.collidable = false;
         mesh.userData.serviceKind = responder.kind;
         mesh.userData.hull = responder.hull;
-        if (responder.kind !== 'police') mesh.scale.setScalar(.85);   // 3 m wide models fit a 3.6-4.8 m road
         root.add(mesh); meshes.set(responder, mesh);
     }
 
     // Ambient traffic (traffic.ts): cars drive routes over the road network, in their own lane, turning at junctions.
-    // All the cars are instanced meshes of one fleet (car-fleet.ts): a handful of draw calls instead of seven per car.
-    const cars: CarRun[] = traffic.agents.map(agent => ({ agent, car: { id: agent.id, kind: agent.kind, x: agent.x, y: agent.y, z: 0, heading: agent.heading, scale: agent.scale, speed: agent.speed } }));
+    // The fleet shares the model batches across all cars of each kind.
+    const cars: CarRun[] = traffic.agents.map(agent => {
+        const surface = (x: number, y: number) => roadSurface(agent.roadId, x, y);
+        return { agent, axles: vehicleParts(agent.kind).axles,
+            car: { id: agent.id, kind: agent.kind, x: agent.x, y: agent.y, z: surface(agent.x, agent.y),
+                heading: agent.heading, scale: agent.scale, speed: agent.speed, surface } };
+    });
     const fleet = cars.length ? createFleet(cars.map(c => c.car), CAR_COLORS) : null;
     if (fleet) root.add(fleet.group);
 
@@ -157,7 +156,7 @@ function build(terrain: THREE.Group): World {
     const lights = createSignalLights(traffic.signals, (x, y) => trainingHeightAt(layout, x, y));
     root.add(lights.group);
     // Stop lines, zebras and their signs at the same junctions.
-    const marks = createRoadMarks(traffic.signals.heads, (x, y) => trainingHeightAt(layout, x, y));
+    const marks = createRoadMarks(traffic.signals.heads, crowd.net.crossings, (x, y) => trainingHeightAt(layout, x, y), roadSurface);
     root.add(marks.group);
 
     const crowdView = createCrowdView(crowd, (x, y) => trainingHeightAt(layout, x, y));
@@ -219,15 +218,14 @@ function build(terrain: THREE.Group): World {
     const crewState: CrewState = { fireScale: 1, wireFixed: false, wireZ: 10,
         wirePoint: plan ? lineBreakWorkPoint(layout, plan) : undefined };
     const groundAt = (x: number, y: number) => trainingHeightAt(layout, x, y);
-    const propAt = (x: number, y: number) => { const o = layout.objects.find(item => (item.type === 'building' || item.type === 'house') && Math.hypot(item.x - x, item.y - y) < 2); return o ? { x: o.x, y: o.y, rotation: o.rotation ?? 0, radius: o.radius } : null; };
     const crews: Crew[] = []; let policeCrew: PoliceCrew | null = null;
     for (const responder of services.responders) {
-        const host = { root, layout, responder, truck: meshes.get(responder)!, incidents, state: crewState, groundAt, propAt, stationDoor };
+        const host = { root, layout, responder, truck: meshes.get(responder)!, incidents, state: crewState, groundAt, stationDoor };
         if (responder.kind === 'fire') crews.push(createFireCrew(host));
         else if (responder.kind === 'repair') crews.push(createRepairCrew(host));
         else { policeCrew = createPoliceCrew(host); crews.push(policeCrew); }
     }
-    const built: World = { key: `${terrain.uuid}:${layout.seed}:${layout.profile}`, terrain, root, layout, services, meshes, cars, fleet, traffic, lights, marks, rotors, plane, fire, wire, crews, policeCrew, crewState, crowd, crowdView };
+    const built: World = { key: `${terrain.uuid}:${layout.seed}:${layout.profile}`, terrain, root, layout, services, meshes, roadSurface, cars, fleet, traffic, lights, marks, rotors, plane, fire, wire, crews, policeCrew, crewState, crowd, crowdView, busDoors };
     services.onEvent(event => onServiceEvent(built, event));
     return built;
 }
@@ -254,7 +252,7 @@ function onServiceEvent(w: World, event: ServiceEvent) {
 }
 
 function ensureWorld(): World | null {
-    const terrain = terrainGroup();
+    const terrain = activeTrainingTerrain();
     if (!terrain) { teardown(); return null; }
     const layout = terrain.userData.trainingLayout as TrainingLayout;
     const key = `${terrain.uuid}:${layout.seed}:${layout.profile}`;
@@ -263,7 +261,7 @@ function ensureWorld(): World | null {
     return world;
 }
 
-function place(mesh: THREE.Object3D, layout: TrainingLayout, x: number, y: number, heading: number, lift = GROUND) {
+function place(mesh: THREE.Object3D, layout: TrainingLayout, x: number, y: number, heading: number, lift: number) {
     mesh.position.set(x, y, trainingHeightAt(layout, x, y) + lift);
     mesh.rotation.z = heading;
 }
@@ -286,9 +284,19 @@ function driveTraffic(w: World, dt: number) {
     w.crowdView.update(dt, focus);
     w.traffic.update(dt, emergencyOnRoad, w.crowd.onRoad());
     w.lights?.update();
-    for (const { car, agent } of w.cars) {
-        car.x = agent.x; car.y = agent.y; car.heading = agent.heading; car.scale = agent.scale; car.speed = agent.speed;
-        car.z = trainingHeightAt(w.layout, agent.x, agent.y) + GROUND + overpassLift(w.layout.bridges, agent.roadId, agent.x, agent.y);
+    for (const { car, agent, axles } of w.cars) {
+        car.x = agent.x; car.y = agent.y; car.heading = agent.heading; car.speed = agent.speed;
+        const pose = roadChassisPose(car.surface!, agent.x, agent.y, agent.heading, axles[0] * agent.scale, axles[1] * agent.scale);
+        car.z = pose.z; car.pitch = pose.pitch;
+        const mesh = w.busDoors.get(agent.id);
+        if (mesh) {
+            const door = w.traffic.transit?.buses.get(agent.id)?.door;
+            mesh.visible = !!door;
+            if (door) {
+                mesh.position.set(door.x, door.y, car.z + 1.01);
+                mesh.rotation.z = door.heading;
+            }
+        }
     }
     w.fleet?.update(w.cars.map(c => c.car), dt);
 }
@@ -315,16 +323,18 @@ function animate(w: World, dt: number) {
     for (const [responder, mesh] of w.meshes) {
         // On the road an emergency vehicle keeps to its own lane like everyone else; parked or at work it stands where it stopped.
         const moving = responder.state === 'driving' || responder.state === 'returning';
-        const target = moving ? EMERGENCY_LANE : 0;
+        const roadId = responder.state === 'idle' ? undefined : responder.route[Math.min(responder.leg, responder.route.length - 1)]?.roadId;
+        const target = moving && roadId ? EMERGENCY_LANE : 0;
         const lane = (laneOffset.get(responder) ?? 0) + (target - (laneOffset.get(responder) ?? 0)) * Math.min(1, dt * 2.5);
         laneOffset.set(responder, lane);
         const px = responder.x + Math.sin(responder.heading) * lane, py = responder.y - Math.cos(responder.heading) * lane;
-        const wheels = mesh.userData.wheels as THREE.Object3D[] | undefined;
-        if (wheels) {
-            const moved = Math.hypot(px - mesh.position.x, py - mesh.position.y) * (Math.cos(responder.heading) * (px - mesh.position.x) + Math.sin(responder.heading) * (py - mesh.position.y) >= 0 ? 1 : -1);
-            if (Math.abs(moved) < 5) for (const wheel of wheels) wheel.rotation.y += moved / (mesh.userData.wheelRadius as number);
+        const surface: WheelSurface = roadId
+            ? (x, y) => w.roadSurface(roadId, x, y)
+            : (x, y) => trainingHeightAt(layout, x, y) + GROUND_LAYER_Z.terrain;
+        placeRoadVehicle(mesh, surface, px, py, responder.heading);
+        if (responder.kind === 'repair') {
+            setRepairTruckOutriggers(mesh, responder.state === 'working' && responder.workIncident?.kind === 'line-break');
         }
-        place(mesh, layout, px, py, responder.heading);
     }
 
     for (const crew of w.crews) crew.update(dt);
@@ -354,8 +364,6 @@ function animate(w: World, dt: number) {
 /** Твёрдое тело живого мира для физики дрона: ориентированная коробка (или цилиндр, если round) от z0 до z1. */
 export interface WorldSolid { x: number; y: number; z0: number; z1: number; heading: number; halfLength: number; halfWidth: number; round: boolean }
 
-const PERSON_HEIGHT = 1.8;
-const PERSON_RADIUS = .25;
 const RESPONDER_SIZE = { length: 6, width: 2.6, height: 3 };
 const solidsOut: WorldSolid[] = [];
 
@@ -363,6 +371,11 @@ const solidsOut: WorldSolid[] = [];
  * Что в живом мире можно задеть: машины потока, аварийные машины и люди (они сами `collidable = false` для обхода сцены мешей,
  * поэтому физика берёт их отсюда). Только в радиусе `range` от точки; массив общий, его нельзя хранить между вызовами.
  */
+export function pedestrianSolid(p: Pick<Pedestrian, 'x' | 'y' | 'heading' | 'size'>, z: number): WorldSolid {
+    return { x: p.x, y: p.y, z0: z, z1: z + p.size.height, heading: p.heading,
+        halfLength: p.size.radius, halfWidth: p.size.radius, round: true };
+}
+
 export function worldSolidsNear(x: number, y: number, range: number): readonly WorldSolid[] {
     solidsOut.length = 0;
     if (!running || !world) return solidsOut;
@@ -376,14 +389,21 @@ export function worldSolidsNear(x: number, y: number, range: number): readonly W
     }
     for (const r of w.services.responders) {
         if (r.state === 'idle' || !near(r.x, r.y, RESPONDER_SIZE.length)) continue;
-        const z = trainingHeightAt(w.layout, r.x, r.y);
-        solidsOut.push({ x: r.x, y: r.y, z0: z, z1: z + RESPONDER_SIZE.height, heading: r.heading,
+        const mesh = w.meshes.get(r)!;
+        const { x: px, y: py, z } = mesh.position;
+        solidsOut.push({ x: px, y: py, z0: z, z1: z + RESPONDER_SIZE.height, heading: r.heading,
             halfLength: RESPONDER_SIZE.length / 2, halfWidth: RESPONDER_SIZE.width / 2, round: false });
     }
     for (const p of w.crowd.peds) {
-        if (p.asleep || p.state === 'inside' || !near(p.x, p.y, 1)) continue;
-        const z = trainingHeightAt(w.layout, p.x, p.y);
-        solidsOut.push({ x: p.x, y: p.y, z0: z, z1: z + PERSON_HEIGHT, heading: p.heading, halfLength: PERSON_RADIUS, halfWidth: PERSON_RADIUS, round: true });
+        if (p.asleep || !p.visible) continue;
+        if (near(p.x, p.y, p.size.radius)) {
+            solidsOut.push(pedestrianSolid(p, trainingHeightAt(w.layout, p.x, p.y)));
+        }
+        const cart = p.stroller;
+        if (cart && near(cart.x, cart.y, .55)) {
+            const z = trainingHeightAt(w.layout, cart.x, cart.y);
+            solidsOut.push({ ...cart, z0: z, z1: z + 1.03, halfLength: STROLLER_HALF_LENGTH, halfWidth: STROLLER_HALF_WIDTH, round: false });
+        }
     }
     return solidsOut;
 }
@@ -424,5 +444,6 @@ export function resetWorld() {
     running = false;
     phase = 0;
     teardown();
+    resetMailbox();
 }
 

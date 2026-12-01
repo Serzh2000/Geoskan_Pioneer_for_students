@@ -6,7 +6,7 @@ import { buildWorld } from './world-builder.js';
 export type RoadHierarchy = 'arterial' | 'collector' | 'street' | 'lane' | 'link';
 export type WorldPath = { id: string; label: string; kind: 'road' | 'rail' | 'footpath' | 'runway'; width: number; points: Point2[]; hierarchy?: RoadHierarchy };
 export type WaterBody = { id: string; kind: 'river' | 'lake'; points: Point2[]; width: number };
-export type District = Point2 & { id: string; kind: 'neighborhood' | 'village' | 'industry' | 'park' | 'farmland' | 'airfield' | 'center' | 'suburb'; width: number; depth: number; roadId: string };
+export type District = Point2 & { id: string; kind: 'neighborhood' | 'village' | 'industry' | 'park' | 'farmland' | 'airfield' | 'center' | 'suburb' | /** выровненный участок под крайним домом */ 'plot'; width: number; depth: number; roadId: string };
 export type Landform = Point2 & { radius: number; height: number };
 export type WorldFeatures = { paths: WorldPath[]; water: WaterBody[]; districts: District[]; landforms: Landform[];
     bridges: Array<Point2 & { pathId: string; length: number; width: number; rotation: number; /** 'overpass' lifts a road over a railway; a river bridge keeps its low deck. */ kind?: 'river' | 'overpass'; height?: number }>;

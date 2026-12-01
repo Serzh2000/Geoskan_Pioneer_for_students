@@ -1,9 +1,11 @@
 import * as THREE from 'three';
 import { OBJECT_TYPE } from '../../shared/object-types.js';
+import { CAR_COLORS } from '../../world/vehicle-kinds.js';
 import { applyShadows, setCommonMeta } from './utils.js';
 import { createMarkerMeshForMap } from './markers/object.js';
 import { SHEET_SIZE, SHEET_THICKNESS } from './markers/shared.js';
-import { createMissionAsset } from './mission-assets.js';
+import { createStreetAsset, streetPivots } from './street-ru.js';
+import { TRAIN_CARS, createTailCar, createTownAsset } from './town-ru.js';
 
 /*
  * Vehicles that drive along a road (car) or a railway (train).
@@ -112,25 +114,51 @@ export function normalizeVehicleConfig(kind: VehicleKind, raw: Partial<VehicleCo
 
 // ---------------------------------------------------------------- models
 
-type Unit = { group: THREE.Group; length: number; roofZ: number };
+type Unit = { group: THREE.Group; length: number; roofZ: number; roofMarkerX?: number };
 
 /** Blender assets retain the engine's +X forward, +Z up convention. */
 function buildCar(): Unit {
-    return { group: createMissionAsset('Car'), length: 4.0, roofZ: 1.48 };
+    const group = createStreetAsset('Sedan');
+    group.traverse((node) => {
+        if (!(node instanceof THREE.Mesh)) return;
+        // Scene vehicles dispose their meshes on rebuild. The street kit caches geometry.
+        node.geometry = node.geometry.clone();
+        delete node.userData.sharedGeometry;
+        if (node.material.name === 'body') node.material.color.setHex(CAR_COLORS[2]);
+    });
+    const bounds = new THREE.Box3().setFromObject(group);
+    // The flat roof runs from x = -0.762 to x = 0.362, behind the body centre.
+    return { group, length: bounds.max.x - bounds.min.x, roofZ: bounds.max.z, roofMarkerX: -0.2 };
 }
 
-function buildLocomotive(): Unit {
-    return { group: createMissionAsset('Locomotive'), length: 6.0, roofZ: 2.68 };
+const wheelAxis = new THREE.Vector3();
+
+export function setCarWheelTravel(unit: THREE.Object3D, distance: number): void {
+    for (const node of unit.children) {
+        const pivot = streetPivots[node.name];
+        if (!pivot?.axis) continue;
+        const radius = pivot.position[2];
+        node.setRotationFromAxisAngle(wheelAxis.fromArray(pivot.axis), (distance / radius) % (2 * Math.PI));
+    }
 }
 
-function buildWagon(): Unit {
-    return { group: createMissionAsset('Wagon'), length: 5.6, roofZ: 2.52 };
+/** A suburban electric train at real scale: head car, motor cars, and the last car is a head car turned round. */
+function buildHeadCar(): Unit {
+    return { group: createTownAsset('EmuHead'), ...TRAIN_CARS.EmuHead };
+}
+
+function buildMotorCar(): Unit {
+    return { group: createTownAsset('EmuCar'), ...TRAIN_CARS.EmuCar };
+}
+
+function buildTailCar(): Unit {
+    return { group: createTailCar(), ...TRAIN_CARS.EmuHead };
 }
 function addRoofMarker(unit: Unit, marker: VehicleMarkerConfig) {
     const sheetGroup = createMarkerMeshForMap(marker.kind, marker.id, marker.dictionary);
     const scale = marker.size / SHEET_SIZE;
     sheetGroup.scale.setScalar(scale);
-    sheetGroup.position.set(0, 0, unit.roofZ + (SHEET_THICKNESS * scale) / 2 + 0.002);
+    sheetGroup.position.set(unit.roofMarkerX ?? 0, 0, unit.roofZ + (SHEET_THICKNESS * scale) / 2 + 0.002);
     sheetGroup.name = ROOF_MARKER_NAME;
     // Part of the vehicle, not a scene object of its own.
     sheetGroup.userData = { ...sheetGroup.userData, draggable: false, isVehicleRoofMarker: true };
@@ -153,7 +181,7 @@ export function rebuildVehicle(group: THREE.Object3D) {
 
     const units: Unit[] = config.kind === 'car'
         ? [buildCar()]
-        : [buildLocomotive(), ...Array.from({ length: config.wagons }, buildWagon)];
+        : [buildHeadCar(), ...Array.from({ length: config.wagons }, (_, i) => i === config.wagons - 1 ? buildTailCar() : buildMotorCar())];
 
     let parkedOffset = 0;
     units.forEach((unit, index) => {
@@ -183,7 +211,7 @@ export function createVehicleMesh(kind: VehicleKind, raw: Partial<VehicleConfig>
         // Placed by the engine along its route, never by the gizmo.
         transformLocked: true,
         vehicle: normalizeVehicleConfig(kind, raw),
-        collidableRadius: kind === 'car' ? 2.2 : 6
+        collidableRadius: kind === 'car' ? 2.2 : 11
     });
     rebuildVehicle(group);
     return group;

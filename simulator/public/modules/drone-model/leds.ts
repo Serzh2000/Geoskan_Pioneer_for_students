@@ -44,7 +44,7 @@ export function createLEDMatrix() {
     matrixBoard.castShadow = true;
     ledMatrixGroup.add(matrixBoard);
 
-    const matrixGlowLight = new THREE.PointLight(0x000000, 0, 0.26);
+    const matrixGlowLight = new THREE.PointLight(0x000000, 0, 0.13);
     matrixGlowLight.name = 'led_matrix_glow_light';
     matrixGlowLight.position.z = MATRIX_GLOW_LIGHT_Z;
     ledMatrixGroup.add(matrixGlowLight);
@@ -99,7 +99,7 @@ function createLedAssembly(
     ledContainer.add(fallbackBody);
 
     if (withPointLight && lightName) {
-        const light = new THREE.PointLight(0x000000, 0, 0.24);
+        const light = new THREE.PointLight(0x000000, 0, 0.12);
         light.name = lightName;
         light.position.z = BASE_LED_LIGHT_Z;
         ledContainer.add(light);

@@ -1,12 +1,15 @@
 import * as THREE from 'three';
 import { generateTrainingLayout, type TrainingLayout } from '../public/modules/environment/training/layout.js';
 import { distanceToWaterBodies, type Point2 } from '../public/modules/environment/training/geography.js';
-import { analyzeRoads, projectOnPolyline } from '../public/modules/world/roads.js';
+import { analyzeRoads } from '../public/modules/world/roads.js';
+import { roadGeometry } from '../public/modules/world/junctions.js';
 import { createTraffic, MODEL_WIDTH } from '../public/modules/world/traffic.js';
 import { createCrowd, createCrowdView, LOD_FAR, type Crowd, type Vehicle } from '../public/modules/world/pedestrians.js';
 import { buildWalkNet } from '../public/modules/world/walknet.js';
 import { Mover } from '../public/modules/world/walkers.js';
 import { createPerson, placePerson } from '../public/modules/world/actors.js';
+import { clipWalkStep } from '../public/modules/world/pedestrian-obstacles.js';
+import { quad } from '../public/modules/environment/training/decal-geometry.js';
 import { recordCrew, solidAt, trackMetrics } from './world-people-harness.js';
 
 /*
@@ -14,12 +17,11 @@ import { recordCrew, solidAt, trackMetrics } from './world-people-harness.js';
  * stopped for by the cars; crews (crews.ts) walk like people too. Measured frame by frame on a real generated city at 60 Hz.
  */
 const layout: TrainingLayout = generateTrainingLayout({ profile: 'city', seed: 20261009 });
-const plan = analyzeRoads(layout.paths);
+const geometry = roadGeometry(analyzeRoads(layout.paths));
 const DT = 1 / 60;
 const FRAMES_LONG = Number(process.env.PEOPLE_FRAMES ?? 8000);          // 8000 frames = 133 s of game time
-const boxes = plan.roads.map(r => ({ r, x0: Math.min(...r.points.map(q => q.x)) - r.width, x1: Math.max(...r.points.map(q => q.x)) + r.width, y0: Math.min(...r.points.map(q => q.y)) - r.width, y1: Math.max(...r.points.map(q => q.y)) + r.width }));
-const onCarriageway = (p: Point2) => boxes.some(b => p.x > b.x0 && p.x < b.x1 && p.y > b.y0 && p.y < b.y1 && projectOnPolyline(b.r.points, b.r.lengths, p).d < b.r.width / 2 - .2)
-    || plan.junctions.some(j => Math.abs(j.x - p.x) < j.radius && Math.abs(j.y - p.y) < j.radius && Math.hypot(j.x - p.x, j.y - p.y) < j.radius - .3);
+const onCarriageway = (p: Point2) => geometry.carriagewayAt(p) !== undefined
+    && [[-.2, 0], [.2, 0], [0, -.2], [0, .2]].every(([x, y]) => geometry.carriagewayAt({ x: p.x + x, y: p.y + y }));
 const angleDiff = (a: number, b: number) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
 
 function simulate(frames: number, seed = layout.seed, each?: (frame: number, crowd: Crowd, vehicles: Vehicle[]) => void, count?: number, world: TrainingLayout = layout) {
@@ -111,6 +113,44 @@ const town = () => cached ?? (cached = measure());
 
 describe('the walking network', () => {
     const net = buildWalkNet(layout);
+    it('keeps the same apartment entrances and owners after a saved map is opened', () => {
+        const homes = (walk: ReturnType<typeof buildWalkNet>) => walk.pois.filter(p => p.kind === 'home' && p.owner !== undefined);
+        const original = homes(net);
+        expect(original.length).toBeGreaterThan(0);
+        const loaded = JSON.parse(JSON.stringify(layout)) as TrainingLayout;
+        expect(homes(buildWalkNet(loaded))).toEqual(original);
+    });
+    it('connects planned entrances to the sidewalk at their actual endpoints', () => {
+        const approaches = layout.town!.parcels.filter(p => p.kind === 'approach' && p.pathId);
+        expect(approaches.length).toBeGreaterThan(0);
+        for (const approach of approaches) {
+            const path = layout.paths.find(p => p.id === approach.pathId)!;
+            const [door, end] = path.points;
+            const sidewalk = layout.paths.find(p => p.id.startsWith('walk-') && p.points.some(q => Math.hypot(q.x - end.x, q.y - end.y) < 1e-6));
+            expect(sidewalk).toBeDefined();
+            const start = net.nodes.find(n => Math.hypot(n.x - door.x, n.y - door.y) < 1e-6)!;
+            expect(start?.adj.length).toBeGreaterThan(0);
+            const connections = net.nodes.filter(n => Math.hypot(n.x - end.x, n.y - end.y) < 1e-6 && n.component === start.component);
+            expect(connections.some(n => n.adj.length >= 2)).toBe(true);
+        }
+    });
+    it('rejects a link crossing a lake even when both sampled endpoints are dry', () => {
+        const local = generateTrainingLayout({ profile: 'markers', size: 100 });
+        local.objects = [];
+        local.paths = [{ id: 'walk', kind: 'footpath', width: 1.6, label: 'Walk', points: [{ x: 30, y: 0 }, { x: 33, y: 0 }] }];
+        local.water = [{ id: 'lake', kind: 'lake', width: 0, points: [{ x: 30.6, y: -1 }, { x: 30.8, y: -1 }, { x: 30.8, y: 1 }, { x: 30.6, y: 1 }] }];
+        const walk = buildWalkNet(local);
+        expect(walk.nodes).toHaveLength(3);
+        expect(walk.nodes[0].adj).toHaveLength(0);
+        expect(walk.nodes[1].adj.some(e => e.to === 2)).toBe(true);
+    });
+    it('clips a crew step before a thin fence when both ends are outside', () => {
+        const fence = { x: 20, y: 0, r: 2.01, points: quad({ x: 20, y: 0 }, 0, .04, 2) };
+        const start = { x: 19.93, y: 0 }, end = { x: 20.07, y: 0 };
+        const stopped = clipWalkStep(start, end, [fence]);
+        expect(stopped.x).toBeGreaterThan(start.x);
+        expect(stopped.x).toBeLessThan(19.96);
+    });
     it('is built from footpaths only and has crossings where footpaths meet carriageways', () => {
         expect(net.nodes.length).toBeGreaterThan(300);
         expect(net.crossings.length).toBeGreaterThan(0);
@@ -242,6 +282,34 @@ describe('M4 gait follows the ground covered', () => {
 });
 
 describe('M6 people have somewhere to go', () => {
+    it('uses the bench seat and heading, admits one person at a time and lets them leave', () => {
+        const park: TrainingLayout = {
+            ...layout, water: [],
+            paths: [{ id: 'park-walk', label: 'Park walk', kind: 'footpath', width: 2, points: [{ x: -25, y: 5 }, { x: 25, y: 5 }] }],
+            objects: [{ type: 'bench', x: 0, y: 2.5, rotation: 0, scale: 1, radius: 1.2 }]
+        };
+        const crowd = createCrowd(park, { count: 3, seed: 7 });
+        const bench = crowd.net.pois.find(p => p.kind === 'bench')!;
+        expect(bench).toMatchObject({ x: 0, y: 2.5, heading: -Math.PI / 2, seatHeight: .489 });
+        const view = createCrowdView(crowd, () => 0);
+        const people = view.group.children.filter(c => c.userData.person);
+        let sat = false, left = false;
+        for (let i = 0; i < 6000 && !left; i++) {
+            crowd.update(.05);
+            view.update(.05);
+            const seated = crowd.peds.filter(p => p.pose === 'sit');
+            expect(seated.length).toBeLessThanOrEqual(1);
+            for (const p of seated) {
+                sat = true;
+                expect(p).toMatchObject({ x: bench.x, y: bench.y, speed: 0, state: 'dwell' });
+                expect(Math.abs(angleDiff(p.heading, bench.heading))).toBeLessThan(.1);
+                expect(people[p.id].userData.personRef.mode).toBe('sit');
+            }
+            left = sat && !seated.length && crowd.peds.some(p => p.state === 'walk' && p.path[0] === bench.node);
+        }
+        expect(left).toBe(true);
+        view.dispose();
+    });
     it('they reach their goals, stay a while and move on; the town is neither empty nor crowded', () => {
         const m = town();
         const perHundredMetres = m.peds / m.footpath * 100;

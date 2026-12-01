@@ -11,9 +11,15 @@ import { OBJECT_TYPE } from '../shared/object-types.js';
 
 const CARGO_TYPES = new Set([OBJECT_TYPE.CARGO_SMALL, OBJECT_TYPE.CARGO]);
 const CARGO_AIR_DRAG = 0.2;
-const MAGNET_ATTACH_OFFSET_Z = 0.15;
+const MAGNET_HEIGHT_ABOVE_FEET = { 'pioneer-basic': 0.015, 'pioneer-mini2': 0.008 };
+const DEFAULT_GRIP_HEIGHT = 0.15;
+// World-space pickup tolerance for the exercise's hover above the cargo.
 const MAGNET_CAPTURE_RADIUS_XY = 0.28;
-const MAGNET_CAPTURE_HEIGHT = 0.38;
+const MAGNET_CAPTURE_HEIGHT = 0.28;
+
+function gripHeight(obj: THREE.Object3D): number {
+    return (obj.userData.gripHeight ?? DEFAULT_GRIP_HEIGHT) * Math.abs(obj.scale.z);
+}
 
 function isCargoObject(obj: THREE.Object3D) {
     return CARGO_TYPES.has(obj.userData?.type);
@@ -79,22 +85,24 @@ export function updateMagnetGripper(
         return;
     }
 
+    const mountHeight = MAGNET_HEIGHT_ABOVE_FEET[drone.model];
     if (drone.magnetGripper.attachedObjectId) {
         const obj = getObstacles().find((item) => item.uuid === drone.magnetGripper.attachedObjectId);
         if (obj) {
-            obj.position.set(drone.pos.x, drone.pos.y, drone.pos.z - MAGNET_ATTACH_OFFSET_Z);
-            obj.rotation.set(drone.orientation.pitch, drone.orientation.roll, drone.orientation.yaw, 'ZYX');
+            const rotation = new THREE.Euler(drone.orientation.pitch, drone.orientation.roll, drone.orientation.yaw, 'ZYX');
+            const offset = new THREE.Vector3(0, 0, mountHeight - gripHeight(obj)).applyEuler(rotation);
+            obj.position.set(drone.pos.x + offset.x, drone.pos.y + offset.y, Math.max(0, drone.pos.z + offset.z));
+            obj.rotation.copy(rotation);
         }
         return;
     }
 
     const obstacles = getObstacles();
-    const magnetPos = new THREE.Vector3(drone.pos.x, drone.pos.y, drone.pos.z - MAGNET_ATTACH_OFFSET_Z);
     for (const obj of obstacles) {
         // Захватываем перетаскиваемые объекты или специальные грузики
         if (obj.userData?.draggable || isCargoObject(obj)) {
-            const planarDistance = Math.hypot(magnetPos.x - obj.position.x, magnetPos.y - obj.position.y);
-            const verticalDistance = Math.abs(magnetPos.z - obj.position.z);
+            const planarDistance = Math.hypot(drone.pos.x - obj.position.x, drone.pos.y - obj.position.y);
+            const verticalDistance = Math.abs(drone.pos.z + mountHeight - obj.position.z - gripHeight(obj));
             if (planarDistance <= MAGNET_CAPTURE_RADIUS_XY && verticalDistance <= MAGNET_CAPTURE_HEIGHT) {
                 drone.magnetGripper.attachedObjectId = obj.uuid;
                 obj.userData.attachedToDrone = drone.id;

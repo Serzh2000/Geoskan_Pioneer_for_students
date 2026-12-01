@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { createTrainingTerrain } from '../public/modules/environment/training/mesh.js';
+import { createRailwayMesh, createRoadMesh } from '../public/modules/environment/obstacles/linear.js';
 import { trainingHeightAt } from '../public/modules/environment/training/world-plan.js';
 import type { TrainingLayout, TrainingProfile } from '../public/modules/environment/training/layout.js';
 import { createCityBlockMesh, createCityHouseMesh } from '../public/modules/environment/obstacles/buildings/city-blocks.js';
@@ -70,6 +71,17 @@ function distanceToPath(poly: Pt[], path: Pt[]): number {
 }
 
 describe('city buildings', () => {
+    it('a railway and a road are a handful of meshes, not a mesh per sleeper or dash (the slow part of building a map)', () => {
+        const meshes = (g: THREE.Object3D) => { let n = 0; g.traverse(o => { if ((o as THREE.Mesh).isMesh) n++; }); return n; };
+        const line = (length: number) => [0, .5, 1].map(t => ({ x: -length / 2 + t * length, y: Math.sin(t * 3) * 20, z: 0 }));
+        const rail = createRailwayMesh({ points: line(600) }), road = createRoadMesh({ points: line(300), roadWidth: 7 });
+        expect(meshes(rail)).toBeLessThanOrEqual(4);
+        expect(meshes(road)).toBeLessThanOrEqual(4);
+        // Колея 1520 мм: рельсы по обе стороны оси на 0.76-0.8 м.
+        const box = new THREE.Box3().setFromObject(createRailwayMesh({ points: [{ x: 0, y: 0, z: 0 }, { x: 0, y: 40, z: 0 }] }));
+        expect(box.max.x - box.min.x).toBeGreaterThan(2.6);
+    });
+
     const cases: Array<[TrainingProfile, number]> = [['city', 1], ['city', 7], ['city', 20261009], ['urban', 7], ['mixed', 11], ['hills', 9]];
 
     it.each(cases)('%s seed %i: buildings do not intersect each other or roads, and stand on the ground', (profile, seed) => {
@@ -125,14 +137,16 @@ describe('city buildings', () => {
                 const box = new THREE.Box3().setFromObject(block);
                 expect(box.max.z).toBeGreaterThan(.45 + floors * spec.floorHeight);
                 expect(box.min.z).toBeGreaterThanOrEqual(-.3);
-                // Дверь: стена цвета двери от порога (0.45 м, уровень цоколя) до 2.2 м над ним.
-                const door = new THREE.Color(0x2c3a45), colors = (block.getObjectByName('Фасад') as THREE.Mesh).geometry.attributes;
-                let lo = Infinity, hi = -Infinity;
-                for (let i = 0; i < colors.color.count; i++) {
-                    if (Math.abs(colors.color.getX(i) - door.r) + Math.abs(colors.color.getY(i) - door.g) + Math.abs(colors.color.getZ(i) - door.b) < 1e-3) { lo = Math.min(lo, colors.position.getZ(i)); hi = Math.max(hi, colors.position.getZ(i)); }
+                const mesh = block.getObjectByName('door') as THREE.Mesh;
+                const positions = mesh.geometry.getAttribute('position');
+                const door = new THREE.Box3(), point = new THREE.Vector3();
+                for (let i = 0; i < positions.count; i++) {
+                    point.fromBufferAttribute(positions, i);
+                    if (point.z < .45 + spec.floorHeight) door.expandByPoint(point);
                 }
-                expect(lo).toBeCloseTo(.45, 2);
-                expect(hi - lo).toBeGreaterThan(2.1);
+                expect(door.min.z).toBeCloseTo(.45, 2);
+                expect(door.max.z - door.min.z).toBeGreaterThan(2.1);
+                expect(door.max.y).toBeLessThan(0);
             }
         }
         for (const [variant, spec] of HOUSE_SPECS.entries()) {
@@ -143,15 +157,16 @@ describe('city buildings', () => {
         }
     });
 
-    it('far stand-in and draw cost: three meshes per house, shared geometry for equal houses', () => {
+    it('far stand-in and draw cost: one mesh per material, shared geometry for equal houses', () => {
         const a = createCityHouseMesh({ variant: 1, seed: 2 }), b = createCityHouseMesh({ variant: 1, seed: 2 });
         const meshes = (g: THREE.Object3D) => { const out: THREE.Mesh[] = []; g.traverse(n => { if ((n as THREE.Mesh).isMesh && !n.userData.lodProxy) out.push(n as THREE.Mesh); }); return out; };
-        expect(meshes(a).length).toBeLessThanOrEqual(3);
+        expect(meshes(a).length).toBeLessThanOrEqual(10);
+        expect(new Set(meshes(a).map(m => (m.material as THREE.Material).name)).size).toBe(meshes(a).length);
         expect(meshes(a)[0].geometry).toBe(meshes(b)[0].geometry);
         expect(a.userData.lodProxy).toBeDefined();
     });
 
-    describe('collider matches the visible shape (5 buildings, tolerance 0.2 m)', () => {
+    describe('collider matches the visible shape (tolerance 0.2 m)', () => {
         const picks: Array<['block' | 'house', number, number]> = [['block', 0, 9], ['block', 1, 5], ['block', 3, 7], ['house', 0, 0], ['house', 2, 0], ['house', 1, 0], ['block', 4, 14]];
         const make = (kind: string, variant: number, floors: number) => kind === 'block' ? createCityBlockMesh({ variant, floors, seed: 1 }) : createCityHouseMesh({ variant, seed: 1 });
 
@@ -166,24 +181,30 @@ describe('city buildings', () => {
             group.traverse(node => {
                 const mesh = node as THREE.Mesh;
                 if (!mesh.isMesh || mesh.userData.lodProxy) return;
-                const pos = mesh.geometry.attributes.position;
-                for (let i = 0; i < pos.count; i += 3) surface.push(new THREE.Triangle(new THREE.Vector3().fromBufferAttribute(pos, i), new THREE.Vector3().fromBufferAttribute(pos, i + 1), new THREE.Vector3().fromBufferAttribute(pos, i + 2)));
+                const pos = mesh.geometry.attributes.position, index = mesh.geometry.getIndex();
+                const vertex = (i: number) => new THREE.Vector3().fromBufferAttribute(pos, index ? index.getX(i) : i);
+                for (let i = 0; i < (index?.count ?? pos.count); i += 3) {
+                    surface.push(new THREE.Triangle(vertex(i), vertex(i + 1), vertex(i + 2)));
+                }
                 for (let i = 0; i < pos.count; i++) {
                     v.fromBufferAttribute(pos, i);
-                    // Тонкая внешняя мелочь (антенны, перекладины) твёрдой не считается; всё остальное обязано быть внутри коллайдера.
                     if (distToBoxes(v) > .2) throw new Error(`${kind} ${variant}: vertex ${v.toArray()} is ${distToBoxes(v)} outside the collider`);
                 }
             });
             // Обратное направление: грань коллайдера, обращённая наружу, не уходит от видимой поверхности больше чем на 0.2 м.
             const closest = new THREE.Vector3();
             let worst = 0;
-            for (const b of boxes) for (let n = 0; n < 40; n++) {
-                const p = new THREE.Vector3(b[0] + (b[3] - b[0]) * Math.random(), b[1] + (b[4] - b[1]) * Math.random(), b[2] + (b[5] - b[2]) * Math.random());
-                const face = n % 6, axis = face >> 1, sign = face & 1 ? 1 : -1;
+            const samples = [.09, .5, .91];
+            for (const b of boxes) for (let face = 0; face < 6; face++) for (const u of samples) for (const w of samples) {
+                const axis = face >> 1, sign = face & 1 ? 1 : -1;
+                const i = (axis + 1) % 3, j = (axis + 2) % 3;
+                const p = new THREE.Vector3();
                 p.setComponent(axis, sign > 0 ? b[3 + axis] : b[axis]);
+                p.setComponent(i, b[i] + (b[3 + i] - b[i]) * u);
+                p.setComponent(j, b[j] + (b[3 + j] - b[j]) * w);
                 // Грань, за которой сразу другая коробка, внутри дома: к видимой поверхности её не сравнивают.
                 const out = p.clone(); out.setComponent(axis, p.getComponent(axis) + sign * 1e-3);
-                if (boxes.some(o => out.x > o[0] && out.x < o[3] && out.y > o[1] && out.y < o[4] && out.z > o[2] && out.z < o[5])) continue;
+                if (boxes.some(o => out.x >= o[0] && out.x <= o[3] && out.y >= o[1] && out.y <= o[4] && out.z >= o[2] && out.z <= o[5])) continue;
                 if (p.z < 0) continue;
                 let best = Infinity;
                 for (const t of surface) { t.closestPointToPoint(p, closest); best = Math.min(best, closest.distanceTo(p)); if (best < .05) break; }
@@ -194,14 +215,19 @@ describe('city buildings', () => {
 
         it('the drone is stopped by a wall and by the eave of a pitched roof, and flies freely beside and above them', () => {
             const house = createCityHouseMesh({ variant: 0, seed: 1 });
+            house.position.set(10, 20, 2);
+            house.rotation.z = Math.PI / 3;
             house.updateMatrixWorld(true);
-            const hit = (x: number, y: number, z: number) => obstacleHasCollision(house, [new THREE.Vector3(x, y, z)]);
+            const hit = (x: number, y: number, z: number) => obstacleHasCollision(house, [house.localToWorld(new THREE.Vector3(x, y, z))]);
             const spec = HOUSE_SPECS[0];
-            expect(hit(0, 0, 1.2)).toBe(true);                                // внутри стены
-            expect(hit(0, -spec.depth / 2 - .1, 1.2)).toBe(true);             // в радиусе дрона от стены
-            expect(hit(0, -spec.depth / 2 - .5, 1.2)).toBe(false);            // рядом с домом
-            expect(hit(0, 0, .45 + 2.8 + 1.9 + .5)).toBe(false);              // над коньком
-            expect(hit(0, -spec.depth / 2 - .1, .45 + 2.8 + 1.2)).toBe(false);   // над карнизом, под "невидимой" стеной коробки по коньку
+            const front = -spec.depth / 2;
+            expect(hit(0, 0, 1.2)).toBe(true);
+            expect(hit(0, front - .1, 1.2)).toBe(true);
+            expect(hit(0, front - .5, 1.2)).toBe(false);
+            expect(hit(0, 0, house.userData.buildingHeight + .5)).toBe(false);
+            // У ската поодаль от фронтона над входом.
+            expect(hit(1.5, front - .1, 3.75)).toBe(true);
+            expect(hit(1.5, front - .1, 4.45)).toBe(false);
         });
     });
 });

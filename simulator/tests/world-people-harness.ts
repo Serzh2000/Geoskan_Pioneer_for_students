@@ -1,32 +1,33 @@
 import * as THREE from 'three';
-import { generateTrainingLayout, type TrainingLayout, type TrainingProp } from '../public/modules/environment/training/layout.js';
+import { generateTrainingLayout, type TrainingLayout } from '../public/modules/environment/training/layout.js';
 import { trainingHeightAt } from '../public/modules/environment/training/world-plan.js';
-import { distanceToWaterBodies } from '../public/modules/environment/training/geography.js';
-import { buildRoadGraph, findRoute } from '../public/modules/world/roads.js';
+import { distanceToPolygon, distanceToWaterBodies, insidePolygon } from '../public/modules/environment/training/geography.js';
+import { buildRoadGraph } from '../public/modules/world/roads.js';
 import { findPoliceSite, findStationSite, planIncidents } from '../public/modules/world/incidents.js';
+import { createServiceParking, serviceParkingRoute } from '../public/modules/world/service-parking.js';
 import { createWorldServices, type Incident, type Responder } from '../public/modules/world/services.js';
 import { droneHull, resetMailbox, sendMessage, SERVICE_HULLS } from '../public/modules/world/mailbox.js';
 import { createFireCrew, createPoliceCrew, createRepairCrew, type Crew, type CrewState, type PoliceCrew } from '../public/modules/world/crews.js';
+import { solidsOf, type Solid } from '../public/modules/world/pedestrian-obstacles.js';
 
 /** Solid things a person can not walk through (street furniture and flat pads are not). */
-const SOLID: ReadonlyArray<TrainingProp['type']> = ['tree', 'building', 'house', 'warehouse', 'station', 'water-tower', 'barn', 'silo', 'church', 'fire-station',
-    'police-station', 'school', 'hospital', 'restaurant', 'mall', 'office', 'gas-station', 'hangar', 'greenhouse', 'power-pylon', 'containers', 'rocks', 'solar', 'gantry-crane'];
-const SOLID_SHRINK = .85;   // radii are conservative envelopes of the meshes
-
-const solidCache = new WeakMap<TrainingLayout, Map<string, TrainingProp[]>>();
-export function solidAt(layout: TrainingLayout, x: number, y: number, margin = 0): TrainingProp | null {
+const solidCache = new WeakMap<TrainingLayout, Map<string, Solid[]>>();
+export function solidAt(layout: TrainingLayout, x: number, y: number, margin = 0): Solid | null {
     let grid = solidCache.get(layout);
     if (!grid) {
         grid = new Map();
-        for (const o of layout.objects) if (SOLID.includes(o.type)) {
-            const r = o.radius + 2;
+        for (const o of solidsOf(layout)) {
+            const r = o.r + 2;
             for (let cx = Math.floor((o.x - r) / 16); cx <= Math.floor((o.x + r) / 16); cx++) for (let cy = Math.floor((o.y - r) / 16); cy <= Math.floor((o.y + r) / 16); cy++) {
                 const key = `${cx},${cy}`; (grid.get(key) ?? grid.set(key, []).get(key)!).push(o);
             }
         }
         solidCache.set(layout, grid);
     }
-    for (const o of grid.get(`${Math.floor(x / 16)},${Math.floor(y / 16)}`) ?? []) if (Math.hypot(o.x - x, o.y - y) < o.radius * SOLID_SHRINK + margin) return o;
+    for (const o of grid.get(`${Math.floor(x / 16)},${Math.floor(y / 16)}`) ?? []) {
+        if (Math.hypot(o.x - x, o.y - y) >= o.r + margin) continue;
+        if (!o.points || insidePolygon({ x, y }, o.points) || (margin > 0 && distanceToPolygon({ x, y }, o.points) < margin)) return o;
+    }
     return null;
 }
 export function inWater(layout: TrainingLayout, x: number, y: number): boolean { return distanceToWaterBodies(layout, { x, y }) < .2; }
@@ -39,25 +40,19 @@ export function makeCrewWorld(layout: TrainingLayout) {
     const graph = buildRoadGraph(layout.paths);
     const incidents: Incident[] = planIncidents(layout).map(i => ({ ...i, startAt: 0 }));
     const fireSite = findStationSite(layout)!, policeSite = findPoliceSite(layout)!;
-    const park = (s: { x: number; y: number; rotation: number }, bay: number, depth: number) => {
-        const f = { x: Math.sin(s.rotation), y: -Math.cos(s.rotation) }, r = { x: Math.cos(s.rotation), y: Math.sin(s.rotation) };
-        return { x: s.x + f.x * depth + r.x * bay, y: s.y + f.y * depth + r.y * bay, heading: Math.atan2(f.y, f.x) };
-    };
+    const { bays, stationDoor } = createServiceParking(layout);
     const services = createWorldServices({
         incidents,
-        homes: { fire: park(fireSite, 0, 7.6), repair: park(fireSite, -6.5, 7.6), police: park(policeSite, -2.4, 8) },
-        route: (from, to) => findRoute(graph, from, to)
+        homes: Object.fromEntries(bays.map(bay => [bay.kind, bay.home])),
+        route: (from, to) => serviceParkingRoute(graph, bays, from, to)
     });
     const root = new THREE.Group();
     const state: CrewState = { fireScale: 1, wireFixed: false, wireZ: 10 };
     const crews: Crew[] = []; let police: PoliceCrew | null = null;
-    const f = { x: Math.sin(policeSite.rotation), y: -Math.cos(policeSite.rotation) };
-    const stationDoor = { x: policeSite.x + f.x * 6.2 + Math.cos(policeSite.rotation) * 6, y: policeSite.y + f.y * 6.2 + Math.sin(policeSite.rotation) * 6 };
     for (const responder of services.responders) {
         const host = {
             root, layout, responder, truck: new THREE.Group(), incidents, state,
             groundAt: (x: number, y: number) => trainingHeightAt(layout, x, y),
-            propAt: (x: number, y: number) => { const o = layout.objects.find(p => (p.type === 'building' || p.type === 'house') && Math.hypot(p.x - x, p.y - y) < 2); return o ? { x: o.x, y: o.y, rotation: o.rotation ?? 0, radius: o.radius } : null; },
             stationDoor
         };
         if (responder.kind === 'fire') crews.push(createFireCrew(host));

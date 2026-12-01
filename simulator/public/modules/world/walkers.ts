@@ -1,4 +1,6 @@
 import { placePerson, poseNow, type Person, type PoseMode } from './actors.js';
+import { clipWalkStep, outsideSolids, type Solid } from './pedestrian-obstacles.js';
+export type { Solid } from './pedestrian-obstacles.js';
 
 /*
  * Kinematics and gait of a walking person. Everything that moves a figure around the city (crews, pedestrians) goes
@@ -14,8 +16,12 @@ export const TURN_RATE = 5;                 // rad/s, the most a body can swing 
 const ACCEL = 2.2, DECEL = 3.2;             // m/s^2
 const RUN_ABOVE = 2.3, WALK_BELOW = 2.0;    // hysteresis between the two gaits (m/s)
 
-export type Solid = { x: number; y: number; r: number };
-export const angleDiff = (a: number, b: number) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
+export const angleDiff = (a: number, b: number) => {
+    const difference = b - a;
+    if (difference >= -Math.PI && difference <= Math.PI) return difference;
+    const turn = 2 * Math.PI;
+    return difference - turn * Math.round(difference / turn);
+};
 export const turnToward = (heading: number, wanted: number, dt: number, rate = TURN_RATE) =>
     heading + Math.max(-rate * dt, Math.min(rate * dt, angleDiff(heading, wanted)));
 
@@ -28,9 +34,10 @@ export const turnToward = (heading: number, wanted: number, dt: number, rate = T
 export class Gait {
     private mode: PoseMode = 'idle';
     private idleTime = 0;
+    private seatHeight: number | undefined;
     constructor(readonly person: Person) { person.root.userData.personRef = person; }
 
-    update(dt: number, speed: number, still: PoseMode = 'idle', carry = false) {
+    update(dt: number, speed: number, still: PoseMode = 'idle', carry = false, seatHeight?: number, distance?: number) {
         const p = this.person;
         let mode: PoseMode = still;
         if (speed > .08) mode = (this.mode === 'run' ? speed > WALK_BELOW : speed > RUN_ABOVE) ? 'run' : carry ? 'carry' : 'walk';
@@ -42,7 +49,8 @@ export class Gait {
         }
         this.idleTime = 0;
         this.mode = mode;
-        poseNow(p, mode, dt, 1);
+        if (seatHeight !== undefined || p.motion.w.sit < .002) this.seatHeight = seatHeight;
+        poseNow(p, mode, dt, 1, this.seatHeight, distance);
     }
 }
 
@@ -77,7 +85,9 @@ export class Mover {
 
     /** Puts the figure down (it is hidden or has just been created: this is not a movement). */
     reset(x: number, y: number, heading = this.heading) {
-        this.x = x; this.y = y; this.heading = heading; this.speed = 0; this.covered = 0;
+        const spawn = outsideSolids({ x, y }, this.solids);
+        this.x = spawn.x; this.y = spawn.y; this.heading = heading; this.speed = 0; this.covered = 0;
+        this.blocked = false; this.pressed = 0; this.lost = null;
         this.apply(0, 'idle', false);
     }
 
@@ -99,8 +109,9 @@ export class Mover {
         if (this.speed < .01 && top === 0) this.speed = 0;
         if (this.blocked) { this.speed = 0; this.pressed -= dt; if (this.pressed <= 0) this.blocked = false; }
         const move = this.speed * dt, fromX = this.x, fromY = this.y;
-        this.x += Math.cos(this.heading) * move; this.y += Math.sin(this.heading) * move;
-        this.pushOut();
+        const target = clipWalkStep({ x: fromX, y: fromY },
+            { x: fromX + Math.cos(this.heading) * move, y: fromY + Math.sin(this.heading) * move }, this.solids);
+        this.x = target.x; this.y = target.y;
         // Pushing against a wall without getting anywhere: stop walking on the spot instead of marching in place.
         const got = Math.hypot(this.x - fromX, this.y - fromY);
         if (this.speed > .08 && got < this.speed * dt * .25) { this.pressed += dt; if (this.pressed > .5) { this.blocked = true; this.pressed = 1.5; this.speed = 0; this.lost = { x: goal.x, y: goal.y }; } }
@@ -109,15 +120,6 @@ export class Mover {
         this.covered += (got / dt - this.covered) * Math.min(1, dt * 12);
         this.apply(dt, o.still ?? 'idle', !!o.carry, Math.min(this.speed, this.covered));
         return remaining;
-    }
-
-    private pushOut() {
-        for (const s of this.solids) {
-            const dx = this.x - s.x, dy = this.y - s.y, d = Math.hypot(dx, dy);
-            if (d >= s.r) continue;
-            const k = d > 1e-6 ? s.r / d : 0;
-            if (k) { this.x = s.x + dx * k; this.y = s.y + dy * k; } else this.x = s.x + s.r;
-        }
     }
 
     private apply(dt: number, still: PoseMode, carry: boolean, gaitSpeed = this.speed) {

@@ -69,12 +69,14 @@ export interface UICallbacks {
             markerDictionary?: string;
             value?: string;
             pointsText?: string;
+            points?: AddObjectOptions['points'];
             metaLines?: string[];
             label?: string;
             presetName?: string;
             depth?: number;
             parentId?: string;
-            presetSlot?: number;
+            presetObjectId?: string;
+            presetObjectIds?: string[];
             childCount?: number;
             pointCount?: number;
             closed?: boolean;

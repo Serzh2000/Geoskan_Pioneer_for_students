@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { OV2640_SPEC, applyCameraSpec } from './camera-specs.js';
+import { DRONE_CAMERA_NEAR, OV2640_SPEC, applyCameraSpec } from './camera-specs.js';
+import { pioneerAssetSpace } from './asset-space.js';
 
 /*
  * The ESP32 camera module on the optical-flow board.
@@ -12,9 +13,10 @@ import { OV2640_SPEC, applyCameraSpec } from './camera-specs.js';
  * (fpv_camera: FPV view, Camera.get_frame / get_cv_frame) looks from.
  */
 
-const PLUG_TRAVEL = 0.06;      // scene units (2 per metre): 3 cm below the headers
+const PLUG_TRAVEL = 0.06;      // asset coordinates: 3 cm below the headers
 const PLUG_SECONDS = 0.7;
-const CAMERA_FOV = 80;
+// The optimized GLB can drop empty nodes. Keep the exported lens pivot from pioneer-basic.json.
+const EXPORTED_LENS_PIVOT = new THREE.Vector3(-0.00106, 0.16010, 0.067012);
 
 type Esp32State = {
     node: THREE.Object3D;
@@ -29,9 +31,10 @@ function stateOf(model: THREE.Object3D): Esp32State | null {
 
 /** Called once the GLB is attached: registers the module and the lens camera. */
 export function setupEsp32Module(model: THREE.Object3D, instance: THREE.Object3D) {
+    const assembly = pioneerAssetSpace(model);
     const node = instance.getObjectByName('esp32_module');
     if (node && node.children.length > 0) {
-        model.add(node);
+        assembly.add(node);
         node.visible = false;
         model.userData.esp32 = { node, base: node.position.clone(), progress: 0, target: 0 } satisfies Esp32State;
         applyPose(stateOf(model)!);
@@ -41,16 +44,16 @@ export function setupEsp32Module(model: THREE.Object3D, instance: THREE.Object3D
     // working for Lua too; the Blender asset has no camera object of its own.
     if (!model.getObjectByName('fpv_camera')) {
         const lens = instance.getObjectByName('esp32_camera');
-        const camera = new THREE.PerspectiveCamera(CAMERA_FOV, 16 / 9, 0.01, 1000);
+        const camera = new THREE.PerspectiveCamera(OV2640_SPEC.vfov, OV2640_SPEC.width / OV2640_SPEC.height, DRONE_CAMERA_NEAR, 1000);
         camera.name = 'fpv_camera';
         // Камера модуля ESP32 - OV2640: 640x480, 56° x 44° (drone-model/camera-specs.ts).
         applyCameraSpec(camera, OV2640_SPEC);
-        camera.position.copy(lens?.position ?? new THREE.Vector3(0, 0.16, 0.07));
+        camera.position.copy(lens ? lens.getWorldPosition(new THREE.Vector3()) : EXPORTED_LENS_PIVOT);
         camera.position.y += 0.004; // just in front of the glass
         camera.up.set(0, 0, 1);
         // Forward (+Y) with the same slight downward tilt as before.
         camera.lookAt(camera.position.clone().add(new THREE.Vector3(0, 1, -0.1)));
-        model.add(camera);
+        assembly.add(camera);
     }
 }
 

@@ -165,9 +165,13 @@ export function ribbonPattern(o: RibbonOptions): Pattern {
             ribs.push({ foot: p, end: { x: p.x + dir.x * length, y: p.y + dir.y * length } });
             s += o.spacing[0] + random() * (o.spacing[1] - o.spacing[0]);
         }
+        // Без задней улицы рёбра не остаются тупиками: соседние замыкаются попарно переулком (петля), непарное последнее не строится.
+        const back = ladder && ribs.length >= 3;
+        if (!back && ribs.length % 2) ribs.pop();
         ribs.forEach((rib, i) => roads.push({ id: `${o.id}-rib${side > 0 ? 'a' : 'b'}${i}`, kind: 'road', hierarchy, width: ROAD_WIDTH[hierarchy], points: [rib.foot, rib.end], label: 'Улица' }));
-        if (ladder && ribs.length >= 3) roads.push({ id: `${o.id}-back${side > 0 ? 'a' : 'b'}`, kind: 'road', hierarchy: 'lane', width: ROAD_WIDTH.lane, points: ribs.map(r => r.end), label: 'Задняя улица' });
-        for (let i = 0; i + 1 < ribs.length; i++) if (ladder) cells.push(makeCell([ribs[i].foot, ribs[i + 1].foot, ribs[i + 1].end, ribs[i].end]));
+        if (back) roads.push({ id: `${o.id}-back${side > 0 ? 'a' : 'b'}`, kind: 'road', hierarchy: 'lane', width: ROAD_WIDTH.lane, points: ribs.map(r => r.end), label: 'Задняя улица' });
+        else for (let i = 0; i + 1 < ribs.length; i += 2) roads.push({ id: `${o.id}-ribloop${side > 0 ? 'a' : 'b'}${i}`, kind: 'road', hierarchy: 'lane', width: ROAD_WIDTH.lane, points: [ribs[i].end, ribs[i + 1].end], label: 'Переулок' });
+        for (let i = 0; i + 1 < ribs.length; i++) if (back || i % 2 === 0) cells.push(makeCell([ribs[i].foot, ribs[i + 1].foot, ribs[i + 1].end, ribs[i].end]));
     }
     const span = Array.from({ length: 9 }, (_, i) => pointAtLength(o.main, o.s0 + (s1 - o.s0) * i / 8).p);
     const xs = roads.flatMap(r => r.points.map(p => p.x)).concat(span.map(p => p.x)), ys = roads.flatMap(r => r.points.map(p => p.y)).concat(span.map(p => p.y));

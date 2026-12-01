@@ -1,7 +1,6 @@
 import { generateTrainingLayout, TRAINING_PROFILES } from '../public/modules/environment/training/layout.js';
 import { distanceToWater, trainingHeightAt } from '../public/modules/environment/training/world-plan.js';
-import { distanceToPath } from '../public/modules/environment/training/geography.js';
-import { spacingViolations } from './helpers/layout-rules.js';
+import { clearOfPath, spacingViolations } from './helpers/layout-rules.js';
 
 describe('Reproducible training terrain', () => {
     test.each(TRAINING_PROFILES)('%s is repeatable and reserves a clear route and start volume', profile => {
@@ -51,9 +50,11 @@ describe('Reproducible training terrain', () => {
             expect(distanceToWater(layout,prop)).toBeGreaterThanOrEqual(prop.radius+2);
             for (const path of layout.paths) {
                 if(prop.type==='station' && path.id==='station-walk') {
-                    // The pedestrian approach ends outside the actual 7.3 m deep station shell.
-                    expect(prop.y-path.points[path.points.length-1].y).toBeGreaterThan(7.3*prop.scale/2);
-                } else expect(distanceToPath(prop,path.points)).toBeGreaterThanOrEqual(prop.radius+path.width/2+.6);
+                    // The pedestrian approach ends outside the actual 7.3 m deep station shell (on the town side: south, or north on a flipped map).
+                    expect((prop.y-path.points[path.points.length-1].y)*(layout.flip ?? 1)).toBeGreaterThan(7.3*prop.scale/2);
+                } else if (!layout.town?.parcels.some(parcel => parcel.owner === prop && parcel.pathId === path.id)) {
+                    expect([prop.type, path.id, clearOfPath(prop, path)]).toEqual([prop.type, path.id, true]);
+                }
             }
         }
         for (let y=-layout.size/2;y<=layout.size/2;y+=2) {

@@ -1,9 +1,10 @@
 import * as THREE from 'three';
+import { clipPolygon, polygonBounds } from './decal-geometry.js';
 import { grassTexture, TILE_GRASS } from '../ground/surface-textures.js';
-import { GROUND_LAYER_Z } from '../ground/layers.js';
+import { GROUND_LAYER_Z, applyGroundLayer } from '../ground/layers.js';
 import { trainingHeightAt } from './world-plan.js';
 import type { TrainingLayout } from './layout.js';
-import { WaterProbe, type Point2 } from './geography.js';
+import { WaterProbe, type Box, type Point2 } from './geography.js';
 
 /*
  * Рельеф и окружение карты.
@@ -50,15 +51,60 @@ let skirtMaterial: THREE.MeshStandardMaterial | null = null;
 const materials = () => {
     if (!terrainMaterial) {
         const map = grassTexture();
-        // Ранг 0: без смещения. Базовая плита арены (ground.ts, z = 0) сама отодвинута назад polygonOffset +1, поэтому рельеф
-        // всегда над ней на любой дальности, а все слои выше (ранги 1..7) тянутся к камере сильнее рельефа.
-        terrainMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, side: THREE.DoubleSide, map });
+        // Рельеф лежит между плитой арены и декоративными слоями (ground/layers.ts).
+        terrainMaterial = applyGroundLayer(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, side: THREE.DoubleSide, map }), 'terrain');
         skirtMaterial = new THREE.MeshStandardMaterial({ color: GRASS, roughness: 1, map });
     }
     return { terrain: terrainMaterial, skirt: skirtMaterial! };
 };
 
-export function buildTerrain(layout: TrainingLayout): THREE.Mesh {
+export type TerrainMesh = ReturnType<typeof terrainSurface>;
+export type TerrainPoint = Point2 & { z: number };
+
+export function terrainSurface(mesh: THREE.Mesh<THREE.PlaneGeometry>) {
+    const { width, widthSegments } = mesh.geometry.parameters;
+    const position = mesh.geometry.attributes.position;
+    const step = width / widthSegments, half = width / 2, row = widthSegments + 1;
+    return {
+        mesh, step, half, count: widthSegments,
+        point(i: number, j: number): TerrainPoint {
+            const n = j * row + i;
+            return { x: position.getX(n), y: position.getY(n), z: position.getZ(n) };
+        },
+        outside(box: Box) {
+            return box.x0 < -half || box.x1 > half || box.y0 < -half || box.y1 > half;
+        },
+        maxHeight(points: Point2[]) {
+            let max = -Infinity;
+            for (const patch of terrainTriangles(this, points)) for (const p of patch) max = Math.max(max, p.z);
+            return max;
+        }
+    };
+}
+
+/** Partition a footprint on the exact diagonals and vertex heights of the rendered terrain grid. */
+export function* terrainTriangles(terrain: TerrainMesh, points: Point2[]): Generator<TerrainPoint[]> {
+    const box = polygonBounds(points), { half, step, count } = terrain;
+    const index = (m: number) => Math.max(0, Math.min(count - 1, Math.floor(m / step)));
+    for (let j = index(half - box.y1); j <= index(half - box.y0); j++) {
+        for (let i = index(box.x0 + half); i <= index(box.x1 + half); i++) {
+            const a = terrain.point(i, j), b = terrain.point(i, j + 1), c = terrain.point(i + 1, j + 1), d = terrain.point(i + 1, j);
+            for (const triangle of [[a, b, d], [b, c, d]]) {
+                const poly = clipPolygon(points, triangle);
+                if (!poly.length) continue;
+                const [p, q, r] = triangle, ux = q.x - p.x, uy = q.y - p.y, vx = r.x - p.x, vy = r.y - p.y;
+                const det = ux * vy - uy * vx;
+                yield poly.map(({ x, y }) => {
+                    const wx = x - p.x, wy = y - p.y;
+                    const z = p.z + ((wx * vy - wy * vx) * (q.z - p.z) + (ux * wy - uy * wx) * (r.z - p.z)) / det;
+                    return { x, y, z };
+                });
+            }
+        }
+    }
+}
+
+export function buildTerrain(layout: TrainingLayout): THREE.Mesh<THREE.PlaneGeometry> {
     const resolution = Math.ceil(layout.size / (layout.landforms.length ? 4 : 12)), probe = new WaterProbe(layout.water, layout.size);
     const geometry = new THREE.PlaneGeometry(layout.size, layout.size, resolution, resolution);
     const position = geometry.attributes.position, uv = geometry.attributes.uv, colors = new Float32Array(position.count * 3), c = new THREE.Color();

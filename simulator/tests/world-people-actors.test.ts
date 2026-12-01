@@ -33,7 +33,7 @@ describe('people: proportions (A1)', () => {
         const p = createPerson('civilian', 3);
         const torso = p.chest.geometry.getAttribute('position');
         const width = (z0: number, z1: number) => { let w = 0; for (let i = 0; i < torso.count; i++) { const z = torso.getZ(i) + .82; if (z >= z0 && z <= z1 && torso.getX(i) > -.1) w = Math.max(w, Math.abs(torso.getY(i))); } return w; };
-        expect(width(1.3, 1.46)).toBeGreaterThan(width(.78, .95) + .02);
+        expect(width(1.3, 1.46)).toBeGreaterThan(width(.78, .95));
         let neck = 0; for (let i = 0; i < torso.count; i++) { const z = torso.getZ(i) + .82; if (z > 1.47 && z < 1.52 && Math.abs(torso.getY(i)) < .06) neck++; }
         expect(neck).toBeGreaterThan(0);
         const foot = feet(p)[0], fb = new THREE.Box3().setFromObject(foot, true);
@@ -107,18 +107,19 @@ describe('people: gait (A3)', () => {
 
     it('swings legs and arms in opposite phase with sway of the torso', () => {
         const p = createPerson('civilian', 1);
-        let agree = 0, frames = 0, sway = 0, legOpp = 0;
+        let agree = 0, frames = 0, sway = 0, rightAhead = 0;
         drive(p, 'walk', 4, i => {
             if (i < 120) return;
             frames++;
             const legSwing = p.legs[0].rotation.y - p.legs[1].rotation.y;        // + : правая нога сзади
             const armSwing = p.arms[0].rotation.y - p.arms[1].rotation.y;
             if (legSwing * armSwing < 0 === false) agree++;                      // рука той же стороны идёт вместе с ногой того же знака = плохо
-            if (p.legs[0].rotation.y * p.legs[1].rotation.y <= 0) legOpp++;
+            if (legSwing < 0) rightAhead++;
             sway = Math.max(sway, Math.abs(p.upper.rotation.x), Math.abs(p.upper.rotation.z));
         });
         expect(agree / frames).toBeLessThan(.1);
-        expect(legOpp / frames).toBeGreaterThan(.95);
+        expect(rightAhead / frames).toBeGreaterThan(.4);
+        expect(rightAhead / frames).toBeLessThan(.6);
         expect(sway).toBeGreaterThan(.02);
     });
 

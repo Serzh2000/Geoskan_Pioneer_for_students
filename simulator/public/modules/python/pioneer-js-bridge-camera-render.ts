@@ -5,6 +5,7 @@ import { reportCameraBridgeDebug, resolveConnectedCameraFeed } from './pioneer-j
 import { detectVisibleMarkers, lastMarkerFrame, sealMarkerFrame } from './marker-detection.js';
 import { cameraViewsByDrone } from './pioneer-js-bridge-camera-shared.js';
 import { bottomCameraOf } from '../drone/camera-views.js';
+import { updateLandscapeRange } from '../scene/core/quality.js';
 import { captureSizeOf } from '../drone-model/camera-specs.js';
 import { hasRadxaModule, radxaCameraOf } from '../drone-model/radxa-module.js';
 import { renderWithoutEditorOverlays } from '../scene/core/editor-overlays.js';
@@ -77,6 +78,7 @@ function renderDroneFpvFrame(droneId: string): HTMLCanvasElement | null {
     }
 
     // Формат кадра у каждой камеры свой: OV2640 и Radxa 8M 219 - 640x480, прежние камеры - 640x360.
+    updateLandscapeRange(fpvCamera,scene);
     const captureSize = captureSizeOf(fpvCamera);
     syncCaptureRendererSize(renderer, captureSize.width, captureSize.height);
     const canvas = renderer.domElement;

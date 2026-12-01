@@ -2,10 +2,16 @@ import * as THREE from 'three';
 import type { FreeFlyControls } from './FreeFlyControls.js';
 import type { DroneOrbitControls } from './DroneOrbitControls.js';
 import { getFreeCameraSubMode } from './camera-mode-state.js';
-import { groundOverview } from './ground-overview.js';
+import { fixedMapView, groundOverview } from './ground-overview.js';
+import { DRONE_DIMENSIONS } from '../../core/drone-dimensions.js';
+import { droneModelProfile } from '../../core/drone-models.js';
+import { DRONE_CAMERA_NEAR } from '../../drone-model/camera-specs.js';
+
+const largeMapSettings = new WeakMap<THREE.PerspectiveCamera, { radius:number; target:number }>();
 
 let lastCameraMode: string | null = null;
 let lastFreeSubMode: string | null = null;
+const initializedViews = new WeakSet<THREE.PerspectiveCamera>();
 // Следящая камера «Дрон»: где был дрон в прошлом кадре - фокус едет вместе с ним.
 const lastFollowedPosition = new THREE.Vector3();
 let followedDrone: THREE.Object3D | null = null;
@@ -15,6 +21,29 @@ function smoothing(rate: number, dt: number) {
     return 1 - Math.exp(-rate * Math.max(0, Math.min(dt, 0.1)));
 }
 
+function droneViewTarget(drone: THREE.Object3D) {
+    const { height } = DRONE_DIMENSIONS[droneModelProfile(drone.userData.droneModel).id];
+    const target = drone.position.clone();
+    target.z += height / 2;
+    return target;
+}
+
+function droneViewDistance(drone: THREE.Object3D, camera: THREE.PerspectiveCamera, widths: number) {
+    const { width, depth, height } = DRONE_DIMENSIONS[droneModelProfile(drone.userData.droneModel).id];
+    const halfFov = THREE.MathUtils.degToRad(camera.fov) / 2;
+    const centralThird = Math.atan(Math.tan(halfFov) * Math.min(1, camera.aspect) / 3);
+    const fitDistance = Math.hypot(width, depth, height) / (2 * Math.sin(centralThird));
+    return Math.max(width * widths, fitDistance);
+}
+
+function frameDroneOrbit(controls: DroneOrbitControls, camera: THREE.PerspectiveCamera, drone: THREE.Object3D, widths: number) {
+    controls.setTarget(droneViewTarget(drone), false, false);
+    controls.radius = droneViewDistance(drone, camera, widths);
+    controls.azimuth = Math.atan2(-2.8, 1.8);
+    controls.elevation = Math.PI / 6;
+    controls.update();
+}
+
 export function updateCamera(
     camera: THREE.PerspectiveCamera,
     droneMesh: THREE.Object3D | null,
@@ -22,20 +51,34 @@ export function updateCamera(
     mode: string,
     freeFlyControls?: FreeFlyControls,
     dt = 0,
-    environment?: THREE.Object3D
+    environment?: THREE.Object3D,
+    /** A zero-sized viewport or null (drawing held) defers the startup view. */
+    viewport?: HTMLElement | null
 ) {
     if (!camera) return;
+    const reach = fixedMapView(environment?.parent)?.reach;
+    const previous = largeMapSettings.get(camera);
+    if (reach && controls) {
+        if (!previous) largeMapSettings.set(camera, { radius: controls.maxRadius, target: controls.maxTargetDistance });
+        controls.maxRadius = reach * 3;
+        controls.maxTargetDistance = reach * 1.1;
+    } else if (previous) {
+        if (controls) { controls.maxRadius = previous.radius; controls.maxTargetDistance = previous.target; }
+        largeMapSettings.delete(camera);
+    }
     // Первый вызов (dt = 0) - сразу на место, дальше - плавно, одинаково при 30 и 144 кадрах/с.
     const frameDt = dt > 0 ? dt : 1;
 
+    const freeSubMode = getFreeCameraSubMode();
+    const isOrbit = mode === 'free' && freeSubMode === 'orbit';
     const desiredFov = mode === 'fpv' ? 75 : 50;
-    // Centimetre road/yard layers need more depth precision when viewing a whole district.
-    // Close drone cameras keep their short near plane so the airframe remains visible.
-    // Плоскость near растёт с высотой камеры (FPV) или с расстоянием до дрона (вид «Дрон»), но не выше 0.3 м: при фиксированных
-    // 0.025 шаг 24-битной глубины на 150-300 м около 6-20 см, и плоские слои карты (асфальт, разметка, заливки) мерцали.
-    // У самой земли (камера ниже 2.5 м) остаётся 0.025: корпус дрона и маркеры рядом не обрезаются.
-    const nearBase = mode === 'drone' && droneMesh ? camera.position.distanceTo(droneMesh.position) : camera.position.z;
-    const desiredNear = mode === 'fpv' || mode === 'drone' ? Math.min(.3, Math.max(.025, nearBase * .01)) : Math.max(.025, camera.position.z * .01);
+    // At altitude the orbit can still be centimetres from its subject. Keep it
+    // in front of the near plane while retaining depth precision in a wide view.
+    const nearBase = isOrbit ? Math.min(controls?.radius ?? Infinity, camera.position.z)
+        : mode === 'drone' && droneMesh ? camera.position.distanceTo(droneMesh.position) : camera.position.z;
+    const desiredNear = mode === 'fpv' ? DRONE_CAMERA_NEAR
+        : mode === 'drone' ? Math.min(.3, Math.max(.01, nearBase * .01))
+        : Math.max(.025, nearBase * .01);
     if (camera.fov !== desiredFov || camera.near !== desiredNear) {
         camera.fov = desiredFov;
         camera.near = desiredNear;
@@ -44,14 +87,18 @@ export function updateCamera(
 
     const overlay = document.getElementById('fpv-overlay');
     const isTransforming = (window as any).isTransforming || false;
-    const freeSubMode = getFreeCameraSubMode();
-    const isOrbit = mode === 'free' && freeSubMode === 'orbit';
     const isFlying = mode === 'free' && freeSubMode === 'fly';
     const isFollowing = mode === 'drone' && Boolean(droneMesh);
+    const needsInitialView = !initializedViews.has(camera);
+    const initialOrbit = needsInitialView && (mode === 'drone' || isOrbit) && !camera.userData.preserveOrbitOnEntry;
+    if (needsInitialView && !initialOrbit) initializedViews.add(camera);
+    const viewportWidth = initialOrbit ? viewport?.clientWidth ?? 0 : 0;
+    const viewportHeight = initialOrbit ? viewport?.clientHeight ?? 0 : 0;
+    const canFrameDrone = viewport === undefined || (viewportWidth > 0 && viewportHeight > 0);
 
     if (controls) {
         // «Дрон» - та же орбита, только фокус привязан к дрону: вращать и приближать можно, сдвигать - нет.
-        controls.enabled = ((isOrbit || isFollowing) && !isTransforming);
+        controls.enabled = (isOrbit || isFollowing) && !isTransforming && (!initialOrbit || canFrameDrone);
         controls.panEnabled = !isFollowing;
     }
     if (freeFlyControls) {
@@ -79,19 +126,33 @@ export function updateCamera(
         return;
     }
 
+    if (initialOrbit && controls) {
+        if (!canFrameDrone) return;
+        // The render loop has already put the model at its restored position.
+        // Frame once, when the scene actually has a viewport, then leave the orbit to the user.
+        if (viewportWidth > 0 && viewportHeight > 0) {
+            camera.aspect = viewportWidth / viewportHeight;
+            camera.updateProjectionMatrix();
+        }
+        frameDroneOrbit(controls, camera, droneMesh, 5.4);
+        if (isFollowing) {
+            followedDrone = droneMesh;
+            lastFollowedPosition.copy(droneMesh.position);
+        } else {
+            lastFreeSubMode = freeSubMode;
+        }
+        initializedViews.add(camera);
+        lastCameraMode = mode;
+        return;
+    }
+
     if (mode === 'drone') {
         const entering = lastCameraMode !== 'drone' || followedDrone !== droneMesh;
         if (entering) {
             // Наклонный вид сзади-сбоку, как раньше; дальше его можно вращать и приближать.
             followedDrone = droneMesh;
             lastFollowedPosition.copy(droneMesh.position);
-            if (controls) {
-                controls.target.copy(droneMesh.position);
-                controls.radius = 3.8;
-                controls.azimuth = Math.atan2(-2.8, 1.8);
-                controls.elevation = Math.asin(2.0 / 3.8);
-                controls.update();
-            }
+            if (controls) frameDroneOrbit(controls, camera, droneMesh, 6.7);
         } else if (controls) {
             // Фокус едет за дроном; ракурс и расстояние остаются такими, как их выставил ученик.
             controls.target.add(droneMesh.position.clone().sub(lastFollowedPosition));
@@ -124,9 +185,9 @@ export function updateCamera(
         } else if (enteringFree && !camera.userData.preserveOrbitOnEntry) {
             // Start in a three-quarter view centred on the selected aircraft,
             // regardless of which free sub-mode is about to take over.
-            const targetPos = droneMesh.position.clone();
-            if (controls) controls.target.copy(droneMesh.position);
-            camera.position.copy(targetPos.add(new THREE.Vector3(3.4, -5.2, 3.8)));
+            const targetPos = droneViewTarget(droneMesh);
+            if (controls) controls.setTarget(targetPos, false, false);
+            camera.position.copy(targetPos).addScaledVector(new THREE.Vector3(3.4, -5.2, 3.8).normalize(), droneViewDistance(droneMesh, camera, 6.7));
             camera.up.set(0, 0, 1);
             if (controls) {
                 controls.syncSphericalFromCamera();

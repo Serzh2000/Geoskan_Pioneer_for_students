@@ -325,7 +325,7 @@ const PYTHON_EXPECTATIONS: Record<string, PythonExpectation> = {
         mode: 'sdk', scenario: { seconds: 12, tof: [[0, 0.1], [3, 0.4], [6, 0.6], [9, 0.9]] },
         trace: ['led 0 255,0,0', 'led 0 0,255,0', 'led 0 0,0,255', 'led 0 255,255,255']
     },
-    '10_01_forward_back.py': { mode: 'sdk', scenario: { seconds: 40 }, trace: [...PY_TAKEOFF, 'goto 1,0,1', 'goto 0,0,1', 'land'], landedBeforeDisarm: true },
+    '10_01_forward_back.py': { mode: 'sdk', scenario: { seconds: 40 }, trace: [...PY_TAKEOFF, 'goto 0,1,1', 'goto 0,0,1', 'land'], landedBeforeDisarm: true },
     '10_02_square.py': {
         mode: 'sdk', scenario: { seconds: 60 },
         trace: [...PY_TAKEOFF, 'goto 1,0,1', 'goto 1,1,1', 'goto 0,1,1', 'goto 0,0,1', 'land'], landedBeforeDisarm: true
@@ -347,9 +347,9 @@ const PYTHON_EXPECTATIONS: Record<string, PythonExpectation> = {
     '10_06_measure_error.py': { mode: 'sdk', scenario: { seconds: 40 }, trace: [...PY_TAKEOFF, 'goto 1,0,1', 'land', 'disarm'], landedBeforeDisarm: true },
     // Поддельная камера кадров не отдаёт: проверяется, что ветка «нет кадра» не падает и дрон садится.
     '13_01_first_frame.py': { mode: 'sdk', scenario: { seconds: 40 }, trace: [...PY_TAKEOFF, 'goto 0,0,3', 'land', 'disarm'], landedBeforeDisarm: true },
-    'ex1_forward.py': { mode: 'sdk', scenario: { seconds: 40 }, trace: [...PY_TAKEOFF, 'goto 1,0,1', 'land'] },
-    'ex2_forward_turn_return.py': { mode: 'sdk', scenario: { seconds: 60 }, trace: [...PY_TAKEOFF, 'goto 1,0,1', 'yaw 3.142', 'goto 0,0,1', 'land'] },
-    'ex3_forward_turn_return.py': { mode: 'sdk', scenario: { seconds: 60 }, trace: [...PY_TAKEOFF, 'goto 1,0,1', 'yaw 3.142', 'goto 0,0,1', 'land'] },
+    'ex1_forward.py': { mode: 'sdk', scenario: { seconds: 40 }, trace: [...PY_TAKEOFF, 'goto 0,1,1', 'land'], landedBeforeDisarm: true },
+    'ex2_forward_turn_return.py': { mode: 'sdk', scenario: { seconds: 60 }, trace: [...PY_TAKEOFF, 'goto 0,1,1', 'yaw 3.142', 'goto 0,0,1', 'land'], landedBeforeDisarm: true },
+    'ex3_forward_turn_return.py': { mode: 'sdk', scenario: { seconds: 60 }, trace: [...PY_TAKEOFF, 'goto 0,1,1', 'yaw 3.142', 'goto 0,0,1', 'land'], landedBeforeDisarm: true },
     'GET_dist_sensor_data.py': { mode: 'sdk', scenario: { seconds: 5 }, trace: [] },
     'go_to_local_point.py': { mode: 'sdk', scenario: { seconds: 60 }, trace: [...PY_TAKEOFF, 'goto 0,0,1', 'goto 0,1,1', 'goto 1,1,1', 'land'] },
 

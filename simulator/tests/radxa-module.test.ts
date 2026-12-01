@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { attachRadxaModule, syncRadxaModule } from '../public/modules/drone-model/radxa-module.js';
+import { attachRadxaModule, radxaCameraOf, syncRadxaModule } from '../public/modules/drone-model/radxa-module.js';
 import { droneSdk, languageChoicesFor, scriptMatchesSdk } from '../public/modules/core/drone-models.js';
 
 let asset: GLTF;
@@ -38,18 +38,19 @@ test('Radxa asset is light enough for the browser and keeps its nodes', () => {
 test('Radxa hangs under the centre of the board on its central headers, clear of the ground', () => {
     const model = new THREE.Group();
     const node = attachRadxaModule(model, asset.scene);
-    model.add(node);
+    model.userData.radxa.requested = true;
+    syncRadxaModule(model, true);
+    model.updateWorldMatrix(true, true);
     const bounds = new THREE.Box3().setFromObject(node);
     // Модуль стоит на двух центральных разъёмах платы оптического потока (x = +-0,04, y = 0, низ разъёмов z = 0,083),
     // не на белых полосках ESP32 впереди: выше пола и симметрично относительно центра платы.
     expect(bounds.min.z).toBeGreaterThan(0);
-    expect(bounds.max.z).toBeLessThan(0.1);
-    expect(Math.abs(bounds.min.x)).toBeLessThan(0.12);
-    expect(Math.abs(bounds.max.x)).toBeLessThan(0.12);
-    expect(bounds.min.y).toBeGreaterThan(-0.09);
-    expect(bounds.max.y).toBeLessThan(0.09);
-    const centre = bounds.getCenter(new THREE.Vector3());
-    expect(Math.abs(centre.y)).toBeLessThan(0.02);
+    expect(bounds.max.z).toBeCloseTo(0.0413, 4);
+    expect(bounds.getSize(new THREE.Vector3()).x).toBeCloseTo(0.0704, 4);
+    const camera = radxaCameraOf(model)!;
+    const mount = asset.scene.getObjectByName('radxa_camera')!.getWorldPosition(new THREE.Vector3()).multiplyScalar(0.5);
+    expect(camera.getWorldPosition(new THREE.Vector3()).distanceTo(mount)).toBeLessThan(1e-6);
+    expect(camera.getWorldDirection(new THREE.Vector3()).z).toBeCloseTo(-1);
 });
 
 test('attached module clones its materials so drones do not share them', () => {
@@ -66,11 +67,11 @@ test('syncRadxaModule adds the module for SDK2 and removes it otherwise', () => 
     (model.userData.radxa as { requested: boolean }).requested = true;
     expect(node.parent).toBeNull();
     expect(syncRadxaModule(model, true)).toBe(true);
-    expect(node.parent).toBe(model);
+    expect(model.getObjectByName('radxa_module')).toBe(node);
     expect(syncRadxaModule(model, false)).toBe(false);
     expect(node.parent).toBeNull();
     syncRadxaModule(model, true);
-    expect(node.parent).toBe(model);
+    expect(model.getObjectByName('radxa_module')).toBe(node);
 });
 
 test('language choices: Basic gets all four, Mini 2 only SDK2 and Bricks; SDK2 on Basic needs a selection', () => {

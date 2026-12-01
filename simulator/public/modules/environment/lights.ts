@@ -18,7 +18,7 @@ export function setupLights(scene: THREE.Scene) {
     mainLight.shadow.camera.top = 14;
     mainLight.shadow.camera.bottom = -14;
     mainLight.shadow.bias = -0.0001;
-    mainLight.shadow.normalBias = 0.015;
+    mainLight.shadow.normalBias = 0.008;
     scene.add(mainLight);
 
     // Soft fills for a bright engineering lab look

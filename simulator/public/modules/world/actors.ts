@@ -2,7 +2,7 @@ import * as THREE from 'three';
 
 /*
  * Люди для живого мира: шарнирная фигура ростом ~1.75 м (голова, шея, грудь, таз, бедро/голень/стопа, плечо/предплечье/кисть)
- * и набор поз. Перёд = +X, ступни стоят на z = 0, как у машин. Одна фигура = 11 мешей (торс, 2x бедро, 2x голень, 2x стопа,
+ * и набор поз. Перёд = +X, ступни стоят на z = 0, как у машин. Одна фигура = 12 мешей (торс, голова, 2x бедро, 2x голень, 2x стопа,
  * 2x плечо, 2x предплечье): геометрия общая для всех людей одного наряда, цвета запечены в вершины, материал один.
  *
  * Анимация считается по реальному перемещению root между вызовами placePerson и poseNow: фаза шага продвигается
@@ -11,9 +11,10 @@ import * as THREE from 'three';
  * выставляется кинематикой так, чтобы самая низкая точка стопы была ровно на z = 0 в любой позе.
  */
 import {
-    FOOT_R, HEAD, HEEL_X, HEIGHT, HIP_Y, HIP_Z, FOOT_CZ, TOE_X, SHIN, SHOULDER_Y, SHOULDER_Z, THIGH, UPPER_ARM,
-    box, buildParts, ell, hashSeed, keyOf, material, merged, outfitFor, partsCache, tint, type Role
+    box, buildParts, civilianOutfit, ell, hashSeed, keyOf, material, merged, outfitFor, partsCache,
+    peopleGeometry, personSize, tint, type BodyProfile, type CivilianOutfit, type PersonSize, type Role
 } from './person-model.js';
+import { stepLength, STRIDES, type Stride } from './person-gait.js';
 
 export * from './props.js';
 
@@ -25,11 +26,11 @@ export type PoseMode = 'idle' | 'walk' | 'run' | 'work' | 'fight' | 'handsUp' | 
 export const ROLES: readonly Role[] = ['civilian', 'firefighter', 'police', 'worker', 'thief', 'fighter'];
 export const POSES: readonly PoseMode[] = ['idle', 'walk', 'run', 'work', 'fight', 'handsUp', 'cuffed', 'sit', 'carry', 'crouch'];
 
-type Motion = { has: boolean; lx: number; ly: number; lz: number; vs: number; clock: number; init: boolean; w: Record<PoseMode, number> };
+type Motion = { has: boolean; lx: number; ly: number; vs: number; clock: number; init: boolean; w: Record<PoseMode, number> };
 
 export type Person = {
     root: THREE.Group;
-    body: THREE.Group;                 // всё выше земли: опускается при приседе/посадке, масштабируется под рост
+    body: THREE.Group;                 // несёт суставы и опускается при приседе/посадке
     legs: [THREE.Group, THREE.Group];  // тазобедренные суставы [правая (y<0), левая (y>0)]
     arms: [THREE.Group, THREE.Group];  // плечевые суставы
     role: Role;
@@ -40,6 +41,12 @@ export type Person = {
     elbows: [THREE.Group, THREE.Group];
     ankles: [THREE.Group, THREE.Group];
     chest: THREE.Mesh;
+    head: THREE.Group;
+    size: PersonSize;
+    outfit?: CivilianOutfit;
+    stride: Stride;
+    strideLength: number;
+    flight: boolean;
     scale: number;                     // рост относительно 1.75 м
     dims: { height: number; head: number; legLength: number; shoulderWidth: number; hipWidth: number };
     signature: string;                 // одинаковый seed и роль дают одинаковую подпись
@@ -47,28 +54,43 @@ export type Person = {
 };
 
 
-export function createPerson(role: Role, seed = 0): Person {
-    const o = outfitFor(role, seed), key = keyOf(o);
+export function createPerson(role: Role, seed = 0, options: { profile?: BodyProfile; stride?: Stride; scale?: number; outfit?: CivilianOutfit } = {}): Person {
+    const profile = role === 'civilian' ? options.profile ?? 'Adult' : 'Adult';
+    const o = outfitFor(role, seed);
+    const outfit = role === 'civilian' ?
+        options.outfit ?? civilianOutfit(profile, seed, undefined, false, profile === 'Adult' && options.stride === 'stroller') : undefined;
+    const key = outfit ?? keyOf(o);
     let parts = partsCache.get(key);
-    if (!parts) partsCache.set(key, parts = buildParts(o));
-    const s = o.stature, g = o.girth;
-    const root = new THREE.Group(), body = new THREE.Group(), upper = group(0, 0, HIP_Z);
-    body.scale.setScalar(s); root.add(body); body.add(upper);
-    const chest = mesh(parts.torso, 'torso'); chest.scale.set(g, g, 1); chest.userData.girth = g; upper.add(chest);
+    if (!outfit && !parts) partsCache.set(key, parts = buildParts(o));
+    const s = options.scale ?? (outfit ? 1 + (o.stature - 1) * .6 : o.stature);
+    const g = outfit ? 1 : o.girth;
+    const size = personSize(profile, s, g);
+    const stride = options.stride ?? (profile === 'Child' ? 'child' : profile === 'Elder' ? 'elder' :
+        profile === 'Schoolkid' ? 'school' : profile === 'Teen' ? 'teen' : 'adult');
+    const root = new THREE.Group(), body = new THREE.Group(), upper = group(0, 0, size.hipZ);
+    root.add(body); body.add(upper);
+    const segment = (name: keyof NonNullable<typeof parts>, side = '') => {
+        const m = mesh(outfit ? peopleGeometry(outfit + '_' + name + side) : parts![name], name);
+        m.scale.set(s * g, s * g, s);
+        m.userData.personSegment = name + side;
+        return m;
+    };
+    const chest = segment('torso'); chest.userData.girth = s * g; upper.add(chest);
+    const head = group(size.headX, 0, size.headZ - size.hipZ);
+    head.add(segment('head'));
     const legs: THREE.Group[] = [], arms: THREE.Group[] = [], knees: THREE.Group[] = [], elbows: THREE.Group[] = [], ankles: THREE.Group[] = [];
     for (const side of [-1, 1]) {
-        const leg = group(0, side * HIP_Y, HIP_Z), knee = group(0, 0, -THIGH), ankle = group(0, 0, -SHIN);
-        const thigh = mesh(parts.thigh, 'thigh'); thigh.scale.set(g, g, 1);
-        const shin = mesh(parts.shin, 'shin'); shin.scale.set(g, g, 1);
-        const foot = mesh(parts.foot, 'foot'); foot.scale.set(1, 1 + (g - 1) * .6, 1);
-        leg.add(thigh, knee); knee.add(shin, ankle); ankle.add(foot); body.add(leg);
+        const suffix = side === -1 ? '_R' : '_L';
+        const leg = group(0, side * size.hipY, size.hipZ), knee = group(0, 0, -size.thigh), ankle = group(0, 0, -size.shin);
+        const foot = segment('foot', suffix); foot.scale.set(s, s * (1 + (g - 1) * .6), s);
+        leg.add(segment('thigh', suffix), knee); knee.add(segment('shin', suffix), ankle); ankle.add(foot); body.add(leg);
         legs.push(leg); knees.push(knee); ankles.push(ankle);
-        const arm = group(0, side * SHOULDER_Y, SHOULDER_Z - HIP_Z), elbow = group(0, 0, -UPPER_ARM);
-        const ua = mesh(parts.upperArm, 'upperArm'); ua.scale.set(g, g, 1);
-        const fa = mesh(parts.foreArm, 'foreArm'); fa.scale.set(g, g, 1);
-        arm.add(ua, elbow); elbow.add(fa); upper.add(arm);
+        const arm = group(size.shoulderX, side * size.shoulderY, size.shoulderZ - size.hipZ), elbow = group(0, 0, -size.upperArm);
+        arm.add(segment('upperArm', suffix), elbow); elbow.add(segment('foreArm', suffix)); upper.add(arm);
         arms.push(arm); elbows.push(elbow);
     }
+    // Keep torso and shoulders in the original slots used by existing lessons.
+    upper.add(head);
     root.traverse(node => { node.userData.collidable = false; });
     root.userData.person = true;          // lets tools and tests tell people from props
     root.userData.role = role;
@@ -77,12 +99,22 @@ export function createPerson(role: Role, seed = 0): Person {
     const person: Person = {
         root, body, legs: legs as [THREE.Group, THREE.Group], arms: arms as [THREE.Group, THREE.Group], role, mode: 'idle', phase: (hashSeed(seed) % 6283) / 1000,
         upper, knees: knees as [THREE.Group, THREE.Group], elbows: elbows as [THREE.Group, THREE.Group], ankles: ankles as [THREE.Group, THREE.Group], chest, scale: s,
-        dims: { height: HEIGHT * s, head: HEAD * s, legLength: HIP_Z * s, shoulderWidth: SHOULDER_Y * 2 * s, hipWidth: HIP_Y * 2 * s },
+        head, size, outfit, stride, strideLength: stepLength(size, stride, s), flight: false,
+        dims: { height: size.height, head: size.head, legLength: size.hipZ, shoulderWidth: size.shoulderY * 2, hipWidth: size.hipY * 2 },
         signature: `${role}:${key}:${s.toFixed(3)}:${g.toFixed(3)}`,
-        motion: { has: false, lx: 0, ly: 0, lz: 0, vs: 0, clock: (hashSeed(seed) % 1000) / 100, init: false, w }
+        motion: { has: false, lx: 0, ly: 0, vs: 0, clock: (hashSeed(seed) % 1000) / 100, init: false, w }
     };
-    poseNow(person, 'idle', 0);
+    if (!outfit) poseNow(person, 'idle', 0);
     return person;
+}
+
+export function dressPerson(person: Person, outfit: CivilianOutfit): void {
+    if (person.outfit === outfit) return;
+    person.outfit = outfit;
+    person.body.traverse(node => {
+        const segment = node.userData.personSegment as string | undefined;
+        if (segment) (node as THREE.Mesh).geometry = peopleGeometry(outfit + '_' + segment);
+    });
 }
 
 /** Сумка вора на плече. */
@@ -90,7 +122,7 @@ const sackGeometry = ell(.14, .13, .17, 0, 0, 0, 0x7a6840, 10, 8);
 export function giveSack(person: Person) {
     if (person.upper.getObjectByName('sack')) return;
     const m = new THREE.Mesh(sackGeometry, material); m.name = 'sack'; m.castShadow = true; m.userData.collidable = false;
-    m.position.set(-.17, .08, 1.3 - HIP_Z); m.rotation.x = .3; person.upper.add(m);
+    m.scale.setScalar(person.scale); m.position.set(-.17 * person.scale, .08 * person.scale, 1.3 * person.scale - person.size.hipZ); m.rotation.x = .3; person.upper.add(m);
 }
 
 /** Наручники на запястьях за спиной. */
@@ -98,7 +130,7 @@ const cuffGeometry = merged([box(.05, .1, .035, 0, 0, 0, 0xaab2bb), tint(new THR
 export function giveCuffs(person: Person) {
     if (person.body.getObjectByName('cuffs')) return;
     const m = new THREE.Mesh(cuffGeometry, material); m.name = 'cuffs'; m.castShadow = true; m.userData.collidable = false;
-    m.position.set(-.135, 0, .955 - HIP_Z); person.upper.add(m);
+    m.scale.setScalar(person.scale); m.position.set(-.135 * person.scale, 0, .955 * person.scale - person.size.hipZ); person.upper.add(m);
 }
 export function removeCuffs(person: Person) { person.body.getObjectByName('cuffs')?.removeFromParent(); }
 
@@ -119,28 +151,22 @@ const GAIT = {
 };
 
 // кинематика ноги в плоскости XZ; rot — поворот вокруг Y (положительный уводит стопу назад)
-const rx = (t: number, x: number, z: number) => x * Math.cos(t) + z * Math.sin(t);
-const rz = (t: number, x: number, z: number) => -x * Math.sin(t) + z * Math.cos(t);
-type Leg = { ankleX: number; ankleZ: number; sum: number };
-const legFK = (hip: number, knee: number, cab: number): Leg => {
-    const kx = rx(hip, 0, -THIGH * cab), kz = rz(hip, 0, -THIGH * cab), s = hip + knee;
-    return { ankleX: kx + rx(s, 0, -SHIN * cab), ankleZ: kz + rz(s, 0, -SHIN * cab), sum: s };
+type Leg = { ankleZ: number; sum: number };
+const legFK = (size: PersonSize, hip: number, knee: number, cab: number): Leg => {
+    const sum = hip + knee;
+    return {
+        ankleZ: (-size.thigh * Math.cos(hip) - size.shin * Math.cos(sum)) * cab,
+        sum,
+    };
 };
-/** Самая низкая точка стопы (относительно бедра) и её X при угле стопы `foot` (в системе голени). */
-const footLow = (leg: Leg, foot: number) => {
-    const a = leg.sum + foot; let bestZ = Infinity, bestX = 0;
-    for (const cx of [HEEL_X, TOE_X]) {
-        const z = leg.ankleZ + rz(a, cx, FOOT_CZ) - FOOT_R;
-        if (z < bestZ) { bestZ = z; bestX = leg.ankleX + rx(a, cx, FOOT_CZ); }
-    }
-    return { z: bestZ, x: bestX };
-};
+const footLow = (size: PersonSize, leg: Leg, pitch: number) => leg.ankleZ
+    - (pitch >= 0 ? size.toeX : size.heelX) * Math.sin(pitch) + size.footZ * Math.cos(pitch) - size.footR;
 const toePitch = (f: number) => clamp(-f * .9, -.35, .6);        // угол стопы относительно земли, когда она не стоит
 
 /** Путь голеностопа относительно таза за фазу опоры: за это время (полцикла) тело проходит столько же. */
-const stanceTravel = (A: number) => 1.12 * (legFK(-A, .1, 1).ankleX - legFK(A, .1, 1).ankleX);   // 1.12: подбор по тесту на скольжение
+const stanceTravel = (size: PersonSize, a: number) => 2.24 * (size.thigh + size.shin * Math.cos(.1)) * Math.sin(a);
 
-type Ctx = { t: number; p: number; gA: number; r: number; A: number; K: number; S: number; Eb: number; Ea: number; lean: number };
+type Ctx = { t: number; p: number; gA: number; r: number; A: number; K: number; S: number; Eb: number; Ea: number; lean: number; ik: boolean };
 const swingK = (th: number) => {            // сгиб колена: в переносе большой, в опоре небольшой
     const u = ((((th + Math.PI / 2) % TAU) + TAU) % TAU) / Math.PI;
     return u <= 1 ? Math.pow(Math.sin(Math.PI * u), .9) * (1 - .25 * u) : 0;
@@ -159,11 +185,13 @@ function idleBase(J: Float64Array, c: Ctx) {
 }
 function gaitLegs(J: Float64Array, c: Ctx, arms: boolean) {
     const th = c.p;
-    J[F0] = c.A * tri(th); J[F1] = c.A * tri(th + Math.PI);
-    J[K0] = c.K * swingK(th) + .1 * stanceK(th) + .03; J[K1] = c.K * swingK(th + Math.PI) + .1 * stanceK(th + Math.PI) + .03;
+    if (!c.ik) {
+        J[F0] = c.A * tri(th); J[F1] = -J[F0];
+        J[K0] = c.K * swingK(th) + .1 * stanceK(th) + .03; J[K1] = c.K * swingK(th + Math.PI) + .1 * stanceK(th + Math.PI) + .03;
+    }
     J[ROLL] = .035 * -Math.cos(th) * (1 - c.r * .4); J[BY] = .018 * Math.cos(th); J[LEAN] = c.lean;
     if (arms) {
-        const s0 = c.S * tri(th + Math.PI), s1 = c.S * tri(th);       // рука вперёд, когда противоположная нога вперёд
+        const s1 = c.S * tri(th), s0 = -s1;       // рука вперёд, когда противоположная нога вперёд
         J[S0] = s0; J[S1] = s1;
         J[E0] = c.Eb + c.Ea * Math.max(0, s0 / c.S); J[E1] = c.Eb + c.Ea * Math.max(0, s1 / c.S);
         J[TWIST] = (.2 + .1 * c.r) * (s0 / c.S); J[A0] = J[A1] = .07;
@@ -213,30 +241,57 @@ function fill(mode: PoseMode, J: Float64Array, c: Ctx) {
     }
 }
 
+/** The stance ankle moves backwards by exactly one step each half-cycle. */
+function civilianLegs(person: Person, j: Float64Array, weight: number): number {
+    const { size, stride, strideLength: length } = person;
+    const cycle = (person.phase / Math.PI + .5) % 2;
+    const interval = cycle % 1;
+    const skipping = stride === 'skip';
+    const lift = skipping && interval > .80 ? .037 * person.scale * Math.sin(Math.PI * (interval - .80) / .20) : 0;
+    person.flight = lift > .001 && weight > .9;
+    const reach = size.thigh + size.shin;
+    const down = Math.sqrt(reach * reach - (length * .55) ** 2) - .005
+        + STRIDES[stride].rise * person.scale * Math.sin(Math.PI * interval) ** 2;
+    for (let i = 0; i < 2; i++) {
+        const t = (cycle + i) % 2, u = t - 1;
+        const x = t < 1 ? length * (.5 - t) : length * (-.5 - u + 6 * u * u - 4 * u * u * u);
+        const swing = t < 1 ? 0 : Math.sin(Math.PI * u) ** 2 * (skipping ? .14 : .10) * person.scale;
+        const z = Math.min(down - swing, Math.sqrt(reach * reach - x * x) - .001);
+        const knee = Math.acos(clamp((x * x + z * z - size.thigh ** 2 - size.shin ** 2) / (2 * size.thigh * size.shin), -1, 1));
+        const hip = Math.atan2(x, z) + Math.atan2(size.shin * Math.sin(knee), size.thigh + size.shin * Math.cos(knee));
+        j[i] = lerp(j[i], hip, weight);
+        j[K0 + i] = lerp(j[K0 + i], knee, weight);
+    }
+    return lift * weight;
+}
+
 const total = new Float64Array(NJ), part = new Float64Array(NJ);
-const CTX: Ctx = { t: 0, p: 0, gA: 0, r: 0, A: 0, K: 0, S: 0, Eb: 0, Ea: 0, lean: 0 };
+const CTX: Ctx = { t: 0, p: 0, gA: 0, r: 0, A: 0, K: 0, S: 0, Eb: 0, Ea: 0, lean: 0, ik: false };
 const sgn = [-1, 1];
 
 /**
  * Применяет позу. `dt` — секунды; темп ходьбы/бега берётся из фактического перемещения root между вызовами (placePerson
  * вызывается до poseNow), `speed` масштабирует ритм поз на месте (work, fight).
  */
-export function poseNow(person: Person, mode: PoseMode, dt: number, speed = 1) {
-    const m = person.motion, step = clamp(dt, 0, .1), pos = person.root.position;
+export function poseNow(person: Person, mode: PoseMode, dt: number, speed = 1, seatHeight?: number, covered?: number) {
+    const m = person.motion, size = person.size, step = clamp(dt, 0, .1), pos = person.root.position;
     person.mode = mode;
     // фактическая скорость по земле (со сглаживанием); скачок > 14 м/с — телепорт, не движение
+    let distance = covered ?? 0;
     if (m.has && dt > 1e-5) {
-        const v = Math.hypot(pos.x - m.lx, pos.y - m.ly, pos.z - m.lz) / dt;
-        if (v > 14) m.vs = 0; else m.vs += (v - m.vs) * (1 - Math.exp(-step / .12));
+        distance = covered ?? Math.hypot(pos.x - m.lx, pos.y - m.ly);
+        const v = distance / dt;
+        if (v > 14) { m.vs = 0; distance = 0; } else m.vs += (v - m.vs) * (1 - Math.exp(-step / .12));
     }
-    m.lx = pos.x; m.ly = pos.y; m.lz = pos.z; m.has = true;
+    m.lx = pos.x; m.ly = pos.y; m.has = true;
     m.clock += step;
     // веса поз: плавный переход (~0.2 с), без щелчков
-    if (!m.init) { for (const k of POSES) m.w[k] = k === mode ? 1 : 0; m.init = true; }
-    else {
-        const k = 1 - Math.exp(-step / .2); let sum = 0;
-        for (const q of POSES) { m.w[q] += ((q === mode ? 1 : 0) - m.w[q]) * k; sum += m.w[q]; }
-        for (const q of POSES) m.w[q] /= sum;
+    if (!m.init || m.w[mode] > .998 && m.w[mode] < 1) {
+        for (const k of POSES) m.w[k] = k === mode ? 1 : 0;
+        m.init = true;
+    } else if (m.w[mode] < 1) {
+        const k = 1 - Math.exp(-step / .2);
+        for (const q of POSES) m.w[q] += ((q === mode ? 1 : 0) - m.w[q]) * k;
     }
     // параметры шага по скорости
     const vs = m.vs, locomotion = m.w.walk + m.w.run + m.w.carry > .05;
@@ -246,20 +301,44 @@ export function poseNow(person: Person, mode: PoseMode, dt: number, speed = 1) {
     const q = clamp(.55 + .45 * vs / lerp(gw.ref, gr.ref, r), .55, 1.2);
     const A = lerp(gw.A, gr.A, r) * q;
     const ctx = CTX;
+    ctx.ik = !!person.outfit && (mode === 'walk' || (mode === 'run' && person.stride === 'jog')) && m.w[mode] > .98;
     ctx.t = m.clock; ctx.p = person.phase; ctx.gA = gA; ctx.r = r; ctx.A = A; ctx.K = lerp(gw.K, gr.K, r); ctx.S = lerp(gw.S, gr.S, r) * q;
     ctx.Eb = lerp(gw.Eb, gr.Eb, r); ctx.Ea = lerp(gw.Ea, gr.Ea, r); ctx.lean = lerp(gw.lean, gr.lean, r);
-    if (locomotion && gA > .02) person.phase += Math.min(16, Math.PI * Math.max(vs, .05) / Math.max(.2, stanceTravel(A))) * step;
-    else if (!locomotion) person.phase += step * (mode === 'fight' ? 9 : mode === 'work' ? 6 : 1.4) * speed;
+    const stride = STRIDES[person.stride];
+    if (person.outfit && mode !== 'run') {
+        ctx.S = stride.arm * Math.PI / 180;
+        ctx.lean = stride.lean * Math.PI / 180;
+    }
+    if (locomotion) {
+        const length = person.outfit && (mode !== 'run' || person.stride === 'jog') ? person.strideLength : Math.max(.2, stanceTravel(size, A));
+        person.phase += Math.PI * distance / length;
+    } else if (mode === 'fight' || mode === 'work') person.phase += step * (mode === 'fight' ? 9 : 6) * speed;
     if (person.phase > 1e4) person.phase -= Math.floor(person.phase / TAU) * TAU;
     ctx.p = person.phase;
 
-    total.fill(0);
-    for (const k of POSES) {
-        const w = m.w[k]; if (w < .002) continue;
-        fill(k, part, ctx);
-        for (let i = 0; i < NJ; i++) total[i] += w * part[i];
+    if (m.w[mode] === 1) {
+        fill(mode, total, ctx);
+    } else {
+        total.fill(0);
+        for (const k of POSES) {
+            const w = m.w[k]; if (w < .002) continue;
+            fill(k, part, ctx);
+            for (let i = 0; i < NJ; i++) total[i] += w * part[i];
+        }
     }
     const J = total;
+    const walkWeight = person.outfit ? (m.w.walk + (person.stride === 'jog' ? m.w.run : 0)) * gA : 0;
+    person.flight = false;
+    const rise = walkWeight > .001 ? civilianLegs(person, J, walkWeight) : 0;
+    if (walkWeight > .001) {
+        const swing = ctx.S * clamp((J[F0] - J[F1]) * 2, -1, 1);
+        J[S0] = lerp(J[S0], -swing, walkWeight);
+        J[S1] = lerp(J[S1], swing, walkWeight);
+    }
+    if (person.stride === 'bags') {
+        J[S0] *= .25;
+        J[E0] *= .25;
+    }
     for (let i = 0; i < 2; i++) {
         const sg = sgn[i], arm = person.arms[i];
         person.legs[i].rotation.set(sg * J[HAB], -J[i === 0 ? F0 : F1], 0);
@@ -269,24 +348,25 @@ export function poseNow(person: Person, mode: PoseMode, dt: number, speed = 1) {
         person.elbows[i].rotation.set(-sg * J[i === 0 ? R0 : R1], -J[i === 0 ? E0 : E1], 0);
     }
     person.upper.rotation.set(J[ROLL], J[LEAN], J[TWIST]);
+    if (person.outfit) person.head.rotation.z = -.45 * J[TWIST];
     // дыхание: грудная клетка слегка раздувается
     const b = Math.sin(m.clock * 1.75 + 1) * (1 - gA * .6);
     const g = person.chest.userData.girth as number;
-    person.chest.scale.set(g * (1 + .008 * b), g * (1 + .012 * b), 1 + .006 * b);
+    person.chest.scale.set(g * (1 + .008 * b), g * (1 + .012 * b), person.scale * (1 + .006 * b));
     // опора: подбираем высоту корпуса так, чтобы самая низкая точка стоп была ровно на земле
     const cab = Math.cos(J[HAB]);
-    const legs: Leg[] = [legFK(-J[F0], J[K0], cab), legFK(-J[F1], J[K1], cab)];
-    const zmin = Math.min(legs[0].ankleZ, legs[1].ankleZ), fs = [J[F0], J[F1]];
+    const right = legFK(size, -J[F0], J[K0], cab), left = legFK(size, -J[F1], J[K1], cab);
+    const zmin = Math.min(right.ankleZ, left.ankleZ);
     let low = Infinity;
     for (let i = 0; i < 2; i++) {
-        const planted = 1 - smooth(0, .06, legs[i].ankleZ - zmin);
-        const phi = (1 - planted) * toePitch(fs[i]);
-        const foot = -legs[i].sum + phi;
-        person.ankles[i].rotation.set(0, foot, 0);
-        low = Math.min(low, HIP_Z + footLow(legs[i], foot).z);
+        const leg = i === 0 ? right : left;
+        const pitch = person.outfit ? 0 : smooth(0, .06 * person.scale, leg.ankleZ - zmin) * toePitch(J[i === 0 ? F0 : F1]);
+        person.ankles[i].rotation.set(0, pitch - leg.sum, 0);
+        low = Math.min(low, size.hipZ + footLow(size, leg, pitch));
     }
     const s = person.scale;
-    person.body.position.set(J[BX] * s, J[BY] * s, -low * s);
+    const z = seatHeight === undefined ? -low + rise : lerp(-low, seatHeight + size.seatOffset - size.hipZ, m.w.sit);
+    person.body.position.set(J[BX] * s, J[BY] * s, z);
 }
 
 export function placePerson(person: Person, x: number, y: number, z: number, heading: number) {

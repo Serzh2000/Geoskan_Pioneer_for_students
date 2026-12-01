@@ -12,6 +12,7 @@ import { createDroneModel, updateLEDs, animateRotors, updateCameraTilt } from '.
 import { setEsp32Attached, updateEsp32Module } from '../drone-model/esp32-module.js';
 import { syncRadxaModule } from '../drone-model/radxa-module.js';
 import { usesRadxaModule } from '../core/drone-models.js';
+import { DRONE_DIMENSIONS } from '../core/drone-dimensions.js';
 import { updateCamera } from '../scene/core/camera.js';
 import { getCameraMode } from '../scene/core/camera-mode-state.js';
 import { startRenderSample, finishRenderSample } from '../scene/core/render-metrics.js';
@@ -108,7 +109,7 @@ function syncDronePrintBubbles() {
         }
 
         mesh.getWorldPosition(bubbleWorldPosition);
-        bubbleWorldPosition.z += 0.42;
+        bubbleWorldPosition.z += DRONE_DIMENSIONS[drone.model].height + 0.10;
         bubbleScreenPosition.copy(bubbleWorldPosition).project(camera);
 
         if (bubbleScreenPosition.z < -1 || bubbleScreenPosition.z > 1) {
@@ -164,8 +165,6 @@ export function init3D(container: HTMLElement) {
 
         log('3D-сцена загружена.', 'success');
         log('[3D-CLICK] Обработчики pointerdown/pointerup подключены через document capture', 'info');
-        updateCamera(camera, droneMeshes[currentDroneId] || null, controls, getCameraMode(), freeFlyControls, 0, envGroup);
-        
     } catch (e: any) {
         console.error('[3D] Critical error during init3D:', e);
         log(`Ошибка 3D: ${e.message}`, 'error');
@@ -234,16 +233,6 @@ export function updateDrone3D(dt: number, render = true) {
         if (transformHelper) transformHelper.visible = simSettings.showGizmo;
     }
     
-    // Обновляем позицию selectionHelper если объект движется и выделен
-    if (drones[currentDroneId].running && selectedObject && selectionHelper && selectionHelper.visible) {
-        selectionHelper.update();
-    }
-    
-    if (selectionHelper && selectionHelper.visible) {
-        const pulse = 1.0 + Math.sin(Date.now() * 0.005) * 0.1;
-        selectionHelper.scale.set(pulse, pulse, pulse);
-    }
-    
     syncDrones();
     
     // Update all drones
@@ -281,9 +270,14 @@ export function updateDrone3D(dt: number, render = true) {
             arrow.visible = (drone.status !== 'CRASHED');
         }
     }
+    if (selectionHelper?.visible && selectedObject) {
+        const isDrone = Boolean(selectedObject.userData.droneModel);
+        if (isDrone || drones[currentDroneId].running) selectionHelper.update();
+        selectionHelper.scale.setScalar(isDrone ? 1 : 1 + Math.sin(Date.now() * 0.005) * 0.1);
+    }
 
     if (droneMeshes[currentDroneId]) {
-        updateCamera(camera, droneMeshes[currentDroneId], controls, cameraMode, freeFlyControls, dt, envGroup);
+        updateCamera(camera, droneMeshes[currentDroneId], controls, cameraMode, freeFlyControls, dt, envGroup, render ? canvasContainer : null);
     }
 
     if (!render) {

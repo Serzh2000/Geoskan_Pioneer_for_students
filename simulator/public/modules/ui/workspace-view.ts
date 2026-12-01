@@ -12,6 +12,7 @@ export function initWorkspaceView(): void {
         container.querySelectorAll('[data-mobile-workspace-panel]')
     ) as HTMLElement[];
     const mediaQuery = window.matchMedia(MOBILE_WORKSPACE_QUERY);
+    const runControls = document.querySelector<HTMLElement>('.viewport-run-controls');
     let currentPage: WorkspacePage = 'scene';
 
     const isEditorOpen = () => !!document.getElementById('editor-panel')?.classList.contains('active');
@@ -42,9 +43,10 @@ export function initWorkspaceView(): void {
         // Desktop uses the same explicit state: it says whether the editor is the open panel.
         container.dataset.workspacePage = page;
 
-        const activePanelId = document.querySelector('.sidebar-panel.active')?.id;
+        const activePanelId = panelsHost.querySelector('.sidebar-panel.active')?.id;
         if (activePanelId) container.dataset.activePanel = activePanelId;
         else delete container.dataset.activePanel;
+        if (runControls) runControls.hidden = isMobile && activePanelId === 'account-panel';
 
         pagePanels.forEach((panel) => {
             const isActive = panel.dataset.mobileWorkspacePanel === page;

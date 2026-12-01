@@ -1,69 +1,76 @@
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { paintVertices } from './car-model.js';
+import { mergeStreetColors, streetKit } from '../environment/obstacles/street-ru.js';
+import { groundPolygons } from '../environment/obstacles/linear.js';
 import type { SignalHead } from './signals.js';
+import { applyGroundLayer, GROUND_LAYER_Z } from '../environment/ground/layers.js';
+import type { RoadSurfaceAt } from './roads.js';
+import type { Crossing } from './walknet.js';
+import { stripePolygon, type PaintStripe } from './junctions.js';
+import type { Point2 } from '../environment/training/geography.js';
 
 /*
- * What the traffic lights of signals.ts also need on the ground: a stop line across every approach, a zebra crossing just beyond the
- * line, in the mouth of the junction, where the road is wide enough for one, and a blue "pedestrian crossing" sign facing the cars. Three
- * instanced meshes for the whole map (marks, sign poles, sign plates): flat paint is lifted a hair above the road surface and
- * drawn with a polygon offset, so it does not flicker against the asphalt at any distance.
+ * Stop lines come from signal approaches. Zebra paint and signs come from the crossings in the walk graph.
+ * The paint is flat and uses the layer above both asphalt markings and paths.
  */
-const PAINT_Z = .05;
-const SIGN = { pole: 2.5, plate: .6 };
-const ZEBRA = { depth: 2.2, stripe: .5, pitch: 1, gap: .5, minLane: 1.9 };
+// Astra's -Y sign face becomes -X, opposite the approach heading.
+const crossingSign = mergeStreetColors(streetKit.assets.SignCrosswalk).rotateZ(-Math.PI / 2);
+const signMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .5, metalness: .3 });
 
 export interface RoadMarks { group: THREE.Group; stopLines: number; zebraStripes: number; signs: number; dispose(): void }
 
-export function createRoadMarks(heads: ReadonlyArray<SignalHead>, groundAt: (x: number, y: number) => number): RoadMarks {
+export function createRoadMarks(
+    heads: ReadonlyArray<SignalHead>, crossings: ReadonlyArray<Crossing>,
+    groundAt: (x: number, y: number) => number, surfaceAt: RoadSurfaceAt
+): RoadMarks {
     const group = new THREE.Group();
     group.name = 'Разметка перекрёстков'; group.userData.collidable = false;
     const marks: THREE.Matrix4[] = [], signMatrices: THREE.Matrix4[] = [];
+    const polygons: Point2[][] = [], owners: string[] = [];
     const up = new THREE.Vector3(0, 0, 1), one = new THREE.Vector3(1, 1, 1), q = new THREE.Quaternion(), p = new THREE.Vector3(), s = new THREE.Vector3();
+    const zAt = (roadId: string, x: number, y: number) =>
+        Math.max(GROUND_LAYER_Z.crossing, surfaceAt(roadId, x, y) + GROUND_LAYER_Z.crossing - GROUND_LAYER_Z.asphalt);
+    const draw = (road: string, stripe: PaintStripe) => {
+        const { x, y, heading, depth, width, pieces } = stripe;
+        const z = zAt(road, x, y), outline = stripePolygon(stripe);
+        if (pieces || outline.some(p => Math.abs(zAt(road, p.x, p.y) - z) > .001)) {
+            for (const poly of pieces ?? [outline]) { polygons.push(poly); owners.push(road); }
+            return;
+        }
+        q.setFromAxisAngle(up, heading);
+        p.set(x, y, z); s.set(depth, width, 1);
+        marks.push(new THREE.Matrix4().compose(p, q, s));
+    };
     let stopLines = 0, zebraStripes = 0, signs = 0;
     for (const head of heads) {
-        const fx = Math.cos(head.heading), fy = Math.sin(head.heading);          // direction of travel
-        const nx = -fy, ny = fx;                                                  // across the lane
-        const z = groundAt(head.stop.x, head.stop.y) + PAINT_Z;
-        q.setFromAxisAngle(up, head.heading);
-        // Stop line: 0.4 m wide, across the whole lane, its front edge at the stopping place.
-        p.set(head.stop.x - fx * .2, head.stop.y - fy * .2, z); s.set(.4, head.laneWidth - .3, 1);
-        marks.push(new THREE.Matrix4().compose(p, q, s)); stopLines++;
-        if (head.laneWidth < ZEBRA.minLane) continue;
-        // Zebra: stripes along the direction of travel, between the stop line and the junction.
-        const count = Math.max(1, Math.floor((head.laneWidth - .5) / ZEBRA.pitch)), first = -(count - 1) / 2 * ZEBRA.pitch;
-        for (let i = 0; i < count; i++) {
-            const along = ZEBRA.gap + ZEBRA.depth / 2;
-            p.set(head.stop.x + fx * along + nx * (first + i * ZEBRA.pitch), head.stop.y + fy * along + ny * (first + i * ZEBRA.pitch), z);
-            s.set(ZEBRA.depth, ZEBRA.stripe, 1);
-            marks.push(new THREE.Matrix4().compose(p, q, s)); zebraStripes++;
-        }
-        // Sign: on the kerb beside the head, a little before the stop line, its plate turned to the oncoming cars.
-        const hx = head.x - fx * 1.6, hy = head.y - fy * 1.6, gz = groundAt(hx, hy);
-        // One instance = pole and plate (the plate faces the cars: against the direction of travel).
-        p.set(hx, hy, gz); signMatrices.push(new THREE.Matrix4().compose(p, q, one)); signs++;
+        draw(head.roadId, head.paint); stopLines++;
     }
-    const paint = new THREE.MeshStandardMaterial({ color: 0xe8e6d8, roughness: .85, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
-    const signMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .5, metalness: .3 });
-    const flat = (g: THREE.BufferGeometry) => g.index ? g.toNonIndexed() : g;
-    const sign = mergeGeometries([
-        paintVertices(flat(new THREE.CylinderGeometry(.04, .04, SIGN.pole, 8).rotateX(Math.PI / 2).translate(0, 0, SIGN.pole / 2)), 0x8a9096),
-        paintVertices(flat(new THREE.BoxGeometry(.03, SIGN.plate, SIGN.plate).translate(-.06, 0, SIGN.pole - SIGN.plate / 2 + .05)), 0x1f5fbf),
-        // A white bar and a white block on the blue field: the pedestrian on the crossing, reduced to what reads from 40 m.
-        paintVertices(flat(new THREE.BoxGeometry(.03, .08, .36).translate(-.09, 0, SIGN.pole - SIGN.plate / 2 + .05)), 0xffffff),
-        paintVertices(flat(new THREE.BoxGeometry(.03, .26, .06).translate(-.09, 0, SIGN.pole - SIGN.plate / 2 - .1)), 0xffffff)
-    ])!;
-    const geometries: THREE.BufferGeometry[] = [sign];
+    for (const crossing of crossings) {
+        for (const stripe of crossing.stripes) {
+            draw(crossing.roadId, stripe); zebraStripes++;
+        }
+        if (crossing.sign) {
+            const { x, y, heading } = crossing.sign;
+            p.set(x, y, groundAt(x, y) + surfaceAt(crossing.roadId, x, y) - GROUND_LAYER_Z.asphalt);
+            q.setFromAxisAngle(up, heading);
+            signMatrices.push(new THREE.Matrix4().compose(p, q, one)); signs++;
+        }
+    }
+    const paint = applyGroundLayer(new THREE.MeshStandardMaterial({ color: 0xe8e6d8, roughness: .85 }), 'crossing');
     const instanced = (geometry: THREE.BufferGeometry, material: THREE.Material, matrices: THREE.Matrix4[], name: string, shadow = false) => {
-        geometries.push(geometry);
         if (!matrices.length) return;
         const mesh = new THREE.InstancedMesh(geometry, material, matrices.length);
         matrices.forEach((m, i) => mesh.setMatrixAt(i, m));
         mesh.instanceMatrix.needsUpdate = true; mesh.frustumCulled = false; mesh.castShadow = shadow; mesh.receiveShadow = !shadow;
-        mesh.name = name; mesh.userData.collidable = false;
+        mesh.name = name; mesh.userData = { collidable: false, sharedGeometry: geometry === crossingSign };
         group.add(mesh);
     };
-    instanced(new THREE.PlaneGeometry(1, 1), paint, marks, 'Разметка: стоп-линии и зебры');
-    instanced(sign, signMaterial, signMatrices, 'Знаки: «пешеходный переход»', true);
-    return { group, stopLines, zebraStripes, signs, dispose() { geometries.forEach(g => g.dispose()); paint.dispose(); signMaterial.dispose(); } };
+    const plane = new THREE.PlaneGeometry(1, 1);
+    instanced(plane, paint, marks, 'Разметка: стоп-линии и зебры');
+    const clipped = polygons.length ? groundPolygons(polygons, paint, (x, y, i) => zAt(owners[i], x, y)) : undefined;
+    if (clipped) group.add(clipped);
+    instanced(crossingSign, signMaterial, signMatrices, 'Знаки: «пешеходный переход»', true);
+    return { group, stopLines, zebraStripes, signs, dispose() {
+        group.children.forEach(child => { if (child instanceof THREE.InstancedMesh) child.dispose(); });
+        clipped?.geometry.dispose(); plane.dispose(); paint.dispose(); group.clear();
+    } };
 }

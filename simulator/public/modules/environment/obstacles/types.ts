@@ -22,6 +22,8 @@ export interface MarkerMapOptions {
 
 export interface SceneObjectOptions {
     trainingSeed?: number;
+    trainingSize?: number;
+    trainingPlan?: import('../training/layout.js').TrainingLayout;
     /** FPV cube: total height in metres (the product adjusts from 1.05 to 1.45). */
     fpvCubeHeight?: number;
     value?: string;

@@ -22,7 +22,7 @@ import { ACADEMY_LESSONS } from '../ui/mission-guide/academy/catalog.js';
 import { getAcademySceneEvidence, prepareAcademyScene, prepareMini2PeopleScene, restoreAcademyScene, academySceneProfile } from '../ui/mission-guide/academy/scene.js';
 import { ACCOUNT_TRACKS, TRACK_NAMES, type AccountTrack, ApiError, fetchProgress, getLastAuthKind, getUser, isSessionExpired, onUserChange, reportAttempt, reportCompleted, restoreSession, startKeepAlive, trackEvent } from './account.js';
 import { initAccountUi, openAccountPanel } from './account-ui.js';
-import { shouldShowAuthNudge, showAuthNudge } from './auth-nudge.js';
+import { markAuthNudgeShown, shouldShowAuthNudge, showAuthNudge } from './auth-nudge.js';
 import { handleInviteLink, watchPendingJoin } from './invite-link.js';
 import { watchConsent } from './consent-gate.js';
 import { countUnfilledBlanks, unfilledBlanksMessage } from './blanks.js';
@@ -1150,7 +1150,13 @@ export function initLearningMode(): void {
     enableHudDrag();
     initAccountUi(document.getElementById('account-host') ?? document.body, {
         openTeacher: () => { void openTeacherPanel(); },
-        openCabinet: () => { void openStudentCabinet({ openQuest: openQuestById }); }
+        openCabinet: () => { void openStudentCabinet({ openQuest: openQuestById }); },
+        learnAsGuest: () => {
+            markAuthNudgeShown();
+            (window as any).closePanel?.();
+            if (getAppMode() === 'learning') drawAttentionToHud();
+            else setAppMode('learning');
+        }
     });
     onUserChange(() => { void handleUserChange(); });
     sessionReady = restoreSession();

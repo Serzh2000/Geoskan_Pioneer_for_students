@@ -51,3 +51,7 @@ __pycache__/
 
 # Снимок диска Мини 2 для сверки (1,6 ГБ, не для репозитория)
 /reference/
+
+# Рабочие файлы Astra (Codex + Blender): готовые модели копируются в public/assets/models/props/
+/pioneer-models-staging/
+/tools/kudrovo/facades/refs/

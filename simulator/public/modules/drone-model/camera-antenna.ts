@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { FRAME_COMPONENTS_Z_OFFSET } from './layout.js';
+import { DRONE_CAMERA_NEAR } from './camera-specs.js';
 
 export function createCameraAndAntenna() {
     const group = new THREE.Group();
@@ -23,12 +24,12 @@ export function createCameraAndAntenna() {
     camGroup.add(lens);
     
     // FPV Camera Logic Object
-    const fpvCamera = new THREE.PerspectiveCamera(80, 16/9, 0.01, 1000);
+    const fpvCamera = new THREE.PerspectiveCamera(80, 16 / 9, DRONE_CAMERA_NEAR, 1000);
     fpvCamera.name = 'fpv_camera';
     // Positioned relative to camGroup, looking along Y
-    fpvCamera.position.set(0, 0.11, 0.03); 
+    fpvCamera.position.set(0, 0.02, 0);
     fpvCamera.up.set(0, 0, 1); 
-    fpvCamera.lookAt(new THREE.Vector3(0, 1, -0.1)); 
+    fpvCamera.lookAt(fpvCamera.position.clone().add(new THREE.Vector3(0, 1, -0.1)));
     camGroup.add(fpvCamera);
     
     group.add(camGroup);

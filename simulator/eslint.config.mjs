@@ -7,6 +7,9 @@ export default [
       ignores: [
           "**/node_modules/**",
           "**/dist/**",
+          // Local scratch environments, debug captures and other checkouts.
+          ".tmp/**", ".dbg/**", "temp-*.{mjs,cjs}", ".claude/worktrees/**",
+          "reference/**", "pioneer-models-staging/**",
           "**/docs/imported/**",
           "**/Описание методов API — документация Pioneer February update 2026_files/**",
           "**/tools/scratch/**",

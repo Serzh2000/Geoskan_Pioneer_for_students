@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import kit from '../../assets/models/props/people-ru-v2.mesh.json';
+import type { Season } from './atmosphere-model.js';
 
 /* Размеры, наряды и сборка геометрии людей (цвета запечены в вершины, материал общий). Подробности — в actors.ts. */
 export type Role = 'civilian' | 'firefighter' | 'police' | 'worker' | 'thief' | 'fighter';
@@ -8,6 +10,103 @@ export const HEIGHT = 1.75, HEAD = HEIGHT / 7.5;
 export const HIP_Z = .82, THIGH = .41, SHIN = .33;           // ноги = 47% роста
 export const HIP_Y = .095, SHOULDER_Y = .205, SHOULDER_Z = 1.43, UPPER_ARM = .29, FOREARM = .25;
 export const FOOT_R = .045, HEEL_X = -.015, TOE_X = .135, FOOT_CZ = -.035;   // стопа: капсула вдоль X
+const HEAD_Z = HEIGHT - HEAD;
+
+export type BodyProfile = keyof typeof kit.meta.profiles;
+export type PersonSize = {
+    height: number; head: number; radius: number; hipZ: number; hipY: number;
+    shoulderX: number; shoulderY: number; shoulderZ: number; headX: number; headZ: number;
+    thigh: number; shin: number; upperArm: number; foreArm: number;
+    sole: number; heelX: number; toeX: number; footZ: number; footR: number; seatOffset: number;
+};
+const baseOutfits: Record<BodyProfile, readonly CivilianOutfit[]> = {
+    Adult: ['Adult_JacketCap', 'Adult_TrenchScarf'],
+    Child: ['Child_SnowsuitBeanie', 'Child_TeeShorts'],
+    Elder: ['Elder_CoatScarf', 'Elder_JacketHat'],
+    Schoolkid: ['Schoolkid_UniformTrouser', 'Schoolkid_UniformSkirt'],
+    Teen: ['Teen_Tracksuit', 'Teen_SchoolBlazer'],
+};
+export type CivilianOutfit = keyof typeof kit.meta.outfits;
+const seasonalOutfits = new Map<string, CivilianOutfit[]>();
+for (const outfit of Object.keys(kit.meta.outfits) as CivilianOutfit[]) {
+    const { profile, season } = kit.meta.outfits[outfit];
+    const key = profile + ':' + season;
+    const list = seasonalOutfits.get(key) ?? [];
+    list.push(outfit); seasonalOutfits.set(key, list);
+}
+export function civilianOutfit(profile: BodyProfile, seed: number, season?: Season, school = false, stroller = false): CivilianOutfit {
+    if ((!season || season === 'spring' || season === 'autumn') && stroller) return 'Adult_TrenchScarf';
+    const group = season === 'winter' || season === 'summer' ? season : 'midseason';
+    const schoolList = school && season !== 'winter' && season !== 'summer' ? seasonalOutfits.get(profile + ':school') : undefined;
+    const choices = schoolList ?? (season ? seasonalOutfits.get(profile + ':' + group) ?? seasonalOutfits.get(profile + ':midseason') : undefined)
+        ?? baseOutfits[profile];
+    return choices[hashSeed(seed) % choices.length];
+}
+export const peoplePivots: Record<string, { parent?: string; position: number[]; axis: number[] }> = kit.meta.pivots;
+export const peopleGrips: Record<string, Record<string, { part: string; position: number[]; axis: number[] }>> = kit.meta.grips;
+export const strollerMount = kit.meta.mountPresets.Stroller;
+export const peopleEquipment = kit.meta.equipment;
+export const peopleContacts: Record<string, Record<string, { position: number[] }>> = kit.meta.contactAnchors;
+export const peopleModels: Record<string, { segments: Record<string, number>; bbox: number[][] }> = kit.meta.models;
+const assets: Record<string, { position: number[]; normal: number[]; color: number[]; index: number[]; zone: number[] }[]> = kit.assets;
+
+export function personSize(profile: BodyProfile, scale = 1, girth = 1): PersonSize {
+    const p = kit.meta.profiles[profile], j = p.jointPositions, l = p.lengths;
+    return {
+        height: p.height * scale, head: l.head * scale, radius: .25 * p.width * scale * girth,
+        hipZ: j.torso[2] * scale, hipY: j.thigh_L[1] * scale,
+        shoulderX: j.upperArm_L[0] * scale, shoulderY: j.upperArm_L[1] * scale, shoulderZ: j.upperArm_L[2] * scale,
+        headX: j.head[0] * scale, headZ: j.head[2] * scale,
+        thigh: l.thigh * scale, shin: l.shin * scale, upperArm: l.upperArm * scale, foreArm: l.foreArm * scale,
+        sole: l.ankleToSole * scale, heelX: HEEL_X * p.footScale * scale, toeX: TOE_X * p.footScale * scale,
+        footR: FOOT_R * p.footScale * scale, footZ: (FOOT_R * p.footScale - l.ankleToSole) * scale,
+        seatOffset: .08 * p.legScale * scale,
+    };
+}
+
+const geometryCache = new Map<string, THREE.BufferGeometry>();
+export function peopleGeometry(name: string): THREE.BufferGeometry {
+    let geometry = geometryCache.get(name);
+    if (!geometry) {
+        const [part] = assets[name];
+        geometry = new THREE.BufferGeometry();
+        geometry.setAttribute('position', new THREE.Float32BufferAttribute(part.position, 3));
+        geometry.setAttribute('normal', new THREE.Float32BufferAttribute(part.normal, 3));
+        geometry.setAttribute('color', new THREE.Float32BufferAttribute(part.color, 3));
+        geometry.setIndex(part.index);
+        geometry.computeBoundingBox();
+        geometryCache.set(name, geometry);
+    }
+    return geometry;
+}
+
+const simplifiedCache = new Map<string, THREE.BufferGeometry>();
+export function simplifiedSegment(outfit: CivilianOutfit, segment: string, level: 1 | 2 | 3): THREE.BufferGeometry {
+    const name = outfit + '_' + segment, key = name + ':' + level;
+    let geometry = simplifiedCache.get(key);
+    if (!geometry) {
+        const bounds = peopleGeometry(name).boundingBox!;
+        const size = bounds.getSize(new THREE.Vector3()), center = bounds.getCenter(new THREE.Vector3());
+        const [part] = assets[name];
+        const palette = new Map<number, { sum: THREE.Color; count: number }>();
+        part.zone.forEach((zone, i) => {
+            const entry = palette.get(zone) ?? { sum: new THREE.Color(0, 0, 0), count: 0 };
+            entry.sum.r += part.color[i * 3]; entry.sum.g += part.color[i * 3 + 1]; entry.sum.b += part.color[i * 3 + 2];
+            entry.count++;
+            palette.set(zone, entry);
+        });
+        const main = [...palette.values()].sort((a, b) => b.count - a.count)[0];
+        const color = main.sum.multiplyScalar(1 / main.count).getHex();
+        if (segment.startsWith('foot')) {
+            geometry = box(size.x, size.y, size.z * .72, center.x, center.y, bounds.min.z + size.z * .36, color);
+        } else {
+            const [w, h] = level === 1 ? [9, 6] : level === 2 ? [7, 3] : [4, 2];
+            geometry = ell(size.x * .5, size.y * .5, size.z * .5, center.x, center.y, center.z, color, w, h);
+        }
+        simplifiedCache.set(key, geometry);
+    }
+    return geometry;
+}
 
 // ------------------------------------------------------------------ сборка геометрии с запечёнными цветами
 export const tint = (g: THREE.BufferGeometry, hex: number) => {
@@ -99,7 +198,7 @@ export const outfitFor = (role: Role, seed: number): Outfit => {
     return o;
 };
 
-export type Parts = { torso: THREE.BufferGeometry; thigh: THREE.BufferGeometry; shin: THREE.BufferGeometry; foot: THREE.BufferGeometry; upperArm: THREE.BufferGeometry; foreArm: THREE.BufferGeometry };
+export type Parts = { torso: THREE.BufferGeometry; head: THREE.BufferGeometry; thigh: THREE.BufferGeometry; shin: THREE.BufferGeometry; foot: THREE.BufferGeometry; upperArm: THREE.BufferGeometry; foreArm: THREE.BufferGeometry };
 export const partsCache = new Map<string, Parts>();
 export const keyOf = (o: Outfit, skinOnly = false) => JSON.stringify([o.skin, o.shirt, o.longSleeves, o.pants, o.shorts, o.shoes, o.boots, o.glove, o.hair, o.style, o.hat, o.hatColor, o.gear, o.backpack, skinOnly]);
 
@@ -110,6 +209,7 @@ export function buildParts(o: Outfit): Parts {
     // таз и торс: плечи шире бёдер, талия уже груди
     t.push(ell(.115, .17, .11, 0, 0, .88, o.pants), ell(.105, .15, .17, 0, 0, 1.07, o.shirt), ell(.125, .19, .2, 0, 0, 1.28, o.shirt), ell(.085, .205, .07, 0, 0, 1.41, o.shirt));
     t.push(cyl(.047, .047, .12, 0, 0, 1.5, skinHead, 10));
+    const torsoParts = t.splice(0);
     // голова
     t.push(ell(.105, .092, HEAD / 2, 0, 0, hz, skinHead, 14, 10));
     if (!mask) {
@@ -136,6 +236,8 @@ export function buildParts(o: Outfit): Parts {
     } else if (o.hat === 'ballcap') {
         t.push(dome(.115, .1, .08, -.008, 0, hz + .035, o.hatColor), ell(.07, .085, .008, .12, 0, hz + .04, o.hatColor, 10, 4));
     }
+    const head = merged(t.splice(0).map(g => g.translate(0, 0, -HEAD_Z)));
+    t.push(...torsoParts);
     // снаряжение на теле
     if (o.gear === 'fire') {
         t.push(cyl(.128, .198, .05, 0, 0, 1.22, 0xf2c41a), cyl(.108, .152, .05, 0, 0, 1.0, 0xf2c41a), cyl(.07, .07, .42, -.17, 0, 1.24, 0xbfc5cc, 12), cyl(.05, .05, .04, -.17, 0, 1.46, 0x6a7078, 8));
@@ -167,7 +269,7 @@ export function buildParts(o: Outfit): Parts {
     if (o.boots) sh.push(cyl(.062, .062, .15, 0, 0, -SHIN + .09, o.shoes, 10));
     // стопа: начало координат в голеностопе, капсула вдоль X, нижняя точка = центр - FOOT_R
     const foot = tint(new THREE.CapsuleGeometry(FOOT_R, TOE_X - HEEL_X, 2, 8).rotateZ(Math.PI / 2).translate((HEEL_X + TOE_X) / 2, 0, FOOT_CZ), o.shoes);
-    return { torso, thigh: merged(th), shin: merged(sh), foot, upperArm: merged(ua), foreArm: merged(fa) };
+    return { torso, head, thigh: merged(th), shin: merged(sh), foot, upperArm: merged(ua), foreArm: merged(fa) };
 }
 
 export const material = new THREE.MeshStandardMaterial({ name: 'Person', vertexColors: true, roughness: .85, metalness: 0 });

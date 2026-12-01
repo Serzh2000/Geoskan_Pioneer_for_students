@@ -1,4 +1,34 @@
 /* The object catalog has one modal recipe; scene preview retains its existing canvas lifecycle. */
+#training-map-picker {
+    width: min(460px, calc(100% - 24px));
+    max-height: calc(100dvh - 24px);
+    padding: 0;
+    overflow: auto;
+    border: 1px solid var(--sm-line);
+    border-radius: 16px;
+    background: var(--sm-bg);
+    color: var(--sm-strong);
+    box-shadow: var(--shadow-soft);
+}
+#training-map-picker::backdrop { background: #0007; }
+#training-map-picker .training-map-picker__content { display: grid; gap: 12px; padding: clamp(12px, 4vw, 20px); min-width: 0; }
+#training-map-picker :is(header, footer, .training-map-picker__seed) { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+#training-map-picker .training-map-picker__seed { align-items: end; }
+#training-map-picker .training-map-picker__seed label { flex: 1; }
+#training-map-picker .training-map-picker__fields { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
+#training-map-picker h2 { margin: 0; font-size: 20px; font-weight: 650; }
+#training-map-picker p { margin: 0; min-height: 1.5em; color: var(--sm-muted); font-size: 13px; line-height: 1.5; }
+#training-map-picker canvas { width: 100%; aspect-ratio: 3 / 2; border: 1px solid var(--sm-line); border-radius: 8px; background: var(--sm-inset); }
+#training-map-picker label { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 4px; min-width: 0; font-size: 13px; }
+#training-map-picker input { grid-column: 1 / -1; width: 100%; min-width: 0; min-height: 36px; margin: 0; }
+#training-map-picker input[type="range"] { accent-color: var(--sm-accent); }
+#training-map-picker input:not([type="range"]) { padding: 0 10px; border: 1px solid var(--sm-line); border-radius: 8px; background: var(--sm-inset); color: var(--sm-strong); }
+#training-map-picker input[aria-invalid="true"] { border-color: var(--color-danger, #b91c1c); }
+#training-map-picker output { font-variant-numeric: tabular-nums; }
+@media (max-height: 540px) {
+    #training-map-picker .training-map-picker__content { gap: 8px; padding: 12px; }
+    #training-map-picker canvas { height: clamp(80px, calc(100dvh - 290px), 190px); object-fit: contain; }
+}
 #scene-type-modal { position: fixed; inset: 0; z-index: 2200; display: grid; place-items: center; padding: 24px; opacity: 0; visibility: hidden; pointer-events: none; transition: opacity .12s, visibility .12s; }
 #scene-type-modal.is-open { opacity: 1; visibility: visible; pointer-events: auto; }
 body.scene-type-modal-open { overflow: hidden; }

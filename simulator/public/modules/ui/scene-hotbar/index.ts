@@ -3,11 +3,14 @@ import { log } from '../../shared/logging/logger.js';
 import { camera, mouse, raycaster, renderer, scene, selectedObject } from '../../scene/core/scene-init.js';
 import { markEditorOnly } from '../../scene/core/editor-overlays.js';
 import { collectPointerTargets } from '../../scene/interaction/input-helpers.js';
+import { activeSceneLandscape } from '../../environment/index.js';
 import { addObject } from '../../scene/objects/object-manager.js';
 import { setSelectedObjectTransform } from '../../scene/objects/object-transform.js';
 import { groundSurfaceZAt, isGridSnapEnabled, placeNewObject, snapPointToGrid } from '../../scene/objects/placement.js';
 import { matchesCatalogFilter, type CatalogCategory } from '../scene-manager/catalog.js';
 import { getSceneTypePreviewConfig } from '../scene-manager/support/type-preview-config.js';
+import { selectKudrovo, beginMapSelection } from '../../environment/kudrovo/loader.js';
+import { openTrainingMapPicker } from '../scene-manager/training-map-picker.js';
 import { isConfigurableMarker, openMarkerSettings } from '../marker-settings.js';
 import { getLinearFeatureCurve } from '../../environment/obstacles.js';
 import { listVehicles } from '../../vehicles/engine.js';
@@ -165,7 +168,7 @@ function placeVehicleAt(event: PointerEvent, type: string): void {
     const count = listVehicles().filter((vehicle) => vehicle.userData.vehicle?.kind === type).length;
     const id = addObject(type, { vehicle: { routeId: found.route.uuid, startOffset: found.startOffset, name: `${kindLabel} ${count + 1}` } });
     if (!id) return;
-    (window as any).updateSceneManager?.();
+    window.updateSceneManager?.();
     setArmed(null);
     (window as any).openVehicleSettings?.(selectedObject, event.clientX, event.clientY);
 }
@@ -185,7 +188,7 @@ function startRouteAt(event: PointerEvent, type: RouteKind): void {
             const id = addObject(type, { points: local, closed });
             if (!id) return;
             setSelectedObjectTransform({ x: origin.x, y: origin.y, z: 0 }, { x: 0, y: 0, z: 0 }, { x: 1, y: 1, z: 1 });
-            (window as any).updateSceneManager?.();
+            window.updateSceneManager?.();
         }
     });
 }
@@ -221,7 +224,7 @@ function placeArmedObjectAt(event: PointerEvent): void {
             { x: scale.x, y: scale.y, z: scale.z }
         );
     }
-    (window as any).updateSceneManager?.();
+    window.updateSceneManager?.();
     setArmed(null); // one placement per pick, like most level editors
     // Markers and maps need an ID / grid to be useful - ask right away, at
     // the spot where it landed, instead of silently using defaults.
@@ -311,7 +314,27 @@ function buildItemCard(option: HTMLOptionElement): HTMLButtonElement {
         <span class="scene-hotbar__item-icon" aria-hidden="true">${preview.icon}</span>
         <span class="scene-hotbar__item-label">${label}</span>
     `;
-    card.addEventListener('click', () => setArmed(armedType === type ? null : type));
+    card.addEventListener('click', () => {
+        if (type === 'map-kudrovo') {
+            setArmed(null);
+            void selectKudrovo(card, () => {
+                if (!addObject(type, { replaceTraining: true })) throw new Error('Карта недоступна');
+                window.updateSceneManager?.();
+            });
+            return;
+        }
+        beginMapSelection();
+        if (!type.startsWith('training-')) {
+            setArmed(armedType === type ? null : type);
+            return;
+        }
+        setArmed(null);
+        openTrainingMapPicker(type, trainingPlan => {
+            if (!addObject(type, { trainingPlan, replaceTraining: true })) return false;
+            window.updateSceneManager?.();
+            return true;
+        }, !!activeSceneLandscape());
+    });
     return card;
 }
 
@@ -329,12 +352,15 @@ export function initSceneHotbar(): void {
     const catalogApplyBtn = document.getElementById('scene-type-modal-apply-btn');
     if (!toggleBtn || !closeBtn || !grid || !categoryRow || !sourceSelect) return;
 
+    // The preset library owns the list of full-map profiles.
+    const mapProfiles = document.querySelectorAll<HTMLOptionElement>('#scene-preset-type option[value^="training-"], #scene-preset-type option[value="map-kudrovo"]');
+
     armedGrid = grid;
     registerPlacementInterceptor();
 
     let activeCategory: CatalogCategory = 'all';
     const categories = Object.keys(CATEGORY_LABELS) as CatalogCategory[];
-    const optionsIn = (category: CatalogCategory) => Array.from(sourceSelect.options).filter((option) =>
+    const optionsIn = (category: CatalogCategory) => [...Array.from(sourceSelect.options), ...mapProfiles].filter((option) =>
         option.value && matchesCatalogFilter(option.value, option.textContent || '', '', category)
     );
 
@@ -452,7 +478,8 @@ export function initSceneHotbar(): void {
 
     document.addEventListener('keydown', (event) => {
         // Esc while laying a route belongs to the route (cancel), not to the hotbar.
-        if (event.key !== 'Escape' || event.defaultPrevented || isLinearFeatureEditingActive()) return;
+        if (event.key !== 'Escape' || event.defaultPrevented || isLinearFeatureEditingActive() ||
+            (event.target instanceof HTMLElement && event.target.closest('#training-map-picker'))) return;
         if (armedType) {
             setArmed(null);
         } else if (document.body.classList.contains('is-scene-hotbar-active')) {

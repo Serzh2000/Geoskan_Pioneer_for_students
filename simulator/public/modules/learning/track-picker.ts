@@ -7,9 +7,19 @@ import { CHOICES, type Choice, type ChoiceId } from './track-choice.js';
 
 const esc = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
-/** Какая модель на карточке: Базовый, Базовый с модулем Radxa (SDK 2) или Мини 2. Картинки рисуются из настоящих GLB дрона. */
-type PreviewKind = 'basic' | 'basic-radxa' | 'mini2';
-const previewKind = (choice: Choice): PreviewKind => choice.model === 'pioneer-mini2' ? 'mini2' : 'basic';
+/** Картинки рисуются из GLB дрона с платой, которую использует этот вариант курса. */
+const PREVIEWS = {
+    basic: { model: 'pioneer-basic' },
+    esp32: { model: 'pioneer-basic', esp32: true },
+    radxa: { model: 'pioneer-basic', radxa: true },
+    mini2: { model: 'pioneer-mini2' }
+} as const;
+const previewKind = (choice: Choice): keyof typeof PREVIEWS => {
+    if (choice.model === 'pioneer-mini2') return 'mini2';
+    if (choice.id === 'basic-sdk1') return 'esp32';
+    if (choice.id === 'basic-sdk2') return 'radxa';
+    return 'basic';
+};
 
 /** Значок языка в круге: показывает, чем пишем программу. */
 const BADGE: Record<ChoiceId, string> = {
@@ -47,7 +57,8 @@ function card(choice: Choice, options: PickerOptions): string {
         <span class="tp-card__art"><img class="tp-drone" data-preview="${previewKind(choice)}" alt="" width="480" height="300" hidden><span class="tp-card__badge">${BADGE[choice.id]}</span>${MODULE_LABEL[choice.id] ? `<span class="tp-card__module">${MODULE_LABEL[choice.id]}</span>` : ''}</span>
         <span class="tp-card__title">${esc(choice.title)}</span>
         <span class="tp-card__text">${esc(choice.text)}</span>
-        ${stat ? `<span class="tp-card__progress"><span class="tp-card__bar"><i style="width:${percent}%"></i></span><span>${stat.done} из ${stat.total}</span></span>` : ''}
+        ${choice.track === 'sdk2' ? '<span class="tp-card__progress">Общие миссии для двух моделей</span>'
+            : stat ? `<span class="tp-card__progress"><span class="tp-card__bar"><i style="width:${percent}%"></i></span><span>${stat.done} из ${stat.total}</span></span>` : ''}
         ${current ? '<span class="tp-card__now">Сейчас</span>' : ''}
     </button>`;
 }
@@ -60,10 +71,12 @@ export function showTrackPicker(options: PickerOptions): Promise<Choice | null> 
         back.className = 'tp-back';
         const basic = CHOICES.filter((choice) => choice.model === 'pioneer-basic');
         const mini = CHOICES.filter((choice) => choice.model === 'pioneer-mini2');
+        const sdk2 = options.progress?.['basic-sdk2'] ?? options.progress?.['mini2-python'];
         back.innerHTML = `<div class="tp" role="dialog" aria-modal="true" aria-labelledby="tp-title">
             <header class="tp__head">
                 <div><h2 id="tp-title">Что будем изучать?</h2>
-                <p>Выберите дрона и способ программирования. Поменять выбор можно здесь же: кнопка «Сменить» есть в окне миссии.</p></div>
+                <p>Выберите дрона и способ программирования. Поменять выбор можно здесь же: кнопка «Сменить» есть в окне миссии.</p>
+                ${sdk2 ? `<p class="tp__shared-progress">Python · SDK 2 — пройдено ${sdk2.done} из ${sdk2.total}</p>` : ''}</div>
                 <button type="button" class="tp__close" data-tp-close aria-label="${options.entering ? 'Вернуться в симулятор' : 'Закрыть окно'}" title="${options.entering ? 'Вернуться в симулятор' : 'Закрыть'}"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
             </header>
             <section class="tp__row" aria-label="Пионер Базовый"><h3>Пионер Базовый</h3><div class="tp__cards tp__cards--4">${basic.map((choice) => card(choice, options)).join('')}</div></section>
@@ -94,8 +107,8 @@ export function showTrackPicker(options: PickerOptions): Promise<Choice | null> 
         document.addEventListener('keydown', onKey, true);
         document.body.appendChild(back);
         // Картинки появляются по мере готовности: окно открывается сразу, а модели грузятся в фоне.
-        for (const kind of ['basic', 'mini2'] as const) {
-            void renderDronePreview({ model: kind === 'mini2' ? 'pioneer-mini2' : 'pioneer-basic', radxa: false }).then((url) => {
+        for (const [kind, config] of Object.entries(PREVIEWS)) {
+            void renderDronePreview(config).then((url) => {
                 if (!url) return;
                 back.querySelectorAll<HTMLImageElement>(`img[data-preview="${kind}"]`).forEach((image) => { image.src = url; image.hidden = false; });
             });

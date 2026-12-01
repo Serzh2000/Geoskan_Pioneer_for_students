@@ -1,7 +1,9 @@
-import { distanceToPath, type Point2 } from '../public/modules/environment/training/geography.js';
+import { distanceToPath, distanceToPolygon, type Point2 } from '../public/modules/environment/training/geography.js';
 import { generateTrainingLayout } from '../public/modules/environment/training/layout.js';
 import { analyzeRoads, buildRoadGraph, crossPolylines, filletPolyline, findRoute, overpassLift, routeLength, type RoadLike } from '../public/modules/world/roads.js';
-import { buildTrafficNetwork, carScaleFor, createTraffic, MODEL_WIDTH, offsetPolyline, speedLimitFor, trimPolyline, type EmergencyVehicle, type Traffic } from '../public/modules/world/traffic.js';
+import { roadGeometry } from '../public/modules/world/junctions.js';
+import { buildTrafficNetwork, createTraffic, offsetPolyline, speedLimitFor, trimPolyline, type EmergencyVehicle, type Traffic } from '../public/modules/world/traffic.js';
+import { minRoadWidthFor, VEHICLES } from '../public/modules/world/vehicle-kinds.js';
 
 const road = (id: string, width: number, ...pts: Array<[number, number]>): RoadLike => ({ id, kind: 'road', width, points: pts.map(([x, y]) => ({ x, y })) });
 const cross = (): RoadLike[] => [road('a', 4, [-120, 0], [120, 0]), road('b', 4, [0, -120], [0, 120])];
@@ -63,12 +65,7 @@ describe('lane geometry', () => {
         expect(trimmed[0].x).toBeCloseTo(4);
         expect(trimmed[trimmed.length - 1].y).toBeCloseTo(7);
     });
-    it('scales the car so that it fits its lane on every road width', () => {
-        for (let width = 2.6; width <= 6.01; width += .2) {
-            const scale = carScaleFor(width);
-            expect(MODEL_WIDTH * scale).toBeLessThanOrEqual(Math.max(width / 2 - .45, MODEL_WIDTH * .5 + 1e-9));
-            expect(scale).toBeLessThanOrEqual(1);
-        }
+    it('gives narrower roads lower speed limits', () => {
         expect(speedLimitFor(3.4)).toBeLessThan(speedLimitFor(6));
     });
     it('builds two lanes per stretch, connectors at junctions and a U-turn at dead ends', () => {
@@ -90,6 +87,7 @@ function distanceToRoads(plan: ReturnType<typeof analyzeRoads>, p: Point2, only?
 
 function simulate(traffic: Traffic, plan: ReturnType<typeof analyzeRoads>, seconds: number, emergency: ReadonlyArray<EmergencyVehicle> = [], straight = false) {
     const dt = 1 / 20, steps = Math.round(seconds / dt);
+    const geometry = roadGeometry(plan);
     let minDistance = Infinity, worstOffRoad = -Infinity, maxSpeed = 0, wrongSide = 0;
     const travelled = traffic.agents.map(() => 0), last = traffic.agents.map(a => ({ x: a.x, y: a.y }));
     const roads = new Set<string>();
@@ -98,7 +96,13 @@ function simulate(traffic: Traffic, plan: ReturnType<typeof analyzeRoads>, secon
         traffic.agents.forEach((a, k) => {
             travelled[k] += Math.hypot(a.x - last[k].x, a.y - last[k].y); last[k] = { x: a.x, y: a.y };
             // Whole car on the carriageway along a lane; at a junction corner or a U-turn its middle must be.
-            if (a.seg.isConn ? i % 3 === 0 : true) worstOffRoad = Math.max(worstOffRoad, distanceToRoads(plan, a, a.seg.isConn ? undefined : a.roadId) + (a.seg.isConn ? 0 : a.modelWidth * a.scale / 2));
+            if (!a.seg.isConn) {
+                worstOffRoad = Math.max(worstOffRoad, distanceToRoads(plan, a, a.roadId) + a.modelWidth * a.scale / 2);
+            } else if (i % 3 === 0) {
+                const shape = geometry.junctions[a.seg.node];
+                const apron = shape?.patches.reduce((d, poly) => Math.min(d, distanceToPolygon(a, poly)), Infinity) ?? Infinity;
+                worstOffRoad = Math.max(worstOffRoad, apron === 0 ? 0 : Math.min(apron, distanceToRoads(plan, a)));
+            }
             maxSpeed = Math.max(maxSpeed, a.speed);
             roads.add(a.roadId);
             if (straight && !a.seg.isConn) {
@@ -115,6 +119,60 @@ function simulate(traffic: Traffic, plan: ReturnType<typeof analyzeRoads>, secon
 }
 
 describe('traffic on a crossing', () => {
+    it('caps actual courtyard-lane speed at 14 km/h for a fast driver', () => {
+        const paths = [{ ...road('yard', 7, [-180, 0], [180, 0]), hierarchy: 'lane' as const }];
+        const traffic = createTraffic(paths, { count: 1, signals: false });
+        traffic.agents[0].factor = 1.1;
+        const result = simulate(traffic, analyzeRoads(paths), 35);
+        expect(result.maxSpeed * 3.6).toBeCloseTo(14, 4);
+        expect(result.maxSpeed * 3.6).toBeLessThanOrEqual(14 + 1e-8);
+    });
+    it('still gives an occupied conflicting turn priority after 25 seconds', () => {
+        const traffic = createTraffic([road('east-west', 7, [-150, 0], [150, 0]), road('north-south', 7, [0, -150], [0, 150])],
+            { count: 2, signals: false });
+        const [holder, waiting] = traffic.agents;
+        const turns = traffic.network.segs.filter(s => s.kind === 'left');
+        const first = turns.find(s => s.fromLane!.xs[0] < -100)!;
+        const second = turns.find(s => s.fromLane!.ys[0] < -100)!;
+        for (const a of [holder, waiting]) a.seg.occ.splice(a.seg.occ.indexOf(a), 1);
+        const place = (a: typeof holder, seg: typeof first, index: number, s: number, heading: number) => {
+            Object.assign(a, { seg, s, idx: index, x: seg.xs[index], y: seg.ys[index], heading, speed: 0, ri: 0 });
+            seg.occ.push(a);
+        };
+        const middle = Math.floor(first.n / 2);
+        place(holder, first, middle, first.cum[middle], Math.atan2(first.ys[middle + 1] - first.ys[middle], first.xs[middle + 1] - first.xs[middle]));
+        holder.route = [first.fromLane!, first.toLane!];
+        holder.permits = [first];
+        const from = second.fromLane!;
+        place(waiting, from, from.n - 2, from.length - from.stopBack - waiting.length / 2 - .5, Math.PI / 2);
+        waiting.route = [from, second.toLane!];
+        const blocker = { x: holder.x + Math.cos(holder.heading), y: holder.y + Math.sin(holder.heading) };
+        for (let i = 0; i < 300; i++) traffic.update(.1, [], [blocker]);
+        expect(holder.seg).toBe(first);
+        expect(waiting.wait).toBeGreaterThan(25);
+        expect(waiting.requested).toBe(second);
+        expect(waiting.permits).toHaveLength(0);
+        for (let i = 0; i < 200; i++) traffic.update(.1);
+        expect(holder.seg).not.toBe(first);
+        expect(waiting.seg).not.toBe(from);
+    });
+    it('keeps fixed-size vehicles on fitting routes through junctions and replanning', () => {
+        const paths = [road('main', 7, [-260, 0], [260, 0]), road('side', 3.8, [0, 0], [0, 200]), road('too-narrow', 3.5, [140, 0], [140, 200])];
+        const traffic = createTraffic(paths, { seed: 5, count: 18, signals: false });
+        expect(traffic.agents.some(a => VEHICLES[a.kind].heavy)).toBe(true);
+        const visited = new Map<number, Set<string>>(traffic.agents.map(a => [a.id, new Set()]));
+        let invalid = 0;
+        for (let i = 0; i < 8000; i++) {
+            traffic.update(.05);
+            for (const a of traffic.agents) {
+                visited.get(a.id)!.add(a.roadId);
+                if (a.scale !== 1 || a.length !== VEHICLES[a.kind].length || a.seg.width < minRoadWidthFor(a.kind) || a.route.length < 2) invalid++;
+            }
+        }
+        expect(invalid).toBe(0);
+        expect([...visited.values()].some(roads => roads.has('main') && roads.has('side'))).toBe(true);
+        expect(createTraffic([paths[2]], { count: 8 }).agents).toHaveLength(0);
+    });
     it('drives in its lane, turns at the junction and never overlaps', () => {
         const paths = cross(), plan = analyzeRoads(paths);
         const traffic = createTraffic(paths, { seed: 3, count: 8 });

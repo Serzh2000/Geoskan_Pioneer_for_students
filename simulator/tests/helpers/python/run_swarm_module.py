@@ -25,6 +25,7 @@ import os
 import sys
 import textwrap
 import types
+from virtual_loop import VirtualLoop
 
 folder = sys.argv[1]
 with open(os.path.join(folder, 'config.json'), encoding='utf-8') as f:
@@ -34,32 +35,6 @@ with open(os.path.join(folder, 'config.json'), encoding='utf-8') as f:
 def read(name):
     with open(os.path.join(folder, name), encoding='utf-8') as f:
         return f.read()
-
-
-class _VirtualSelector:
-    def __init__(self, real, loop):
-        self._real = real
-        self._loop = loop
-
-    def select(self, timeout=None):
-        # Есть таймер впереди: время прыгает к нему. Ждать нечего вовсе (None) - настоящее ожидание (stdin в режиме host).
-        if timeout is not None and timeout > 0:
-            self._loop._vtime += timeout
-            timeout = 0
-        return self._real.select(timeout)
-
-    def __getattr__(self, name):
-        return getattr(self._real, name)
-
-
-class VirtualLoop(asyncio.SelectorEventLoop):
-    def __init__(self):
-        super().__init__()
-        self._vtime = 0.0
-        self._selector = _VirtualSelector(self._selector, self)
-
-    def time(self):
-        return self._vtime
 
 
 LOOP = VirtualLoop()

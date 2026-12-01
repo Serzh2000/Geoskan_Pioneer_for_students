@@ -45,7 +45,7 @@ export function createStyledLandingPad(text: string, bgColor = '#2563eb', textCo
 }
 
 export function createTransportMesh() {
-    const group = setCommonMeta(new THREE.Group(), 'Транспорт', { collidableRadius: 0.5 });
+    const group = setCommonMeta(new THREE.Group(), 'Учебный ровер', { collidableRadius: 0.5, lengthMetres: 1.3 });
     attachInfraNodeB(group, 'Transport');
     return group;
 }

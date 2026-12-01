@@ -3,6 +3,7 @@ import type { DroneModelId } from '../core/drone-models.js';
 import { createDroneModel } from './index.js';
 import { whenDroneModelReady } from './blender-model.js';
 import { syncRadxaModule } from './radxa-module.js';
+import { setEsp32Attached, updateEsp32Module } from './esp32-module.js';
 
 /**
  * Картинка настоящей 3D-модели дрона (те же GLB, что на сцене) для карточек и окон: рисуется один раз во внеэкранный
@@ -12,6 +13,7 @@ export type DronePreviewOptions = {
     model: DroneModelId;
     /** Пионер Базовый с pioneer_sdk2 несёт модуль Radxa Zero 3W. */
     radxa?: boolean;
+    esp32?: boolean;
     width?: number;
     height?: number;
 };
@@ -19,14 +21,13 @@ export type DronePreviewOptions = {
 const cache = new Map<string, Promise<string | null>>();
 let shared: THREE.WebGLRenderer | null = null;
 
-function renderer(width: number, height: number): THREE.WebGLRenderer | null {
+function renderer(): THREE.WebGLRenderer | null {
     try {
         if (!shared) {
             shared = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
             shared.outputColorSpace = THREE.SRGBColorSpace;
             shared.setPixelRatio(1);
         }
-        shared.setSize(width, height, false);
         return shared;
     } catch {
         return null;
@@ -43,13 +44,16 @@ async function waitForRadxa(mesh: THREE.Object3D): Promise<void> {
 async function render(options: DronePreviewOptions): Promise<string | null> {
     const width = options.width ?? 480;
     const height = options.height ?? 300;
-    const gl = renderer(width, height);
+    const gl = renderer();
     if (!gl) return null;
     const mesh = createDroneModel(options.model);
     await whenDroneModelReady(mesh);
     if (options.radxa) {
         syncRadxaModule(mesh, true);
         await waitForRadxa(mesh);
+    } else if (options.esp32) {
+        setEsp32Attached(mesh, true);
+        updateEsp32Module(mesh, 1);
     }
     // Светодиоды и свечение в карточке не нужны; корпус и винты остаются.
     mesh.getObjectByName('led_matrix_group')?.removeFromParent();
@@ -70,7 +74,8 @@ async function render(options: DronePreviewOptions): Promise<string | null> {
     mesh.traverse((object) => {
         if (!(object instanceof THREE.Mesh) || !object.geometry) return;
         for (let node: THREE.Object3D | null = object; node; node = node.parent) if (!node.visible) return;
-        box.expandByObject(object);
+        if (!object.geometry.boundingBox) object.geometry.computeBoundingBox();
+        if (object.geometry.boundingBox) box.union(object.geometry.boundingBox.clone().applyMatrix4(object.matrixWorld));
     });
     const center = box.getCenter(new THREE.Vector3());
     const radius = box.getSize(new THREE.Vector3()).length() * 0.5;
@@ -93,7 +98,7 @@ async function render(options: DronePreviewOptions): Promise<string | null> {
             minX = Math.min(minX, ndc.x); maxX = Math.max(maxX, ndc.x); minY = Math.min(minY, ndc.y); maxY = Math.max(maxY, ndc.y);
         }
         const extent = Math.max((maxX - minX) / 2, (maxY - minY) / 2);
-        distance *= extent / 0.88;
+        distance *= extent / (options.model === 'pioneer-mini2' ? 0.78 : 0.88);
         const shift = new THREE.Vector3((minX + maxX) / 2, (minY + maxY) / 2, 0.5).unproject(camera).sub(camera.position).normalize();
         const shiftDistance = camera.position.distanceTo(target);
         target.copy(camera.position).addScaledVector(shift, shiftDistance);
@@ -102,19 +107,23 @@ async function render(options: DronePreviewOptions): Promise<string | null> {
     camera.lookAt(target);
 
     gl.setClearColor(0x000000, 0);
+    // Other course cards can resize the shared renderer while this preview awaits its asset.
+    gl.setSize(width, height, false);
     gl.render(scene, camera);
     const url = gl.domElement.toDataURL('image/png');
     scene.remove(mesh);
     mesh.traverse((object) => {
         if (!(object instanceof THREE.Mesh)) return;
-        object.geometry?.dispose?.();
+        // GLB geometry is shared with the simulator and with other previews.
+        for (const material of Array.isArray(object.material) ? object.material : [object.material]) material.dispose();
     });
     return url;
 }
 
 /** Картинка модели. Повторные вызовы с теми же параметрами отдают сохранённую. */
 export function renderDronePreview(options: DronePreviewOptions): Promise<string | null> {
-    const key = `${options.model}|${options.radxa ? 'radxa' : ''}|${options.width ?? 480}x${options.height ?? 300}`;
+    const module = options.radxa ? 'radxa' : options.esp32 ? 'esp32' : '';
+    const key = `${options.model}|${module}|${options.width ?? 480}x${options.height ?? 300}`;
     let promise = cache.get(key);
     if (!promise) {
         promise = render(options).catch((error: unknown) => {

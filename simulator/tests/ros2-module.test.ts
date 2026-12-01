@@ -517,7 +517,12 @@ events = []
 node.create_subscription(Int8, '/geoscan/flight/callback_event', lambda m: events.append(m.data), 50)
 states = []
 node.create_subscription(Int8, '/geoscan/flight/fly_state', lambda m: states.append(m.data), 50)
-await to_sky(node)
+# Обе команды могут попасть между двумя опросами телеметрии.
+arm = node.create_client(Arm, '/geoscan/flight/arm').call_async(Arm.Request(timeout=1.0, retries=0))
+takeoff = node.create_client(Trigger, '/geoscan/flight/takeoff').call_async(Trigger.Request())
+await rclpy.spin_until_future_complete(node, takeoff, timeout_sec=10.0)
+assert arm.result().success and takeoff.result().success
+await wait_fsm('FLYING_HOVER')
 await rclpy.spin_until_future_complete(node, rclpy.Future(), timeout_sec=1.0)
 await call(node, '/geoscan/flight/land', Trigger)
 await wait_fsm('IDLE')

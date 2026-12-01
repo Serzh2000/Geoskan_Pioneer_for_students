@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import radxaUrl from '../../assets/models/pioneer/radxa-module.glb?url';
-import { RADXA_8M_219_SPEC, applyCameraSpec } from './camera-specs.js';
+import { DRONE_CAMERA_NEAR, RADXA_8M_219_SPEC, applyCameraSpec } from './camera-specs.js';
+import { pioneerAssetSpace } from './asset-space.js';
 
 /*
  * Вычислительный модуль Radxa Zero 3W на Пионере Базовом.
@@ -65,14 +66,14 @@ export function attachRadxaModule(model: THREE.Object3D, template: THREE.Object3
     // Камера Radxa Camera 8M 219 стоит в кронштейне: смотрит вниз (-Z), верх кадра - нос дрона (+Y).
     const lens = node.getObjectByName('radxa_camera');
     if (lens && !lens.getObjectByName(RADXA_VIEW_CAMERA)) {
-        const camera = new THREE.PerspectiveCamera(RADXA_8M_219_SPEC.vfov, RADXA_8M_219_SPEC.width / RADXA_8M_219_SPEC.height, 0.005, 200);
+        const camera = new THREE.PerspectiveCamera(RADXA_8M_219_SPEC.vfov, RADXA_8M_219_SPEC.width / RADXA_8M_219_SPEC.height, DRONE_CAMERA_NEAR, 200);
         camera.name = RADXA_VIEW_CAMERA;
         applyCameraSpec(camera, RADXA_8M_219_SPEC);
         lens.add(camera);
     }
     const state = stateOf(model);
     state.node = node;
-    if (state.wanted) model.add(node);
+    if (state.wanted) pioneerAssetSpace(model).add(node);
     return node;
 }
 
@@ -96,7 +97,7 @@ export function syncRadxaModule(model: THREE.Object3D, wanted: boolean): boolean
     if (state.wanted !== wanted) {
         state.wanted = wanted;
         if (state.node) {
-            if (wanted) model.add(state.node);
+            if (wanted) pioneerAssetSpace(model).add(state.node);
             else state.node.removeFromParent();
         }
     }

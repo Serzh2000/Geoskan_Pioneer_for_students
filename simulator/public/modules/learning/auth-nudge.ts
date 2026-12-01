@@ -37,14 +37,14 @@ export function showAuthNudge(): Promise<AuthNudgeChoice> {
         back.className = 'auth-nudge-back';
         back.innerHTML = `<div class="auth-nudge" role="dialog" aria-modal="true" aria-labelledby="auth-nudge-title" aria-describedby="auth-nudge-text">
             <span class="auth-nudge__icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5c0 4.500-3 8-7 10-4-2-7-5.500-7-10V6l7-3z"/><path d="M9 12l2 2 4-4"/></svg></span>
-            <h2 id="auth-nudge-title">Сохраним ваш прогресс?</h2>
+            <h2 id="auth-nudge-title">Войдите, чтобы продолжить на другом компьютере</h2>
             <p id="auth-nudge-text">Без аккаунта пройденные миссии хранятся только в этом браузере. Они могут пропасть: если очистить историю, сесть за другой компьютер или просто со временем.</p>
             <p class="auth-nudge__plus">С аккаунтом прогресс сохранится на сервере, вы продолжите с любого компьютера, а учитель увидит ваши успехи.</p>
             <div class="auth-nudge__actions">
                 <button type="button" class="btn-primary" data-nudge="register">Создать аккаунт</button>
                 <button type="button" class="btn-secondary" data-nudge="login">У меня уже есть аккаунт</button>
             </div>
-            <button type="button" class="auth-nudge__skip" data-nudge="skip">Продолжить без аккаунта</button>
+            <button type="button" class="btn-secondary" data-nudge="skip">Учиться без входа</button>
             <p class="auth-nudge__again">Напомним завтра.</p>
         </div>`;
         const finish = (choice: AuthNudgeChoice) => {

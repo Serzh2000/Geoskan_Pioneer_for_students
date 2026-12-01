@@ -1,7 +1,7 @@
 import { bindWorkspaceControls } from './workspace.js';
 import { getQualitySetting, getQualityTier, onQualityChange, parseQualitySetting, setQualitySetting } from '../../scene/core/quality.js';
 
-const TIER_LABELS = ['Высокое', 'Среднее', 'Среднее', 'Низкое'];
+const TIER_LABELS = ['Высокое', 'Среднее', 'Среднее', 'Низкое', 'Минимальное'];
 
 /** "Качество графики": Авто / Высокое / Среднее / Низкое. The choice is stored by the quality module. */
 export function bindGraphicsQualityControl(): void {

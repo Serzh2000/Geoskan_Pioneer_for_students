@@ -1,3 +1,4 @@
+import { prepareKudrovo } from '../environment/kudrovo/loader.js';
 import { drones } from '../core/state.js';
 import { log } from '../shared/logging/logger.js';
 import type { UICallbacks } from '../ui/index.js';
@@ -48,15 +49,23 @@ function writeSession(session: SceneSession): void {
     }
 }
 
-/** Puts the saved objects and drone poses back. Returns how many objects came back. */
-export function restoreSceneSession(callbacks: UICallbacks): number {
+export function prepareSavedLandscape(): Promise<void> | undefined {
+    try {
+        const session = parseSceneSession(localStorage.getItem(SCENE_SESSION_KEY));
+        const map = session?.objects.find(o => o.sceneType === 'map-kudrovo');
+        if (map) return prepareKudrovo(map.mapVersion);
+    } catch { /* Storage can be inaccessible in private browsing. */ }
+}
+
+/** Returns the restored object count, or null if there was no saved scene. A saved scene can contain just drone poses. */
+export function restoreSceneSession(callbacks: UICallbacks): number | null {
     let session: SceneSession | null;
     try {
         session = parseSceneSession(localStorage.getItem(SCENE_SESSION_KEY));
     } catch {
-        return 0;
+        return null;
     }
-    if (!session) return 0;
+    if (!session) return null;
     lastSaved = JSON.stringify({ ...session, savedAt: 0 });
 
     let restored = 0;

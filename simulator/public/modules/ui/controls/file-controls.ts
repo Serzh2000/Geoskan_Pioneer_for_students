@@ -100,7 +100,7 @@ export function refreshFileList(language: ScriptLanguage): void {
         })
         .then((files) => {
             if (pendingListLanguage !== language) return;
-            fileSelector.innerHTML = '<option value="">Выберите пример…</option>';
+            fileSelector.innerHTML = '<option value="">Примеры</option>';
             fileSelector.disabled = false;
             fileSelector.title = 'Выберите пример программы';
             if (status) status.textContent = '';
@@ -122,6 +122,25 @@ export function refreshFileList(language: ScriptLanguage): void {
 
 export function initFileControls(callbacks: UICallbacks, language: ScriptLanguage) {
     refreshFileList(language);
+
+    const menu = document.querySelector<HTMLDetailsElement>('#editor-panel .editor-file-menu');
+    const summary = menu?.querySelector('summary');
+    const closeMenu = () => {
+        if (!menu?.open) return;
+        menu.open = false;
+        summary?.focus();
+    };
+    menu?.addEventListener('click', (event) => {
+        if ((event.target as Element).closest('button')) closeMenu();
+    });
+    menu?.addEventListener('keydown', (event) => {
+        if (event.key !== 'Escape' || !menu.open) return;
+        event.stopPropagation();
+        closeMenu();
+    });
+    document.addEventListener('click', (event) => {
+        if (menu?.open && !menu.contains(event.target as Node)) menu.open = false;
+    });
 
     const fileSelector = document.getElementById('file-selector') as HTMLSelectElement | null;
     if (fileSelector) {

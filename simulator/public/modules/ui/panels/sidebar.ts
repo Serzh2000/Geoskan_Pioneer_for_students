@@ -86,7 +86,9 @@ export function initSidebar(callbacks: UICallbacks) {
         localStorage.setItem(ACTIVE_PANEL_STORAGE_KEY, panelId || CLOSED_PANEL_SENTINEL);
     };
 
-    const setActiveTabButton = (panelId: string | null) => {
+    const syncActiveTabButton = () => {
+        // Workspace still shows the closing panel until finishClosePanel removes .active.
+        const panelId = panels.querySelector('.sidebar-panel.active')?.id;
         // Actions that share the rail's look (the theme switch) are not panel tabs.
         const buttons = document.querySelectorAll('.sidebar-tab-btn:not(.sidebar-tab-btn--action):not(.sidebar-tab-btn--docs)');
         buttons.forEach((btn) => {
@@ -143,7 +145,7 @@ export function initSidebar(callbacks: UICallbacks) {
         });
         syncSidebarCollapsedState();
         panels.classList.remove('is-closing');
-        setActiveTabButton(null);
+        syncActiveTabButton();
         persistActivePanel(null);
         window.dispatchEvent(new CustomEvent('sidebar-panel-change', { detail: { panelId: null } }));
         refreshViewportLayout();
@@ -151,7 +153,6 @@ export function initSidebar(callbacks: UICallbacks) {
 
     const closePanelWithAnimation = () => {
         const activePanel = document.querySelector('.sidebar-panel.active') as HTMLElement | null;
-        document.querySelectorAll('.sidebar-tab-btn').forEach((b) => b.classList.remove('active'));
         if (!activePanel) {
             finishClosePanel();
             return;
@@ -179,13 +180,10 @@ export function initSidebar(callbacks: UICallbacks) {
             return;
         }
 
-        const isAlreadyActive = panel.classList.contains('active');
+        const isAlreadyActive = panel.classList.contains('active') && !panel.classList.contains('is-closing');
         const panelName = loggablePanelNames[panelId];
         logPanelOpenDiagnostics('before-reset', panelId, panel);
         resetClosingState();
-
-        document.querySelectorAll('.sidebar-panel').forEach((p) => p.classList.remove('active'));
-        document.querySelectorAll('.sidebar-tab-btn').forEach((b) => b.classList.remove('active'));
 
         if (isAlreadyActive && panels.style.width !== '0px') {
             if (panelName) {
@@ -196,13 +194,14 @@ export function initSidebar(callbacks: UICallbacks) {
             return;
         }
 
+        panels.querySelectorAll('.sidebar-panel.active').forEach((p) => p.classList.remove('active'));
         // Only a width the user dragged to is stored (see the resizer below), so a
         // changed default reaches everyone who never resized that panel.
         panels.style.width = getOpenSidebarWidth(panelId);
         syncSidebarCollapsedState();
         syncResponsiveSidebarState();
         panel.classList.add('active');
-        setActiveTabButton(panelId);
+        syncActiveTabButton();
         persistActivePanel(panelId);
         window.dispatchEvent(new CustomEvent('sidebar-panel-change', { detail: { panelId } }));
 
@@ -274,7 +273,7 @@ export function initSidebar(callbacks: UICallbacks) {
             panel.classList.remove('active');
             panel.classList.remove('is-closing');
         });
-        setActiveTabButton(null);
+        syncActiveTabButton();
 
         // savedPanelId === null — приложение открыто впервые: показываем чистую
         // сцену, а не панель редактора из разметки.
@@ -300,7 +299,7 @@ export function initSidebar(callbacks: UICallbacks) {
 
         panels.style.width = getOpenSidebarWidth(savedPanelId);
         panel.classList.add('active');
-        setActiveTabButton(savedPanelId);
+        syncActiveTabButton();
         syncSidebarCollapsedState();
         syncResponsiveSidebarState();
         if (savedPanelId === 'editor-panel' && callbacks.onEditorResize) {
@@ -316,4 +315,8 @@ export function initSidebar(callbacks: UICallbacks) {
     }
 
     restoreSidebarState();
+    const tabObserver = new MutationObserver(syncActiveTabButton);
+    panels.querySelectorAll('.sidebar-panel').forEach((panel) => {
+        tabObserver.observe(panel, { attributes: true, attributeFilter: ['class'] });
+    });
 }

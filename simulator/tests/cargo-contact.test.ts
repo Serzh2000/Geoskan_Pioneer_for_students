@@ -1,8 +1,26 @@
+import * as THREE from 'three';
 import { simulateDetachedCargoStep } from '../public/modules/physics/cargo-contact.js';
+import { updateMagnetGripper } from '../public/modules/physics/magnet-gripper.js';
+import { createDroneState } from '../public/modules/core/state.js';
+import { OBJECT_TYPE } from '../public/modules/shared/object-types.js';
 import {
     DEFAULT_CARGO_PHYSICS_MATERIAL,
     GROUND_PHYSICS_MATERIAL
 } from '../public/modules/physics/materials.js';
+
+test('Basic can capture from a mission hover and carries the cargo by its top surface', () => {
+    const cargo = new THREE.Group();
+    cargo.userData = { type: OBJECT_TYPE.CARGO_SMALL, gripHeight: 0.255 };
+    const drone = createDroneState('cargo-test', 'Pioneer', 0, 0, 0.5, 'pioneer-basic');
+    drone.magnetGripper.active = true;
+    updateMagnetGripper(drone, () => [cargo]);
+    expect(drone.magnetGripper.attachedObjectId).toBe(cargo.uuid);
+    updateMagnetGripper(drone, () => [cargo]);
+    expect(cargo.position.z + cargo.userData.gripHeight).toBeCloseTo(drone.pos.z + 0.015);
+    drone.magnetGripper.active = false;
+    updateMagnetGripper(drone, () => [cargo]);
+    expect(cargo.userData.attachedToDrone).toBeNull();
+});
 
 function runUntilGroundContact(initialVelocity: { x: number; y: number; z: number }, cargoMassKg: number) {
     let state = {

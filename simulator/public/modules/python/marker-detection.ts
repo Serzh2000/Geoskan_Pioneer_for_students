@@ -65,7 +65,7 @@ function blackSquareHalf(dictionary: MarkerDictionaryId) {
 
 function isHidden(node: THREE.Object3D): boolean {
     for (let current: THREE.Object3D | null = node; current; current = current.parent) {
-        if (!current.visible) return true;
+        if (!current.visible && !current.userData.sensorGeometry) return true;
     }
     return false;
 }

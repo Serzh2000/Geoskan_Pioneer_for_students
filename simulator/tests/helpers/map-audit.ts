@@ -3,12 +3,17 @@
  * G3 (размещение), G6 (разнообразие). Используется и тестом tests/map-generation-audit.test.ts, и tools/check-map-generation.mjs.
  */
 import type { TrainingLayout, TrainingProp } from '../../public/modules/environment/training/layout.js';
+import { distanceToRect, footprintRect } from '../../public/modules/environment/training/settlement-policy.js';
 import { distanceToPath, insidePolygon, nearestOnPath, segmentCrossing, type Point2 } from '../../public/modules/environment/training/geography.js';
-import { distanceToWater } from '../../public/modules/environment/training/world-plan.js';
+import { distanceToWater, type WorldPath } from '../../public/modules/environment/training/world-plan.js';
 import { LESSON_BOX } from '../../public/modules/environment/training/road-network.js';
 import { yardsOf } from '../../public/modules/environment/training/yards.js';
+import { blockEntrancePoints } from '../../public/modules/environment/training/town-frontage.js';
 import { spacingViolations } from './layout-rules.js';
-import { buildTerrain } from '../../public/modules/environment/training/terrain-mesh.js';
+import { buildTerrain, type TerrainMesh } from '../../public/modules/environment/training/terrain-mesh.js';
+import { GROUND_LAYER, GROUND_LAYER_Z } from '../../public/modules/environment/ground/layers.js';
+import { boundsOverlap, clipPolygon, polygonBounds } from '../../public/modules/environment/training/decal-geometry.js';
+import { decalsCompatible, type Decal } from '../../public/modules/environment/training/decal-plan.js';
 
 export type Violations = Record<string, string[]>;
 
@@ -86,8 +91,24 @@ export function roadViolations(layout: TrainingLayout): Violations {
             if (!turnarounds.some(t => near(t, end, 1.5))) out.noTurnaround.push(`${r.id} @${end.x.toFixed(0)},${end.y.toFixed(0)}`);
         }
     }
-    // Тротуары и дорожки не висят в воздухе: оба конца у дороги/дорожки/воды, на краю карты или у станции/площади.
+    const approaches = new Map(layout.town?.parcels.filter(p => p.kind === 'approach' && p.pathId).map(p => [p.pathId, p]));
+    const pathsById = new Map(layout.paths.map(p => [p.id, p]));
+    // Обычная дорожка примыкает к сети с обеих сторон. Дорожку к подъезду
+    // проверяем строже: один конец у настоящего входа, другой в вершине тротуара.
     for (const f of layout.paths.filter(p => p.kind === 'footpath')) {
+        if (f.id.startsWith('entry-')) {
+            const approach = approaches.get(f.id);
+            const owner = approach?.owner;
+            const sidewalk = approach?.sidewalkId ? pathsById.get(approach.sidewalkId) : undefined;
+            const start = f.points[0], end = f.points[f.points.length - 1];
+            if (!owner || !layout.objects.includes(owner) || !blockEntrancePoints(owner).some(door => near(start, door, 1e-5))) {
+                out.footpathFloating.push(`${f.id}: нет примыкания к подъезду`);
+            }
+            if (sidewalk?.kind !== 'footpath' || sidewalk === f || !hasVertex(sidewalk.points, end, 1e-5)) {
+                out.footpathFloating.push(`${f.id}: нет общей вершины с тротуаром`);
+            }
+            continue;
+        }
         for (const end of [f.points[0], f.points[f.points.length - 1]]) {
             if (Math.abs(end.x) > half - 12 || Math.abs(end.y) > half - 12) continue;
             if (near(f.points[0], f.points[f.points.length - 1], .01)) continue;
@@ -122,15 +143,39 @@ export function decalViolations(layout: TrainingLayout, fit = true): Violations 
             if (distanceToPath(c, path.points) < path.width / 2 + .05) { out.yardOnRoad.push(`${y.owner}->${path.id}`); break; }
         }
         for (const o of layout.objects) {
-            if (o === y.prop || o.radius <= 0 || !near(o, { x: y.cx, y: y.cy }, 12 + o.radius)) continue;
-            if (y.samples.some(c => near(c, o, o.radius - .2))) { out.yardOnObject.push(`${y.owner}->${o.type}`); break; }
+            if (o === y.prop || o.radius <= 0 || !near(o, { x: y.cx, y: y.cy }, y.r + 2 + o.radius)) continue;
+            const rect = footprintRect(o);
+            if (y.samples.some(c => rect ? distanceToRect(rect, c) < .1 : near(c, o, o.radius - .2))) { out.yardOnObject.push(`${y.owner}->${o.type}`); break; }
         }
         const gx = Math.floor(y.cx / cell), gy = Math.floor(y.cy / cell);
-        for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (const j of grid.get(`${gx + dx},${gy + dy}`) ?? []) {
+        for (let dx = -2; dx <= 2; dx++) for (let dy = -2; dy <= 2; dy++) for (const j of grid.get(`${gx + dx},${gy + dy}`) ?? []) {
             if (j <= i) continue;
             const z = yards[j];
             if (Math.hypot(y.cx - z.cx, y.cy - z.cy) > y.r + z.r) continue;
             if (y.samples.some(c => insidePolygon(c, z.poly)) || z.samples.some(c => insidePolygon(c, y.poly))) out.yardOverlap.push(`${y.owner}~${z.owner}`);
+        }
+    }
+    return out;
+}
+
+/** Audit the contours actually selected for rendering, including the interpolated terrain underneath. */
+export function plannedDecalViolations(decals: readonly Decal[], terrain: TerrainMesh): Violations {
+    const out: Violations = { coplanarDecals: [], buriedDecals: [], overlappingPasses: [] };
+    const name = (d: Decal) => `${d.pass}/${d.layer}@${d.points[0].x.toFixed(1)},${d.points[0].y.toFixed(1)}`;
+    const bounds = decals.map(d => polygonBounds(d.points));
+    for (const [i, a] of decals.entries()) {
+        const ground = a.draped ? GROUND_LAYER_Z.terrain : terrain.maxHeight(a.points);
+        if (a.z < ground - 1e-5) out.buriedDecals.push(name(a));
+        for (let j = 0; j < i; j++) {
+            const b = decals[j];
+            if (!boundsOverlap(bounds[i], bounds[j]) || !clipPolygon(a.points, b.points).length) continue;
+            const pair = `${name(a)} ~ ${name(b)}`;
+            if (a.color !== b.color && GROUND_LAYER[a.layer] === GROUND_LAYER[b.layer] && Math.abs(a.z - b.z) < 1e-5) {
+                if (!!a.draped === !!b.draped || Math.abs(terrain.maxHeight(clipPolygon(a.points, b.points)) - GROUND_LAYER_Z.terrain) < 1e-5) {
+                    out.coplanarDecals.push(pair);
+                }
+            }
+            if (a.pass !== b.pass && !decalsCompatible(a, b)) out.overlappingPasses.push(pair);
         }
     }
     return out;
@@ -170,23 +215,70 @@ export function placementViolations(layout: TrainingLayout): Violations {
         const area = d.width * d.depth, density = inside.length / area * 1000;
         if (density > 4.5) out.crowded.push(`${d.id}: ${density.toFixed(1)} per 1000 m2`);
     }
-    for (const t of layout.turnarounds ?? []) for (const o of layout.objects) if (o.radius > 0 && Math.hypot(o.x - t.x, o.y - t.y) < t.r + o.radius - .05) out.turnaroundBlocked.push(`${t.roadId}: ${o.type}@${o.x.toFixed(0)},${o.y.toFixed(0)}`);
+    for (const t of layout.turnarounds ?? []) for (const o of layout.objects) if (o.radius > 0 && (footprintRect(o) ? distanceToRect(footprintRect(o)!, t) < t.r - .05 : Math.hypot(o.x - t.x, o.y - t.y) < t.r + o.radius - .05)) out.turnaroundBlocked.push(`${t.roadId}: ${o.type}@${o.x.toFixed(0)},${o.y.toFixed(0)}`);
     for (const p of layout.objects) if (HOMES.includes(p.type) && !p.districtId) out.districtMissing.push(`${p.type}@${p.x.toFixed(0)},${p.y.toFixed(0)}`);
     return out;
 }
 
-/** G6: «отпечаток» карты для сравнения seed между собой. */
+const signedBin = (value: number, step: number) => Math.sign(value) * Math.round(Math.abs(value) / step);
+
+function topologyOf(roads: WorldPath[]): string {
+    const through = new Map<string, number>();
+    const paths = roads.map(road => {
+        const vertices = road.points.map(p => `${signedBin(p.x, .1)},${signedBin(p.y, .1)}`);
+        for (const key of new Set(vertices)) through.set(key, (through.get(key) ?? 0) + 1);
+        return { hierarchy: road.hierarchy ?? 'street', vertices };
+    });
+    const graph = new Map<string, Array<{ to: string; hierarchy: string }>>();
+    const connect = (from: string, to: string, hierarchy: string) => {
+        const edges = graph.get(from);
+        if (edges) edges.push({ to, hierarchy }); else graph.set(from, [{ to, hierarchy }]);
+    };
+    for (const { hierarchy, vertices } of paths) {
+        // Keep dead ends and shared junctions. Extra curve samples do not
+        // create intersections or change the connectivity of the network.
+        let previous = vertices[0];
+        for (let i = 1; i < vertices.length; i++) {
+            const key = vertices[i];
+            if (i === vertices.length - 1 || through.get(key)! > 1) {
+                connect(previous, key, hierarchy);
+                connect(key, previous, hierarchy);
+                previous = key;
+            }
+        }
+    }
+    const degree = new Map([...graph].map(([key, edges]) => [key, edges.map(edge => edge.hierarchy).sort().join(',')]));
+    return [...graph.values()].map(edges =>
+        edges.map(edge => `${edge.hierarchy}>${degree.get(edge.to)}`).sort().join(';')
+    ).sort().join('|');
+}
+
+function waterPatternOf(layout: TrainingLayout): string {
+    // Canonicalise the water bodies together so that, for example, a pond on
+    // the opposite bank stays distinguishable after mirroring the whole map.
+    const step = layout.size / 16;
+    const variants = [-1, 1].flatMap(mx => [-1, 1].map(my => layout.water.map(body => {
+        const box = polygonBounds(body.points);
+        const x = mx * (box.x0 + box.x1) / 2, y = my * (box.y0 + box.y1) / 2;
+        return `${body.kind}:${signedBin(x, step)},${signedBin(y, step)}`;
+    }).sort().join('|')));
+    return variants.sort()[0];
+}
+
+/** G6: topology, adopted city scheme, water placement and built-up coverage. */
 export function fingerprint(layout: TrainingLayout) {
     const roads = layout.paths.filter(p => p.kind === 'road');
     const kinds = new Set(layout.districts.map(d => d.kind));
-    const types: Record<string, number> = {};
-    for (const o of layout.objects) types[o.type] = (types[o.type] ?? 0) + 1;
-    const river = layout.water.find(w => w.kind === 'river');
+    const builtUp = layout.objects.reduce((area, prop) => {
+        if (!NEEDS_ROAD.includes(prop.type)) return area;
+        const rect = footprintRect(prop);
+        return area + (rect ? 4 * rect.hw * rect.hd : Math.PI * prop.radius ** 2);
+    }, 0) / layout.size ** 2;
+    const builtUpBand = Math.round(builtUp * 200) / 2;
+    const topology = topologyOf(roads), waterPattern = waterPatternOf(layout), cityScheme = layout.cityScheme ?? 'none';
     return {
-        roads: roads.length, roadLength: Math.round(roads.reduce((s, r) => s + r.points.reduce((t, q, i) => i ? t + Math.hypot(q.x - r.points[i - 1].x, q.y - r.points[i - 1].y) : 0, 0), 0)),
-        objects: layout.objects.length, homes: layout.objects.filter(o => HOMES.includes(o.type)).length, districts: layout.districts.length, kinds: [...kinds].sort().join(','),
-        water: layout.water.length, riverX: Math.round(river ? river.points[16].x : 0), mirror: layout.mirror ?? 1, landforms: layout.landforms.length, types,
-        topology: roads.map(r => `${r.hierarchy}:${r.points.length}`).sort().join('|')
+        roads: roads.length, homes: layout.objects.filter(o => HOMES.includes(o.type)).length, kinds: [...kinds].sort().join(','),
+        topology, cityScheme, waterPattern, builtUpBand, signature: `${cityScheme}/${topology}/${waterPattern}/${builtUpBand}`
     };
 }
 

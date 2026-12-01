@@ -1,27 +1,34 @@
 import * as THREE from 'three';
-import { vehicleParts } from '../public/modules/world/car-model.js';
+import { createCar, vehicleParts, VEHICLE_MATERIALS } from '../public/modules/world/car-model.js';
 import { createFleet, type FleetCar } from '../public/modules/world/car-fleet.js';
 import { VEHICLES, type VehicleKind } from '../public/modules/world/vehicle-kinds.js';
 import { createTraffic } from '../public/modules/world/traffic.js';
 import type { RoadLike } from '../public/modules/world/roads.js';
 
 const KINDS = Object.keys(VEHICLES) as VehicleKind[];
-const box = (kind: VehicleKind) => {
-    const p = vehicleParts(kind), b = new THREE.Box3();
-    for (const g of [p.paint, p.glass, p.trim, p.headlight, p.taillight]) { g.computeBoundingBox(); b.union(g.boundingBox!); }
-    return b;
-};
 
 describe('vehicle models', () => {
+    it('puts the low bus door glazing on the right and lights the route digits above the front windscreen', () => {
+        const { glass, routeDisplay } = vehicleParts('bus');
+        const p = glass.getAttribute('position');
+        const lowPanes = Array.from({ length: p.count }, (_, i) => new THREE.Vector3().fromBufferAttribute(p, i))
+            .filter(v => v.z < 1.05);
+        expect(lowPanes.length).toBeGreaterThan(0);
+        expect(lowPanes.every(v => v.y < -1.2)).toBe(true);
+        const normals = routeDisplay!.getAttribute('normal'), positions = routeDisplay!.getAttribute('position');
+        const front = Array.from({ length: positions.count }, (_, i) => i).filter(i => positions.getZ(i) > 2.5);
+        expect(front.length).toBeGreaterThan(0);
+        expect(front.every(i => positions.getX(i) > 5 && normals.getX(i) > .9)).toBe(true);
+        expect(VEHICLE_MATERIALS.routeDisplay.emissiveIntensity).toBeGreaterThan(0);
+    });
     it.each(KINDS)('%s has the real size of its kind, stands on z = 0 and faces +X', (kind) => {
-        const b = box(kind), spec = VEHICLES[kind];
-        expect(b.max.x - b.min.x).toBeGreaterThan(spec.length * .97);
-        expect(b.max.x - b.min.x).toBeLessThan(spec.length * 1.08);
-        expect(b.max.y - b.min.y).toBeGreaterThan(spec.width * .95);
-        expect(b.max.y - b.min.y).toBeLessThan(spec.width * 1.2);          // mirrors stick out
-        expect(b.max.z).toBeGreaterThan(spec.height * .93);
-        expect(b.max.z).toBeLessThan(spec.height * 1.1);
-        expect(b.min.z).toBeGreaterThanOrEqual(0);
+        const b = new THREE.Box3().setFromObject(createCar(0xffffff, kind), true), spec = VEHICLES[kind];
+        expect(b.min.x).toBeCloseTo(-spec.length / 2, 4);
+        expect(b.max.x).toBeCloseTo(spec.length / 2, 4);
+        expect(b.min.y).toBeCloseTo(-spec.width / 2, 4);
+        expect(b.max.y).toBeCloseTo(spec.width / 2, 4);
+        expect(b.min.z).toBeCloseTo(0, 4);
+        expect(b.max.z).toBeCloseTo(spec.height, 4);
         // The lamps are at the ends: white ones in front (+X), red ones behind.
         const p = vehicleParts(kind);
         p.headlight.computeBoundingBox(); p.taillight.computeBoundingBox();
@@ -30,12 +37,12 @@ describe('vehicle models', () => {
     });
     it.each(KINDS)('%s has round wheels whose lowest point is the ground', (kind) => {
         const p = vehicleParts(kind);
-        p.tire.computeBoundingBox();
-        const t = p.tire.boundingBox!;
+        p.wheel.computeBoundingBox();
+        const t = p.wheel.boundingBox!;
         expect(t.max.x - t.min.x).toBeCloseTo(t.max.z - t.min.z, 2);           // as tall as long: a disc, not a box
         expect(t.max.y - t.min.y).toBeLessThan(t.max.x - t.min.x);              // the axle runs across and is shorter than the diameter
         expect(p.wheels.length).toBeGreaterThanOrEqual(4);
-        expect(p.wheels.some(w => w.y < 0) && p.wheels.some(w => w.y > 0)).toBe(true);
+        expect(p.wheels.some(w => w.position.y < 0) && p.wheels.some(w => w.position.y > 0)).toBe(true);
         // wheel centre at z = radius: the tyre touches z = 0 and is not buried.
         const lowest = p.wheelRadius - (t.max.z - t.min.z) / 2;
         expect(lowest).toBeCloseTo(0, 3);

@@ -23,7 +23,8 @@ export function createPlacers(env: Env, sk: Skeleton) {
     function buildCity(): Settlement | null {
         const avenue = sk.avenueY, roll = random(), organic = random() < .4;
         // A city is one of: a grid across the lesson park (it sits in a big green block), a grid beside it (tilted or not), or a radial plan.
-        const variant: 'span' | 'side' | 'radial' = roll < .38 ? 'span' : roll < .72 ? 'side' : 'radial';
+        // Город по обе стороны урока (span) - самый большой; сбоку от него остаётся полоса в 200 м, на 2 квартала в ширину.
+        const variant: 'span' | 'side' | 'radial' = roll < .55 ? 'span' : roll < .78 ? 'side' : 'radial';
         let result: Pattern | null = null, hole: Box | undefined;
         const hierarchy = (cy: number) => (axis: 'h' | 'v', index: number, count: number, lines: number[]) => {
             if (axis === 'h' && Math.abs(lines[index] - (avenue - cy)) < .5) return 'arterial' as const;
@@ -31,36 +32,62 @@ export function createPlacers(env: Env, sk: Skeleton) {
             return 'street' as const;
         };
         const allValid = (p: Pattern) => p.roads.every(r => book.valid(r));
-        if (variant === 'radial') {
-            for (let attempt = 0; attempt < 60 && !result; attempt++) {
-                const Rr = size * range(.13, .18), ex = range(1, 1.18), cx = m * (14 + 38 + Rr * ex + range(0, 40)), cy = range(-.12, .03) * size, b = box(cx, cy, Rr * ex, Rr);
-                if (b.y1 > avenue - 16 || b.x0 < -half + 44 || b.x1 > half - 44 || ctx.taken.some(t => b.x0 < t.x1 && b.x1 > t.x0 && b.y0 < t.y1 && b.y1 > t.y0) || !env.dry(b, 14)) continue;
-                const radial = radialPattern({ id: 'city', cx, cy, R: Rr, ex, ey: 1, spokes: 6 + Math.floor(random() * 3), plaza: range(16, 22), rings: random() < .5 ? [Rr * .38, Rr * .7] : [Rr * .5], random });
-                if (allValid(radial)) result = radial;
+        // Запасной город допускает несколько отброшенных улиц (их не примет дорожная книга), лишь бы сетка в целом встала.
+        const mostly = (p: Pattern) => p.roads.filter(r => !book.valid(r)).length <= p.roads.length * .12;
+        const tryRadial = (): Pattern | null => {
+            for (let attempt = 0; attempt < 60; attempt++) {
+                // Сначала свободный интервал сбоку от урока, потом радиус, который в него помещается: круг не шире полосы
+                // от 52 м до 256 м (раньше минимальный радиус 102 м уже не помещался, и радиальный город не строился никогда).
+                const ex = range(1, 1.15), near = 52 + range(0, 24), far = half - 44, Rr = Math.min(size * range(.14, .17), (far - near) / (2 * ex));
+                if (Rr < 70) continue;
+                // Вдоль урока места много (от проспекта до южного края ~350 м): город - эллипс, вытянутый по Y, а не круг-посёлок.
+                const ey = range(1.3, 1.7), lo = -half + 44 + Rr * ey, hi = avenue - 16 - Rr * ey;
+                if (lo > hi) continue;
+                const cx = m * (near + Rr * ex), cy = range(lo, hi), b = box(cx, cy, Rr * ex, Rr * ey);
+                if (ctx.taken.some(t => b.x0 < t.x1 && b.x1 > t.x0 && b.y0 < t.y1 && b.y1 > t.y0) || !env.dry(b, 14)) continue;
+                const radial = radialPattern({ id: 'city', cx, cy, R: Rr, ex, ey, spokes: 7 + Math.floor(random() * 3), plaza: range(22, 28), rings: [Rr * range(.5, .58)], random });
+                if (allValid(radial)) return radial;
             }
-        }
-        if (!result && variant === 'side') {
+            return null;
+        };
+        const trySide = (sign: 1 | -1, minA: number, minB: number, accept: (p: Pattern) => boolean): Pattern | null => {
             const tilt = random() < .5 ? (random() < .5 ? -1 : 1) * range(.1, .34) : 0;
-            const x0 = m > 0 ? 44 : -(half - 46), x1 = m > 0 ? half - 46 : -44;
+            const x0 = sign > 0 ? 44 : -(half - 46), x1 = sign > 0 ? half - 46 : -44;
             const top = tilt ? avenue - 18 : avenue + size * range(.06, .085), bottom = -size * range(.26, .34);
-            for (let shrink = 0; shrink < 16 && !result; shrink++) {
-                const a = (x1 - x0) / 2 - shrink * 5, cx = (x0 + x1) / 2, b = (top - bottom) / 2 - shrink * 6, cy = (top + bottom) / 2;
-                if (a < 70 || b < 90 || !env.dry(box(cx, cy, a, b), 8)) continue;
-                const grid = gridPattern({ id: 'city', cx, cy, a, b, block: range(46, 62), random, jitter: organic ? .07 : 0, drop: organic ? .05 : 0, chamfer: organic ? .6 : .3, rot: tilt, forcedRows: tilt ? [] : [avenue], hierarchy: hierarchy(cy) });
-                if (allValid(grid) && grid.box.y1 < avenue + size * .1 && (tilt ? grid.box.y1 < avenue - 10 : true)) result = grid;
+            for (let shrink = 0; shrink < 22; shrink++) {
+                const a = (x1 - x0) / 2 - shrink * 5, cx = (x0 + x1) / 2 + sign * shrink * 2.5, b = (top - bottom) / 2 - shrink * 6, cy = (top + bottom) / 2;
+                if (a < minA || b < minB || !env.dry(box(cx, cy, a, b), 8)) continue;
+                const grid = gridPattern({ id: 'city', cx, cy, a, b, block: range(80, 100), random, jitter: organic ? .07 : 0, drop: organic ? .05 : 0, chamfer: organic ? .6 : .3, rot: tilt, forcedRows: tilt ? [] : [avenue], hierarchy: hierarchy(cy) });
+                if (accept(grid) && grid.box.y1 < avenue + size * .1 && (tilt ? grid.box.y1 < avenue - 10 : true)) return grid;
             }
-        }
-        if (!result) {
+            return null;
+        };
+        const trySpan = (): Pattern | null => {
             // Grid and organic cities keep the lesson strip inside one big park block, bounded by the avenue.
-            hole = { x0: -30, x1: 30, y0: -34, y1: avenue };
-            const xl = -m * (sk.riverBase - sk.riverWidth / 2 - sk.meander - Math.abs(sk.lean) - 26), xr = m * (half - 46);
+            const lessonHole = { x0: -30, x1: 30, y0: ctx.lesson.y0 - 14, y1: avenue };
+            // Город выходит к реке набережной, а иногда (40%) между ним и рекой остаётся пойменный луг 40-80 м.
+            const meadow = random() < .4 ? range(40, 80) : 0;
+            const xl = -m * (sk.riverBase - sk.riverWidth / 2 - sk.meander - Math.abs(sk.lean) - 26 - meadow), xr = m * (half - 46);
             const x0 = Math.min(xl, xr), x1 = Math.max(xl, xr), top = avenue + size * range(.06, .085), bottom = -size * (.25 + random() * .09);
-            for (let shrink = 0; shrink < 16 && !result; shrink++) {
+            for (let shrink = 0; shrink < 16; shrink++) {
                 const a = (x1 - x0) / 2 - shrink * 6, cx = (x0 + x1) / 2, b = (top - bottom) / 2 - shrink * 4, cy = (top + bottom) / 2;
                 if (!env.dry(box(cx, cy, a, b), 8)) continue;
-                const grid = gridPattern({ id: 'city', cx, cy, a, b, block: range(52, 66), random, jitter: organic ? .06 : 0, drop: organic ? .05 : 0, chamfer: organic ? .6 : .35, hole, hierarchy: hierarchy(cy) });
-                if (allValid(grid)) result = grid;
+                const grid = gridPattern({ id: 'city', cx, cy, a, b, block: range(84, 104), random, jitter: organic ? .06 : 0, drop: organic ? .05 : 0, chamfer: organic ? .6 : .35, hole: lessonHole, hierarchy: hierarchy(cy) });
+                if (allValid(grid)) { hole = lessonHole; return grid; }
             }
+            return null;
+        };
+        // Выбранный вариант, затем остальные; последним - компактный город 2 x 3 квартала с любой стороны урока.
+        const schemes = { radial: tryRadial, span: trySpan, side: () => trySide(m, 70, 90, allValid) };
+        const order = variant === 'radial' ? ['radial', 'span', 'side'] as const
+            : variant === 'side' ? ['side', 'span', 'radial'] as const : ['span', 'side', 'radial'] as const;
+        for (const scheme of order) {
+            result = schemes[scheme]();
+            if (result) { layout.cityScheme = scheme; break; }
+        }
+        if (!result) {
+            result = trySide(m, 45, 60, mostly) ?? trySide(-m as 1 | -1, 45, 60, mostly);
+            if (result) layout.cityScheme = 'compact';
         }
         if (!result) return null;
         const bbox = result.box;
@@ -161,10 +188,10 @@ export function createPlacers(env: Env, sk: Skeleton) {
             const pick = random();
             let pattern: Pattern, main: string | undefined;
             if (kind === 'estate') {
-                pattern = gridPattern({ id, cx, cy, a: a0, b: b0, block: range(60, 80), random, jitter: .02, chamfer: .15, hierarchy: (axis, index, count) => axis === 'h' && index === Math.round((count - 1) / 2) ? 'collector' : 'street' });
+                pattern = gridPattern({ id, cx, cy, a: a0, b: b0, block: range(80, 100), random, jitter: .02, chamfer: .15, hierarchy: (axis, index, count) => axis === 'h' && index === Math.round((count - 1) / 2) ? 'collector' : 'street' });
             } else if (kind === 'town' && pick < .22 && a0 > 76 * f) {
                 const Rr = Math.min(a0, b0 * 1.15);
-                pattern = radialPattern({ id, cx, cy, R: Rr, ex: a0 / Rr * .92, ey: 1, spokes: 5 + Math.floor(random() * 4), plaza: range(14, 18), rings: Rr > 90 ? [Rr * .38, Rr * .68] : [Rr * .5], random });
+                pattern = radialPattern({ id, cx, cy, R: Rr, ex: a0 / Rr * .92, ey: 1, spokes: 5 + Math.floor(random() * 4), plaza: range(20, 24), rings: Rr > 130 ? [Rr * .4, Rr * .7] : [Rr * .55], random });
             } else if (pick < (kind === 'village' ? .55 : .47)) {
                 // A main street with ribs and back lanes: a long, narrow town.
                 const length = a0 * 2 * range(.9, 1.15) * (kind === 'village' ? .9 : 1), tilt = (random() < .5 ? 0 : Math.PI / 2) + range(-.45, .45), amp = range(0, 14);
@@ -176,10 +203,10 @@ export function createPlacers(env: Env, sk: Skeleton) {
                 pattern = { roads: [{ id: main, kind: 'road', hierarchy: 'collector', width: ROAD_WIDTH.collector, points, label: 'Главная улица' }, ...rib.roads], cells: rib.cells, center: { x: cx, y: cy },
                     box: { x0: Math.min(...xs2), x1: Math.max(...xs2), y0: Math.min(...ys2), y1: Math.max(...ys2) } };
             } else if (kind === 'village') {
-                pattern = gridPattern({ id, cx, cy, a: a0 * .8, b: b0 * .8, block: range(44, 56), random, jitter: .16, drop: .05, chamfer: .5 });
+                pattern = gridPattern({ id, cx, cy, a: a0 * .8, b: b0 * .8, block: range(58, 74), random, jitter: .16, drop: .05, chamfer: .5 });
             } else {
                 const organic = pick < .7;
-                pattern = gridPattern({ id, cx, cy, a: a0, b: b0, block: range(48, 64), random, jitter: organic ? .12 : .02, drop: organic ? .05 : 0, chamfer: organic ? .5 : .25,
+                pattern = gridPattern({ id, cx, cy, a: a0, b: b0, block: range(72, 92), random, jitter: organic ? .12 : .02, drop: organic ? .05 : 0, chamfer: organic ? .5 : .25,
                     rot: pick > .88 ? (random() < .5 ? 1 : -1) * range(.18, .38) : 0, hierarchy: (axis, index, count) => index === Math.round((count - 1) / 2) ? 'collector' : 'street' });
             }
             if (!farFromEdge(pattern.box)) { dbg(id + ':edge'); continue; }

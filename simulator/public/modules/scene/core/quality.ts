@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { fixedMapView } from './ground-overview.js';
 
 /**
  * Graphics quality governor: tiers, the pure step-up/step-down decision, and the runtime that applies a tier
@@ -16,8 +17,13 @@ export interface QualityTier {
     shadowMapSize: number;
     /** Props farther than this from the camera and every drone stop casting shadows. */
     shadowDistance: number;
-    /** Props farther than this are hidden while the camera is low (see LOW_CAMERA_HEIGHT). */
+    /**
+     * Props farther than this may be hidden while the camera is low (see LOW_CAMERA_HEIGHT): those that are lost in the fog,
+     * and small ones without a far stand-in that look smaller than `hideAngle`. A building with a stand-in stays.
+     */
     hideDistance: number;
+    /** Radius over distance (radians) under which a small prop beyond `hideDistance` is not worth a draw call. */
+    hideAngle: number;
     /** Balconies and railings of apartment blocks are drawn only closer than this. */
     detailDistance: number;
     /** Buildings farther than this are drawn as a single box (see environment/obstacles/far-proxy.ts). Infinity: never, the machine copes. */
@@ -26,19 +32,27 @@ export interface QualityTier {
     treeDensity: number;
 }
 
+/*
+ * Cheaper tiers first simplify what is far (stand-ins, shadows, small props, trees) and only then the resolution: a picture
+ * rendered at 0.6 of the screen is blurred everywhere, the target and the landing pad included. The last tier, with that
+ * blur, is a last resort of the automatic setting for a machine that is still too slow; "Низкое" stops one tier before it.
+ */
 export const QUALITY_TIERS: readonly QualityTier[] = [
-    { pixelRatioCap: 2, shadows: true, shadowMapSize: 2048, shadowDistance: Infinity, hideDistance: Infinity, detailDistance: 90, proxyDistance: Infinity, treeDensity: 1 },
-    { pixelRatioCap: 1.5, shadows: true, shadowMapSize: 1024, shadowDistance: 140, hideDistance: Infinity, detailDistance: 60, proxyDistance: 220, treeDensity: 1 },
-    { pixelRatioCap: 0.75, shadows: false, shadowMapSize: 1024, shadowDistance: 0, hideDistance: 320, detailDistance: 40, proxyDistance: 150, treeDensity: 0.75 },
-    { pixelRatioCap: 0.6, shadows: false, shadowMapSize: 1024, shadowDistance: 0, hideDistance: 200, detailDistance: 25, proxyDistance: 100, treeDensity: 0.5 }
+    { pixelRatioCap: 2, shadows: true, shadowMapSize: 2048, shadowDistance: Infinity, hideDistance: Infinity, hideAngle: 0, detailDistance: 90, proxyDistance: Infinity, treeDensity: 1 },
+    { pixelRatioCap: 1.5, shadows: true, shadowMapSize: 1024, shadowDistance: 140, hideDistance: Infinity, hideAngle: 0, detailDistance: 60, proxyDistance: 220, treeDensity: 1 },
+    { pixelRatioCap: 1, shadows: false, shadowMapSize: 1024, shadowDistance: 0, hideDistance: 320, hideAngle: .004, detailDistance: 40, proxyDistance: 150, treeDensity: 0.75 },
+    { pixelRatioCap: 0.85, shadows: false, shadowMapSize: 1024, shadowDistance: 0, hideDistance: 200, hideAngle: .006, detailDistance: 25, proxyDistance: 100, treeDensity: 0.5 },
+    { pixelRatioCap: 0.65, shadows: false, shadowMapSize: 1024, shadowDistance: 0, hideDistance: 160, hideAngle: .008, detailDistance: 20, proxyDistance: 80, treeDensity: 0.4 }
 ];
 export const MAX_TIER = QUALITY_TIERS.length - 1;
+/** Tier of the manual "Низкое": the one before the automatic last resort. */
+export const LOW_TIER = MAX_TIER - 1;
 /** Far props are hidden only while the camera is below this height (an overview needs the whole map). */
 export const LOW_CAMERA_HEIGHT = 80;
 
 /** Fixed tier of a manual setting; `auto` has none. */
 export function tierOfSetting(setting: QualitySetting): number | null {
-    return setting === 'high' ? 0 : setting === 'medium' ? 2 : setting === 'low' ? MAX_TIER : null;
+    return setting === 'high' ? 0 : setting === 'medium' ? 2 : setting === 'low' ? LOW_TIER : null;
 }
 
 export function parseQualitySetting(raw: unknown): QualitySetting {
@@ -146,8 +160,8 @@ function gpuNameOf(renderer: THREE.WebGLRenderer): string {
 
 let startTierChosen = false;
 
-/** Half-width (m) of the sun-shadow window that follows the drone on a big map: 7 cm per texel at 2048. */
-export const SHADOW_FOLLOW_EXTENT = 70;
+/** Half-width (m) of the sun-shadow window that follows the drone on a big map: 3.4 cm per texel at 2048. */
+export const SHADOW_FOLLOW_EXTENT = 35;
 
 /** Snaps `value` to a multiple of `step`, so the shadow window moves in whole texels and the edges do not shimmer. */
 export function snapToStep(value: number, step: number): number {
@@ -164,7 +178,7 @@ const followState = new WeakMap<THREE.DirectionalLight, { applied: THREE.Vector3
 
 /**
  * The sun's shadow window stays on the first drone instead of covering the whole map: on a 600 m map that is a window of
- * 900 m at 44 cm per texel, redrawn with every prop on it, for a drone a few metres across. Shadows follow the drone at
+ * 900 m at 44 cm per texel, too coarse for a sub-metre airframe. Shadows follow the drone at
  * high resolution and the casters outside the window cost nothing. Whoever else places the sun (the sky model, the map
  * builder) keeps doing so: an outside change of the position is taken as the new direction.
  */
@@ -188,14 +202,36 @@ export function followDroneWithSun(light: THREE.DirectionalLight, center: THREE.
 
 /** Share of the proxy distance below which a far prop goes back to its full model: stops it flickering at the border. */
 export const PROXY_HYSTERESIS = 0.9;
+/** Fog lets through less than this share of a prop's colour: it is gone for the eye, so it may go for the GPU too. */
+const FOG_GONE = 0.03;
+
+/** What the hiding rule knows of a prop. Without it a prop beyond `hideDistance` is hidden (the old, size-blind rule). */
+export interface LodProp {
+    /** Bounding-sphere radius, metres. */
+    radius?: number;
+    /** It has a far stand-in: that is shown instead of hiding it. */
+    hasProxy?: boolean;
+    /** A target or landmark of the task (a marker, a landing pad, a building with an incident): never hidden. */
+    keep?: boolean;
+    /** Density of the scene's exponential fog, 0 without fog. */
+    fogDensity?: number;
+}
+
+/** Share of a prop's colour that exponential fog of `density` lets through at `distance`. */
+export function fogTransmittance(distance: number, density = 0): number {
+    return Math.exp(-((density * distance) ** 2));
+}
 
 /**
  * Is a prop at `distance` from the nearest viewer hidden / out of the sun shadow / minus its detail / a far box.
  * `wasFar` is its previous state: a prop that is already a box stays one until it is clearly closer again.
  */
-export function lodFlags(tier: QualityTier, distance: number, cameraHeight: number, wasFar = false, proxyScale = 1) {
+export function lodFlags(tier: QualityTier, distance: number, cameraHeight: number, wasFar = false, proxyScale = 1, prop: LodProp = {}) {
+    const beyond = cameraHeight < LOW_CAMERA_HEIGHT && distance > tier.hideDistance && !prop.keep;
+    const fogged = fogTransmittance(distance, prop.fogDensity) < FOG_GONE;
+    const tiny = prop.radius === undefined || prop.radius / distance < tier.hideAngle;
     return {
-        hidden: cameraHeight < LOW_CAMERA_HEIGHT && distance > tier.hideDistance,
+        hidden: beyond && (fogged || (!prop.hasProxy && tiny)),
         shadow: distance <= tier.shadowDistance,
         detail: distance <= tier.detailDistance,
         far: distance > tier.proxyDistance * proxyScale * (wasFar ? PROXY_HYSTERESIS : 1)
@@ -268,12 +304,6 @@ function applyTier(ctx: QualityContext, tierIndex: number) {
             light.shadow.map = null;
         }
     }
-    const root = ctx.envRoot();
-    root?.traverse(node => {
-        const trees = node as THREE.InstancedMesh;
-        if (!trees.isInstancedMesh || !trees.userData.treeTotal) return;
-        trees.count = Math.max(1, Math.round(trees.userData.treeTotal * tier.treeDensity));
-    });
     appliedTier = tierIndex;
     lastLodAt = 0;
 }
@@ -301,6 +331,26 @@ function applyFarProxy(prop: THREE.Object3D, far: boolean) {
     if (!far) prop.userData.lodDetailOn = undefined;
 }
 
+const sizeBox = new THREE.Box3();
+const sizeSphere = new THREE.Sphere();
+
+/** Bounding radius of a prop, measured once it has geometry (models that load later are measured when they arrive). */
+function lodRadius(prop: THREE.Object3D): number | undefined {
+    if (prop.userData.lodRadiusChildren === prop.children.length) return prop.userData.lodRadius as number | undefined;
+    sizeBox.setFromObject(prop);
+    const radius = sizeBox.isEmpty() ? undefined : sizeBox.getBoundingSphere(sizeSphere).radius;
+    prop.userData.lodRadius = radius;
+    prop.userData.lodRadiusChildren = prop.children.length;
+    return radius;
+}
+
+/** Targets of a task stay drawn at any distance: markers, landing pads, buildings with a fire, smoke or a thief in a window. */
+function isKept(prop: THREE.Object3D): boolean {
+    if (prop.userData.lodKeep || prop.userData.markerKind) return true;
+    if (String(prop.userData.type ?? '').startsWith('Площадка')) return true;
+    return prop.children.some(child => child.userData.isIncidentEffect);
+}
+
 /** Distance LOD of the props of training maps and presets. Cheap enough to run a few times a second. */
 function updateDistanceLod(ctx: QualityContext, tier: QualityTier) {
     const root = ctx.envRoot();
@@ -308,14 +358,22 @@ function updateDistanceLod(ctx: QualityContext, tier: QualityTier) {
     const viewers: THREE.Vector3[] = [ctx.camera.getWorldPosition(viewer).clone()];
     for (const anchor of ctx.anchors()) viewers.push(anchor.getWorldPosition(new THREE.Vector3()));
     const cameraHeight = viewers[0].z;
+    const fog = ctx.scene.fog as THREE.FogExp2 | null;
+    const fogDensity = fog && 'density' in fog ? fog.density : 0;
     for (const holder of root.children) {
         if (!holder.userData.presetName) continue;
         for (const prop of holder.children) {
-            if (prop.userData.presetSlot === undefined || (prop as THREE.InstancedMesh).isInstancedMesh) continue;
+            const batch = prop as THREE.InstancedMesh;
+            if (batch.isInstancedMesh) {
+                if (batch.userData.treeTotal) batch.count = Math.max(1, Math.round(batch.userData.treeTotal * tier.treeDensity));
+                continue;
+            }
+            if (!prop.userData.presetObjectId) continue;
             prop.getWorldPosition(probe);
             let distance = Infinity;
             for (const v of viewers) distance = Math.min(distance, Math.hypot(v.x - probe.x, v.y - probe.y, (v.z - probe.z) * 0.25));
-            const flags = lodFlags(tier, distance, cameraHeight, prop.userData.lodFar === true, Number(prop.userData.lodScale) || 1);
+            const flags = lodFlags(tier, distance, cameraHeight, prop.userData.lodFar === true, Number(prop.userData.lodScale) || 1,
+                { radius: lodRadius(prop), hasProxy: Boolean(prop.userData.lodProxy), keep: isKept(prop), fogDensity });
             applyFarProxy(prop, flags.far);
             if (flags.hidden && prop.visible) { prop.visible = false; prop.userData.lodHidden = true; }
             else if (!flags.hidden && prop.userData.lodHidden) { prop.visible = true; prop.userData.lodHidden = false; }
@@ -330,6 +388,34 @@ function updateDistanceLod(ctx: QualityContext, tier: QualityTier) {
             }
         }
     }
+}
+
+const previousMapFar = new WeakMap<THREE.PerspectiveCamera, number>();
+const mapEye = new THREE.Vector3();
+
+/** Keep the whole footprint in an aerial overview and avoid drawing distant streets at low altitude. */
+export function updateLandscapeRange(camera: THREE.Camera, scene: THREE.Scene, tier = getQualityTier()) {
+    const lens = camera as THREE.PerspectiveCamera;
+    if (!lens.isPerspectiveCamera) return;
+    const bounds = fixedMapView(scene)?.bounds;
+    const original = previousMapFar.get(lens);
+    if (!bounds) {
+        if (original !== undefined) {
+            lens.far = original;
+            lens.updateProjectionMatrix();
+            previousMapFar.delete(lens);
+        }
+        return;
+    }
+    if (original === undefined) previousMapFar.set(lens,lens.far);
+    lens.getWorldPosition(mapEye);
+    const dx = Math.max(0, bounds.min.x - mapEye.x, mapEye.x - bounds.max.x);
+    const dy = Math.max(0, bounds.min.y - mapEye.y, mapEye.y - bounds.max.y);
+    const dz = Math.max(0, bounds.min.z - mapEye.z, mapEye.z - bounds.max.z);
+    const local = [4600,1800,900,550,400][tier];
+    const reach = local + 3 * Math.hypot(dx, dy, dz);
+    const distance = Math.ceil(reach/25)*25;
+    if (lens.far !== distance) { lens.far=distance; lens.updateProjectionMatrix(); }
 }
 
 /** Call once per rendered frame, before renderer.render. Cheap: a few comparisons per call. */
@@ -361,6 +447,7 @@ export function updateQuality(ctx: QualityContext, now = performance.now()): voi
     }
     const tierIndex = getQualityTier();
     if (tierIndex !== appliedTier) applyTier(ctx, tierIndex);
+    updateLandscapeRange(ctx.camera,ctx.scene,tierIndex);
     const light = findSun(ctx.scene);
     if (light && light.castShadow) {
         const anchor = ctx.anchors()[0];

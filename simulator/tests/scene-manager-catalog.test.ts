@@ -25,4 +25,10 @@ describe('scene manager catalog and inspector', () => {
         expect(markup).not.toContain('180.0°');
         expect(markup).toContain('&lt;объект&gt;');
     });
+    test('the add card identifies the training rover and gives its nominal length', () => {
+        const rover = getSceneTypePreviewConfig('transport');
+        expect(rover.title).toBe('Учебный ровер');
+        expect(rover.description).toContain('1,3 м');
+        expect(getSceneTypePreviewConfig('car').title).toBe('Автомобиль');
+    });
 });

@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { log } from '../../shared/logging/logger.js';
 import { transformControl, controls, droneMeshes, selectedObject, multiSelectedObjects, toggleMultiSelectObject } from '../core/scene-init.js';
 import { drones, currentDroneId } from '../../core/state.js';
-import { envGroup, addObjectToScene, updateSceneObjectPoints, updateSceneObjectValue } from '../../environment/index.js';
+import { activeSceneLandscape, envGroup, addObjectToScene, updateSceneObjectPoints, updateSceneObjectValue } from '../../environment/index.js';
+import { randomTrainingSeed } from '../../environment/training/layout.js';
 import { MarkerMapOptions, SceneObjectOptions, ScenePathPoint, updateMarkerMapSettings } from '../../environment/obstacles.js';
 import { handleDeselection } from '../interaction/selection.js';
 import { handleSelection, updateObjectSelectionVisuals } from '../interaction/input.js';
@@ -70,8 +71,8 @@ export function ungroupObject(targetGroup?: THREE.Object3D) {
     return true;
 }
 
-(window as any).groupObjects = groupObjects;
-(window as any).ungroupObject = ungroupObject;
+window.groupObjects = groupObjects;
+window.ungroupObject = ungroupObject;
 export {
     findSceneObjectById,
     isTransformableObject,
@@ -216,6 +217,10 @@ export function duplicateObject() {
     const isDrone = isDroneSceneObject(selectedObject, droneMeshes);
 
     if (selectedObject && !isDrone) {
+        if (selectedObject.userData.trainingLayout || selectedObject.userData.worldBounds) {
+            log('Учебный полигон можно заменить через панель расстановки', 'warn');
+            return;
+        }
         const clone = selectedObject.clone();
         clone.position.x += 1;
         clone.position.y += 1;
@@ -230,6 +235,10 @@ export function duplicateObject() {
 
 export type AddObjectOptions = {
     trainingSeed?: number;
+    trainingPlan?: SceneObjectOptions['trainingPlan'];
+    replaceTraining?: boolean;
+    /** A scene-file replacement keeps the old landscape until every new object is ready. */
+    stagingSceneFile?: boolean;
     value?: string;
     markerDictionary?: string;
     pointsText?: string;
@@ -237,31 +246,47 @@ export type AddObjectOptions = {
     points?: ScenePathPoint[];
     closed?: boolean;
     floors?: number;
+    fpvCubeHeight?: number;
     markerMap?: MarkerMapOptions;
     vehicle?: SceneObjectOptions['vehicle'];
     building?: SceneObjectOptions['building'];
 };
 
 export function addObject(type: string, options: AddObjectOptions = {}): string | null {
+    const isMap = type === 'map-kudrovo' || type.startsWith('training-');
+    const previous = isMap && !options.stagingSceneFile ? activeSceneLandscape() : null;
+    if (previous && !options.replaceTraining) {
+        log('На сцене уже есть учебный полигон. Используйте «Заменить карту».', 'warn');
+        return null;
+    }
     const parsedPoints = options.pointsText ? parsePointsText(options.pointsText) : [];
     const objectOptions: SceneObjectOptions = {
-        trainingSeed: options.trainingSeed,
+        trainingSeed: options.trainingSeed ?? (type.startsWith('training-') && !options.trainingPlan ? randomTrainingSeed() : undefined),
+        trainingPlan: options.trainingPlan,
         value: options.value,
         markerDictionary: options.markerDictionary,
         floors: options.floors,
+        fpvCubeHeight: options.fpvCubeHeight,
         points: options.points && options.points.length >= 2 ? options.points : parsedPoints.length >= 2 ? parsedPoints : undefined,
         markerMap: options.markerMap,
         vehicle: options.vehicle,
         building: options.building,
         closed: options.closed
     };
-    const obj = addObjectToScene(type, controls?.camera || null, objectOptions);
+    const obj = addObjectToScene(type, controls?.camera || null, objectOptions, previous ? replacement => {
+        if (type !== 'map-kudrovo' && previous.userData.presetName !== 'map-kudrovo') {
+            replacement.position.copy(previous.position);
+            replacement.quaternion.copy(previous.quaternion);
+            replacement.scale.copy(previous.scale);
+        }
+        deleteSceneObjectById(previous.uuid);
+    } : undefined);
     if (obj) {
         // addObjectToScene puts the pivot at z = 0, which buries centred
         // models and lays decals flush with the ground: stand the bottom on
         // the surface instead. A scene import overwrites this right after
         // with the saved transform, so saved scenes load as before.
-        placeNewObject(obj, null);
+        if (!previous && type !== 'map-kudrovo') placeNewObject(obj, null);
         handleDeselection();
         const viewportCenter = getViewportCenterSelectionPoint();
         handleSelection(obj, viewportCenter.x, viewportCenter.y, false, false);
@@ -326,7 +351,7 @@ export function updateMarkerObjectSettings(
     if (!updated) return false;
     // Fresh child meshes don't carry the selection tint or fit the old box.
     if (selectedObject === object) updateObjectSelectionVisuals(object, true);
-    (window as any).updateSceneManager?.();
+    window.updateSceneManager?.();
     return true;
 }
 

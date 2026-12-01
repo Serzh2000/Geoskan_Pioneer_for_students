@@ -22,6 +22,20 @@
         "start"
       ],
       "port": 3011
+    },
+    {
+      "name": "cabinet-test",
+      "runtimeExecutable": "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe",
+      "runtimeArgs": [
+        "-NoProfile",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-File",
+        "tools/windows-launch.ps1",
+        "-Task",
+        "cabinet-test"
+      ],
+      "port": 3011
     }
   ]
 }

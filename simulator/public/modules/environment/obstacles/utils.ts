@@ -1,5 +1,16 @@
 import * as THREE from 'three';
 
+export function collisionBoxBounds(boxes: number[][]): number[] {
+    const bounds = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
+    for (const box of boxes) {
+        for (let i = 0; i < 3; i++) {
+            bounds[i] = Math.min(bounds[i], box[i]);
+            bounds[i + 3] = Math.max(bounds[i + 3], box[i + 3]);
+        }
+    }
+    return bounds;
+}
+
 export function setCommonMeta<T extends THREE.Object3D>(obj: T, type: string, extra: Record<string, unknown> = {}) {
     obj.name = type;
     obj.userData = {

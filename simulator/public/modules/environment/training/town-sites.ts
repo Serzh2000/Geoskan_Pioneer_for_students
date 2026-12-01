@@ -5,6 +5,8 @@ import { MODEL_FOOTPRINTS } from './settlement-policy.js';
 import { dbg } from './world-context.js';
 import type { Env, Settlement } from './world-env.js';
 import type { WorldPath } from './world-plan.js';
+import { parcelFits, stripBetween } from './town-parcels.js';
+import { quad } from './decal-geometry.js';
 
 /*
  * Choosing where a building goes: candidate sites along the streets (and in the middle of reserved blocks), scored by how
@@ -14,7 +16,7 @@ export const APARTMENT_COLORS = [0xc8b99e, 0xbec9c7, 0xb9c2cd, 0xb57b62, 0xd2c4a
 
 export type Site = { x: number; y: number; road: WorldPath };
 export type SiteRequest = { type: TrainingProp['type']; scale?: number; extra?: number; floors?: boolean; score: (s: Settlement, site: Site) => number | null;
-    roadsOf?: (s: Settlement) => WorldPath[]; forecourt?: boolean; samples?: number; terrace?: boolean;
+    roadsOf?: (s: Settlement) => WorldPath[]; forecourt?: boolean; samples?: number; terrace?: boolean; schoolWithoutField?: true;
     /** Also try the middle of housing blocks: the reserved civic blocks, or (with 'any') every block. */ cells?: boolean | 'any' };
 
 /** 1 in the middle of the built-up area, 0 at its rim (a rounded rectangle, so a grid town stays dense over most of its blocks). */
@@ -55,7 +57,7 @@ export function placeBest(env: Env, s: Settlement, req: SiteRequest): TrainingPr
         .filter(site => site.x > s.box.x0 - slack && site.x < s.box.x1 + slack && site.y > s.box.y0 - slack && site.y < s.box.y1 + slack);
     if (req.cells) {
         const all = book.roads();
-        for (const c of req.cells === 'any' ? s.cells.filter(k => k.pts.length === 4 && !s.parks.includes(k) && !s.plazas.includes(k) && k !== s.lessonCell) : s.civic ?? []) {
+        for (const c of req.cells === 'any' ? s.cells.filter(k => k.pts.length === 4 && !s.parks.includes(k) && !s.plazas.includes(k) && k !== s.lessonCell && s.zones?.get(k) !== 'houses') : s.civic ?? []) {
             const hit = book.nearestRoad({ x: c.cx, y: c.cy }, all);
             if (!hit) continue;
             // The building stands at the street side of its block, set back from the carriageway like the frontage sites, not in
@@ -68,23 +70,51 @@ export function placeBest(env: Env, s: Settlement, req: SiteRequest): TrainingPr
         }
     }
     if (sites.length > (req.samples ?? 500)) sites = sites.sort(() => random() - .5).slice(0, req.samples ?? 500);
-    let best: { site: typeof sites[number]; score: number } | null = null;
+    let best: { prop: TrainingProp; score: number; field?: ReturnType<typeof schoolField> } | null = null;
     for (const site of sites) {
         if (lessonOrPark(s, site)) continue;
         const score = req.score(s, site);
         if (score === null) continue;
         const total = score + random() * .12;
         if (best && total <= best.score) continue;
-        if (!ctx.fits({ type: req.type, x: site.x, y: site.y, scale: req.scale ?? 1, radius, rotation: site.rotation }, .6)) continue;
-        best = { site, score: total };
+        const prop: TrainingProp = { type: req.type, x: site.x, y: site.y, scale: req.scale ?? 1, radius, rotation: site.rotation };
+        if (!ctx.fits(prop, .6)) continue;
+        const field = req.type === 'school' && !req.schoolWithoutField ? schoolField(env, prop) : undefined;
+        if (req.type === 'school' && !req.schoolWithoutField && !field) continue;
+        best = { prop, score: total, field };
     }
     if (!best) { dbg(`place:${req.type}:${s.id}:none`); return null; }
-    const prop: TrainingProp = { type: req.type, x: best.site.x, y: best.site.y, scale: req.scale ?? 1, radius, rotation: best.site.rotation };
+    const { prop, field } = best;
+    if (req.type === 'school' && req.schoolWithoutField) prop.schoolWithoutField = true;
     if (req.floors) { prop.floors = 5 + Math.floor(random() * 4); prop.color = ctx.pick(APARTMENT_COLORS); }
     if (!ctx.add(prop, .6)) return null;
+    if (field) {
+        env.layout.town!.parcels.push(field.parcel, field.access);
+        env.layout.town!.fields.push(field);
+    }
     const front = { x: Math.sin(prop.rotation!), y: -Math.cos(prop.rotation!) }, right = { x: Math.cos(prop.rotation!), y: Math.sin(prop.rotation!) };
     // An open forecourt toward the road for stations: other props keep out of the strip between the door and the carriageway.
     if (req.forecourt) for (const d of [8, 13, 18]) ctx.reserved.push({ x: prop.x + front.x * d, y: prop.y + front.y * d, r: 5.2, owner: prop });
     if (req.terrace) for (const k of [-1, 1]) ctx.add({ type: 'cafe-table', x: prop.x + front.x * 14.6 + right.x * k * 3.6, y: prop.y + front.y * 14.6 + right.y * k * 3.6, scale: 1, radius: 2.41, rotation: random() * Math.PI }, .6);
     return prop;
+}
+
+function schoolField(env: Env, school: TrainingProp) {
+    const angle = school.rotation ?? 0, c = Math.cos(angle), s = Math.sin(angle);
+    for (const offset of [8, 11, 15]) {
+        const reach = school.radius + offset;
+        for (const [u, v, turn] of [[0, reach, 0], [reach, 0, Math.PI / 2], [-reach, 0, Math.PI / 2],
+            [10, reach, 0], [-10, reach, 0], [reach + 7, 0, 0], [-reach - 7, 0, 0]]) {
+            const centre = { x: school.x + u * c - v * s, y: school.y + u * s + v * c };
+            const points = quad(centre, angle + turn, 14, 7.5);
+            if (!parcelFits(env.layout, points)) continue;
+            const dx = centre.x - school.x, dy = centre.y - school.y, distance = Math.hypot(dx, dy), edge = school.radius / distance;
+            const gate = { x: school.x + dx * edge, y: school.y + dy * edge };
+            const access = stripBetween(gate, centre, 1.6);
+            if (parcelFits(env.layout, access)) return { centre, angle: angle + turn,
+                parcel: { kind: 'school' as const, points, owner: school },
+                access: { kind: 'approach' as const, points: access, owner: school } };
+        }
+    }
+    return undefined;
 }

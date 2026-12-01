@@ -13,7 +13,6 @@ import {
     FPV_CUBE_OUTER_CORNER_RADIUS,
     FPV_CUBE_REAL
 } from '../../shared/fpv-cube-geometry.js';
-import { DRONE_SIM_SCALE } from '../../shared/drone-scale.js';
 
 /*
  * FPV racing cube: four square fabric frames (red edge, white and navy checkered border, rounded opening) standing as
@@ -163,12 +162,12 @@ export function createFpvCubeMesh(requestedHeight?: number) {
     const metal = new THREE.MeshStandardMaterial({ color: 0x15181c, roughness: 0.5, metalness: 0.6 });
     const inset = FPV_CUBE_LEG_INSET;
     const corners: Array<[number, number]> = [[-inset, -inset], [inset, -inset], [inset, inset], [-inset, inset]];
-    const railHeights = [0.03 * DRONE_SIM_SCALE, Math.max(0.1 * DRONE_SIM_SCALE, frameBottom * 0.55), frameBottom - 0.015 * DRONE_SIM_SCALE];
+    const railHeights = [0.03, Math.max(0.1, frameBottom * 0.55), frameBottom - 0.015];
     for (const [x, y] of corners) {
-        group.add(tube(new THREE.Vector3(x, y, 0.02 * DRONE_SIM_SCALE), new THREE.Vector3(x, y, frameBottom), FPV_CUBE_LEG_RADIUS, metal));
-        const foot = new THREE.Mesh(new THREE.CylinderGeometry(0.03 * DRONE_SIM_SCALE, 0.035 * DRONE_SIM_SCALE, 0.02 * DRONE_SIM_SCALE, 14), metal);
+        group.add(tube(new THREE.Vector3(x, y, 0.02), new THREE.Vector3(x, y, frameBottom), FPV_CUBE_LEG_RADIUS, metal));
+        const foot = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.035, 0.02, 14), metal);
         foot.rotation.x = Math.PI / 2;
-        foot.position.set(x, y, 0.01 * DRONE_SIM_SCALE);
+        foot.position.set(x, y, 0.01);
         group.add(foot);
     }
     for (const z of railHeights) {

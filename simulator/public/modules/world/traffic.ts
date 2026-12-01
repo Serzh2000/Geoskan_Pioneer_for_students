@@ -1,7 +1,10 @@
 import { seededRandom, type Point2 } from '../environment/training/geography.js';
-import { analyzeRoads, projectOnPolyline, roadAnchors, subPolyline, type RoadLike, type RoadPlan } from './roads.js';
+import { analyzeRoads, projectOnPolyline, roadAnchors, type RoadLike, type RoadPlan } from './roads.js';
+import { approachId, onJunction, roadGeometry, roadPoint, roadStations, type Approach } from './junctions.js';
 import { createSignals, type Signals } from './signals.js';
-import { VEHICLES, vehicleKindFor, type VehicleKind } from './vehicle-kinds.js';
+import { VEHICLES, minRoadWidthFor, vehicleKindFor, type VehicleKind } from './vehicle-kinds.js';
+import type { RoadHierarchy } from '../environment/training/world-plan.js';
+import { BUS_DOOR_X, BUS_DOOR_Y, Transit, type TransitStop } from './transit.js';
 
 /*
  * Ambient road traffic, pure logic (no THREE). The road plan from roads.ts becomes a lane network: every stretch of
@@ -15,7 +18,7 @@ import { VEHICLES, vehicleKindFor, type VehicleKind } from './vehicle-kinds.js';
  * front of them and move right and slow down when one comes up from behind. Controlled junctions also have traffic lights
  * (signals.ts): on red a car stops at the stop line, on yellow it stops when it can still brake comfortably.
  */
-export const MODEL_WIDTH = 1.75;
+export const MODEL_WIDTH = VEHICLES.hatchback.width;
 
 const A_LAT = 2.6;          // m/s^2 lateral acceleration allowed in a bend
 const BRAKE = 3.2;          // comfortable braking, m/s^2
@@ -24,26 +27,27 @@ const HEADWAY = .6;         // s
 const MIN_GAP = 1.6;        // m between bumpers when stopped
 const HORIZON = 32;         // m looked ahead for bends and cars
 const CONFLICT_DISTANCE = 1.5;
-const OVERRIDE_AFTER = 25;  // s a car waits for a permit before it goes anyway (breaks a deadlock)
+const PRIORITY_AFTER = 25;  // seconds before waiting requests get priority
+const LANE_LIMIT = 14 / 3.6;
+const TURN_LIMIT = 3.6;
 const MAX_CARS = 48;
 
-/** Car scale that lets a car of the model's size fit a lane of the road (half its width) with a margin on both sides. */
-export function carScaleFor(roadWidth: number, modelWidth: number = MODEL_WIDTH): number {
-    return Math.max(.5, Math.min(1, (roadWidth / 2 - .45) / modelWidth));
-}
 /** Free-flow speed of a road: narrow streets are slow. */
-export function speedLimitFor(roadWidth: number): number {
-    return 6 + Math.max(0, roadWidth - 3.4) * 2;
+export function speedLimitFor(roadWidth: number, hierarchy?: RoadHierarchy): number {
+    if (hierarchy === 'lane') return LANE_LIMIT;
+    // A 7 m street is 30 km/h, an 8 m collector 35 km/h, and a 10 m avenue 43 km/h.
+    return roadWidth <= 5 ? 5 : 6 + Math.max(0, roadWidth - 5) * 1.2;
 }
 
 type Seg = {
-    id: number; isConn: boolean; roadId: string; width: number;
-    xs: Float64Array; ys: Float64Array; cum: Float64Array; cap: Float64Array; n: number; length: number; vmax: number; scale: number; room: number;
+    id: number; isConn: boolean; roadId: string; width: number; hierarchy?: RoadHierarchy;
+    xs: Float64Array; ys: Float64Array; cum: Float64Array; cap: Float64Array; n: number; length: number; vmax: number;
     occ: TrafficAgent[];
     /** Distance before the end of a lane where a waiting car stops, so that it stays clear of the paths through the junction. */
     stopBack: number;
+    approach?: Approach;
     // lane
-    from: number; to: number; edge: number; laneIndex: number; outConns: Seg[];
+    from: number; to: number; edge: number; laneIndex: number; roadLength: number; outConns: Seg[];
     // connector
     node: number; fromLane: Seg | null; toLane: Seg | null; kind: 'straight' | 'left' | 'right' | 'uturn';
 };
@@ -52,11 +56,12 @@ export type TrafficNetwork = { segs: Seg[]; lanes: Seg[]; nodes: NetNode[]; tota
 
 export interface TrafficAgent {
     id: number;
-    /** Pose of the car: position, heading (rad, +X forward) and the scale the model should have. */
-    x: number; y: number; heading: number; scale: number; speed: number;
-    roadId: string; length: number;
-    /** Which model to draw, and its real width (m, at scale 1): `scale` makes it fit its lane. */
-    kind: VehicleKind; modelWidth: number;
+    /** Pose of the car: position and heading (rad, +X forward). */
+    x: number; y: number; heading: number; speed: number;
+    roadId: string;
+    readonly scale: 1;
+    /** The model and its fixed dimensions in metres. */
+    readonly kind: VehicleKind; readonly length: number; readonly modelWidth: number;
     // internals
     seg: Seg; s: number; idx: number; route: Seg[]; ri: number; permits: Seg[]; requested: Seg | null; wait: number;
     factor: number; lateral: number; targetHeading: number;
@@ -66,6 +71,7 @@ export interface Traffic {
     agents: TrafficAgent[]; network: TrafficNetwork;
     /** The traffic lights of the controlled junctions (none when the traffic was created without them). */
     signals: Signals;
+    transit?: Transit;
     /** `walkers`: people on a crossing; cars stop for them. */
     update(dt: number, emergency?: ReadonlyArray<EmergencyVehicle>, walkers?: ReadonlyArray<Point2>): void;
 }
@@ -125,7 +131,7 @@ function bezier(p0: Point2, p1: Point2, p2: Point2, p3: Point2, steps: number): 
     return out;
 }
 
-function makeSeg(id: number, points: Point2[], isConn: boolean, roadId: string, width: number, vmax: number): Seg {
+function makeSeg(id: number, points: Point2[], isConn: boolean, roadId: string, width: number, vmax: number, hierarchy?: RoadHierarchy): Seg {
     const pts = dedupe(points);
     if (pts.length < 2) pts.push({ x: pts[0].x + .01, y: pts[0].y });
     const n = pts.length, xs = new Float64Array(n), ys = new Float64Array(n), cum = new Float64Array(n), cap = new Float64Array(n);
@@ -145,8 +151,8 @@ function makeSeg(id: number, points: Point2[], isConn: boolean, roadId: string, 
         const curvature = turn / ((l1 + l2) / 2);
         cap[i] = Math.min(vmax, Math.max(2.4, Math.sqrt(A_LAT / curvature)));
     }
-    return { id, isConn, roadId, width, xs, ys, cum, cap, n, length: cum[n - 1], vmax, scale: carScaleFor(width), room: width / 2 - .45, occ: [], stopBack: 0,
-        from: -1, to: -1, edge: -1, laneIndex: -1, outConns: [], node: -1, fromLane: null, toLane: null, kind: 'straight' };
+    return { id, isConn, roadId, width, hierarchy, xs, ys, cum, cap, n, length: cum[n - 1], vmax, occ: [], stopBack: 0,
+        from: -1, to: -1, edge: -1, laneIndex: -1, roadLength: 0, outConns: [], node: -1, fromLane: null, toLane: null, kind: 'straight' };
 }
 
 const endTangent = (seg: Seg, atEnd: boolean): Point2 => {
@@ -158,10 +164,11 @@ const endTangent = (seg: Seg, atEnd: boolean): Point2 => {
 // ------------------------------------------------------------------ network
 
 export function buildTrafficNetwork(plan: RoadPlan): TrafficNetwork {
+    const geometry = roadGeometry(plan);
     const nodes: NetNode[] = [];
     const addNode = (x: number, y: number, cut: number) => { nodes.push({ x, y, degree: 0, controlled: false, cut, inLanes: [], outLanes: [], queue: [], inside: [] }); return nodes.length - 1; };
     plan.junctions.forEach(j => addNode(j.x, j.y, j.radius + 1.8));
-    type Edge = { road: number; a: number; b: number; points: Point2[]; width: number; id: string };
+    type Edge = { road: number; a: number; b: number; from: number; to: number; width: number; id: string };
     const edges: Edge[] = [];
     plan.roads.forEach((road, index) => {
         const free: number[] = [];
@@ -171,7 +178,7 @@ export function buildTrafficNetwork(plan: RoadPlan): TrafficNetwork {
         for (let i = 1; i < anchors.length; i++) {
             const a = anchors[i - 1], b = anchors[i];
             if (b.s - a.s < 1.5) continue;
-            edges.push({ road: index, a: a.node, b: b.node, points: subPolyline(road, a.s, b.s), width: road.width, id: road.id });
+            edges.push({ road: index, a: a.node, b: b.node, from: a.s, to: b.s, width: road.width, id: road.id });
         }
     });
     for (const e of edges) { nodes[e.a].degree++; nodes[e.b].degree++; }
@@ -180,42 +187,27 @@ export function buildTrafficNetwork(plan: RoadPlan): TrafficNetwork {
         if (node.degree === 2) node.cut = 2.2;
     }
 
-    // Roads that leave a node at a sharp angle run close together: the lanes must be cut further back so that cars
-    // waiting on one do not sit in the path of the other.
-    const arms: Array<Array<{ x: number; y: number }>> = nodes.map(() => []);
-    const lookAlong = (points: Point2[], d: number): Point2 => {
-        let left = d;
-        for (let i = 1; i < points.length; i++) {
-            const l = dist(points[i], points[i - 1]);
-            if (l >= left) { const t = left / (l || 1); return { x: points[i - 1].x + (points[i].x - points[i - 1].x) * t, y: points[i - 1].y + (points[i].y - points[i - 1].y) * t }; }
-            left -= l;
-        }
-        return points[points.length - 1];
-    };
-    for (const e of edges) {
-        for (const [node, pts] of [[e.a, e.points], [e.b, e.points.slice().reverse()]] as const) {
-            const far = lookAlong(pts, 8), l = dist(far, pts[0]) || 1;
-            arms[node].push({ x: (far.x - pts[0].x) / l, y: (far.y - pts[0].y) / l });
-        }
-    }
-    arms.forEach((list, node) => {
-        for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
-            const angle = Math.acos(Math.max(-1, Math.min(1, list[i].x * list[j].x + list[i].y * list[j].y)));
-            if (angle < 1.2) nodes[node].cut = Math.max(nodes[node].cut, Math.min(14, 1.2 / Math.sin(Math.max(.08, angle) / 2) + 1.5));
-        }
-    });
-
     const segs: Seg[] = [], lanes: Seg[] = [];
     let totalLaneLength = 0;
     edges.forEach((e, edgeIndex) => {
-        const length = e.points.reduce((sum, p, i) => i ? sum + dist(p, e.points[i - 1]) : 0, 0);
-        const cutA = Math.min(nodes[e.a].cut, length * .42), cutB = Math.min(nodes[e.b].cut, length * .42);
-        const offset = e.width / 4, vmax = speedLimitFor(e.width);
-        const forward = trimPolyline(offsetPolyline(e.points, offset), cutA, cutB);
-        const backward = trimPolyline(offsetPolyline(e.points.slice().reverse(), offset), cutB, cutA);
-        for (const [pts, from, to] of [[forward, e.a, e.b], [backward, e.b, e.a]] as const) {
-            const lane = makeSeg(segs.length, pts, false, e.id, e.width, vmax);
+        const length = e.to - e.from, profile = geometry.profiles[e.road];
+        const start = geometry.approaches.get(approachId(e.a, e.road, 1));
+        const finish = geometry.approaches.get(approachId(e.b, e.road, -1));
+        let cutA = start?.cut ?? Math.min(nodes[e.a].cut, length * .42);
+        let cutB = finish?.cut ?? Math.min(nodes[e.b].cut, length * .42);
+        if (cutA + cutB > length - .1) {
+            if (!start) cutA = Math.max(0, length - cutB - .1);
+            if (!finish) cutB = Math.max(0, length - cutA - .1);
+        }
+        const hierarchy = plan.roads[e.road].hierarchy, offset = e.width / 4, vmax = speedLimitFor(e.width, hierarchy);
+        const stations = roadStations(profile, e.from + cutA, e.to - cutB);
+        const forward = stations.map(s => roadPoint(profile, s, -offset));
+        const backward = stations.slice().reverse().map(s => roadPoint(profile, s, offset));
+        for (const [pts, from, to, approach] of [[forward, e.a, e.b, finish], [backward, e.b, e.a, start]] as const) {
+            const lane = makeSeg(segs.length, pts, false, e.id, e.width, vmax, hierarchy);
             lane.from = from; lane.to = to; lane.edge = edgeIndex; lane.laneIndex = lanes.length;
+            lane.roadLength = length;
+            lane.approach = approach;
             segs.push(lane); lanes.push(lane);
             nodes[from].outLanes.push(lane); nodes[to].inLanes.push(lane);
             totalLaneLength += lane.length;
@@ -227,7 +219,8 @@ export function buildTrafficNetwork(plan: RoadPlan): TrafficNetwork {
     // towards its middle and the path is smoothed again.
     const onRoad = (p: Point2, nodeIndex: number) => {
         const junction = plan.junctions[nodeIndex];
-        return !junction || junction.arms.some(arm => { const r = plan.roads[arm.road]; return projectOnPolyline(r.points, r.lengths, p).d <= r.width / 2 - .3; });
+        return !junction || onJunction(geometry.junctions[nodeIndex], p)
+            || junction.arms.some(arm => { const r = plan.roads[arm.road]; return projectOnPolyline(r.points, r.lengths, p).d <= r.width / 2 - .3; });
     };
     const keepOnRoad = (pts: Point2[], nodeIndex: number) => {
         const centre = nodes[nodeIndex];
@@ -241,7 +234,12 @@ export function buildTrafficNetwork(plan: RoadPlan): TrafficNetwork {
             }
             moved = true;
         }
-        if (moved) for (let pass = 0; pass < 2; pass++) for (let i = 1; i < pts.length - 1; i++) pts[i] = { x: (pts[i - 1].x + 2 * pts[i].x + pts[i + 1].x) / 4, y: (pts[i - 1].y + 2 * pts[i].y + pts[i + 1].y) / 4 };
+        if (moved) for (let pass = 0; pass < 2; pass++) for (let i = 1; i < pts.length - 1; i++) {
+            const p = { x: (pts[i - 1].x + 2 * pts[i].x + pts[i + 1].x) / 4, y: (pts[i - 1].y + 2 * pts[i].y + pts[i + 1].y) / 4 };
+            // The union of the carriageways at a junction is not convex.
+            // Averaging near the inside corner can leave it again.
+            if (onRoad(p, nodeIndex)) pts[i] = p;
+        }
     };
     nodes.forEach((node, nodeIndex) => {
         for (const a of node.inLanes) for (const b of node.outLanes) {
@@ -253,9 +251,11 @@ export function buildTrafficNetwork(plan: RoadPlan): TrafficNetwork {
             const pts = bezier(p0, { x: p0.x + da.x * k, y: p0.y + da.y * k }, { x: p3.x - db.x * k, y: p3.y - db.y * k }, p3, Math.max(4, Math.ceil((uturn ? 8 : chord) / .8)));
             const width = Math.min(a.width, b.width), crossZ = da.x * db.y - da.y * db.x, dot = da.x * db.x + da.y * db.y, angle = Math.atan2(crossZ, dot);
             if (!uturn) keepOnRoad(pts, nodeIndex);
-            const conn = makeSeg(segs.length, pts, true, a.roadId, width, Math.min(a.vmax, b.vmax));
+            const hierarchy = a.hierarchy === 'lane' || b.hierarchy === 'lane' ? 'lane' : a.hierarchy;
+            const kind = uturn ? 'uturn' : Math.abs(angle) < .5 ? 'straight' : angle > 0 ? 'left' : 'right';
+            const conn = makeSeg(segs.length, pts, true, a.roadId, width, Math.min(a.vmax, b.vmax, kind === 'straight' ? Infinity : TURN_LIMIT), hierarchy);
             conn.node = nodeIndex; conn.fromLane = a; conn.toLane = b;
-            conn.kind = uturn ? 'uturn' : Math.abs(angle) < .5 ? 'straight' : angle > 0 ? 'left' : 'right';
+            conn.kind = kind;
             if (uturn) for (let i = 1; i < conn.n - 1; i++) conn.cap[i] = Math.min(conn.cap[i], 2);     // a turn round on the spot is crawled
             segs.push(conn); a.outConns.push(conn);
             connectors.set(a.id * 100003 + b.id, conn);
@@ -273,13 +273,23 @@ export function buildTrafficNetwork(plan: RoadPlan): TrafficNetwork {
     for (const lane of lanes) {
         const others: Point2[] = [];
         for (const c of segs) if (c.isConn && c.node === lane.to && c.fromLane !== lane) for (let d = 0; d <= c.length; d += .5) others.push(sampleAt(c, d));
-        if (!others.length) continue;
         const clear = (d: number) => [0, 1.7, 3.4].every(back => {
             const at = lane.length - d - back;
             if (at < 0) return true;
             const p = sampleAt(lane, at);
             return others.every(q => Math.hypot(p.x - q.x, p.y - q.y) > 1.7);
         });
+        if (lane.approach?.control) {
+            const points = Array.from(lane.xs, (x, i) => ({ x, y: lane.ys[i] }));
+            const projected = projectOnPolyline(points, Array.from(lane.cum), lane.approach.control.bumper);
+            const back = lane.length - projected.s;
+            if (projected.d < .02 && clear(back)) {
+                lane.stopBack = back;
+                continue;
+            }
+            lane.approach = { ...lane.approach, control: undefined };
+        }
+        if (!others.length) continue;
         let d = 0;
         // (never so far back that a car would not fit between the start of the lane and its stopping place)
         while (d < Math.min(14, lane.length - 4.2) && !clear(d)) d += .5;
@@ -290,9 +300,20 @@ export function buildTrafficNetwork(plan: RoadPlan): TrafficNetwork {
 
 // ------------------------------------------------------------------ routing
 
-/** Heavy vehicles (lorries, buses) only take lanes of roads at least `minWidth` wide. */
-export const HEAVY_MIN_ROAD = 4.7;
-function planRoute(net: TrafficNetwork, start: Seg, random: () => number, minWidth = 0): Seg[] {
+export { HEAVY_MIN_ROAD } from './vehicle-kinds.js';
+
+/** Keep lanes that fit the vehicle and can lead to another suitable lane indefinitely. */
+function routableLanes(net: TrafficNetwork, minWidth: number): Set<Seg> {
+    const lanes = new Set(net.lanes.filter(lane => lane.width >= minWidth));
+    let previousSize: number;
+    do {
+        previousSize = lanes.size;
+        for (const lane of lanes) if (!lane.outConns.some(conn => lanes.has(conn.toLane!))) lanes.delete(lane);
+    } while (lanes.size < previousSize);
+    return lanes;
+}
+
+function planRoute(net: TrafficNetwork, start: Seg, random: () => number, lanes: ReadonlySet<Seg>): Seg[] {
     const n = net.lanes.length;
     const cost = new Float64Array(n).fill(Infinity), prev = new Int32Array(n).fill(-1), done = new Uint8Array(n);
     cost[start.laneIndex] = 0;
@@ -303,7 +324,7 @@ function planRoute(net: TrafficNetwork, start: Seg, random: () => number, minWid
         done[current] = 1;
         for (const conn of net.lanes[current].outConns) {
             const next = conn.toLane!;
-            if (next.width < minWidth) continue;
+            if (!lanes.has(next)) continue;
             const penalty = conn.kind === 'uturn' ? 40 : conn.kind === 'left' ? 4 : 0;
             const c = cost[current] + conn.length + next.length + penalty;
             if (c < cost[next.laneIndex]) { cost[next.laneIndex] = c; prev[next.laneIndex] = current; }
@@ -315,7 +336,7 @@ function planRoute(net: TrafficNetwork, start: Seg, random: () => number, minWid
     for (let i = 0; i < n; i++) if (i !== start.laneIndex && cost[i] < Infinity && cost[i] >= wanted) pool.push(i);
     if (!pool.length) {
         // A lone stretch: drive to its end, turn round and come back.
-        const conn = start.outConns.find(c => c.toLane!.width >= minWidth);
+        const conn = start.outConns.find(c => lanes.has(c.toLane!));
         return conn ? [start, conn.toLane!] : [start];
     }
     const goal = pool[Math.floor(random() * pool.length)];
@@ -326,17 +347,16 @@ function planRoute(net: TrafficNetwork, start: Seg, random: () => number, minWid
 
 // ------------------------------------------------------------------ junction permits
 
-const conflictCache = new Map<number, boolean>();
-function conflicts(a: Seg, b: Seg): boolean {
+function conflicts(a: Seg, b: Seg, cache: Map<number, boolean>): boolean {
     if (a === b || a.fromLane === b.fromLane) return false;
     if (a.toLane === b.toLane) return true;
     const key = a.id < b.id ? a.id * 100003 + b.id : b.id * 100003 + a.id;
-    let known = conflictCache.get(key);
+    let known = cache.get(key);
     if (known === undefined) {
         known = false;
         const box = (s: Seg) => { let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity; for (let i = 0; i < s.n; i++) { x0 = Math.min(x0, s.xs[i]); x1 = Math.max(x1, s.xs[i]); y0 = Math.min(y0, s.ys[i]); y1 = Math.max(y1, s.ys[i]); } return [x0, x1, y0, y1]; };
         const ba = box(a), bb = box(b), pad = CONFLICT_DISTANCE;
-        if (ba[0] > bb[1] + pad || bb[0] > ba[1] + pad || ba[2] > bb[3] + pad || bb[2] > ba[3] + pad) { conflictCache.set(key, false); return false; }
+        if (ba[0] > bb[1] + pad || bb[0] > ba[1] + pad || ba[2] > bb[3] + pad || bb[2] > ba[3] + pad) { cache.set(key, false); return false; }
         const sample = (s: Seg, d: number) => {
             const i = Math.min(s.n - 2, Math.max(0, (() => { let k = 0; while (k < s.n - 2 && s.cum[k + 1] < d) k++; return k; })()));
             const t = (d - s.cum[i]) / ((s.cum[i + 1] - s.cum[i]) || 1);
@@ -349,7 +369,7 @@ function conflicts(a: Seg, b: Seg): boolean {
                 if (Math.hypot(p.x - q.x, p.y - q.y) < CONFLICT_DISTANCE) { known = true; break search; }
             }
         }
-        conflictCache.set(key, known);
+        cache.set(key, known);
     }
     return known;
 }
@@ -358,14 +378,24 @@ function conflicts(a: Seg, b: Seg): boolean {
 
 const angleDiff = (a: number, b: number) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
 
-export function createTraffic(paths: RoadLike[], options: { seed?: number; count?: number; signals?: boolean } = {}): Traffic {
+export function createTraffic(paths: RoadLike[], options: { seed?: number; count?: number; signals?: boolean; transitStops?: readonly TransitStop[] } = {}): Traffic {
     const plan = analyzeRoads(paths);
     const net = buildTrafficNetwork(plan);
     const signals = createSignals(options.signals === false ? [] : net.nodes);
-    conflictCache.clear();
+    const conflictCache = new Map<number, boolean>();
+    const pathsConflict = (a: Seg, b: Seg) => conflicts(a, b, conflictCache);
     const random = seededRandom((options.seed ?? 1) ^ 0x7a3f1c);
     const agents: TrafficAgent[] = [];
-    const wanted = Math.min(options.count ?? MAX_CARS, 60, Math.floor(net.totalLaneLength / 110));
+    const lanesByWidth = new Map<number, Set<Seg>>();
+    for (const kind of Object.keys(VEHICLES) as VehicleKind[]) {
+        const width = minRoadWidthFor(kind);
+        if (!lanesByWidth.has(width)) lanesByWidth.set(width, routableLanes(net, width));
+    }
+    const lanesFor = (kind: VehicleKind) => lanesByWidth.get(minRoadWidthFor(kind))!;
+    const spawnLanes = [...lanesFor('hatchback')].filter(lane => lane.length >= 9);
+    const laneWeight = spawnLanes.reduce((sum, lane) => sum + lane.length, 0);
+    const roadLength = spawnLanes.reduce((sum, lane) => sum + lane.roadLength, 0);
+    const wanted = Math.min(options.count ?? MAX_CARS, 60, Math.floor(roadLength / 110));
 
     const place = (a: TrafficAgent) => {
         const seg = a.seg;
@@ -379,6 +409,7 @@ export function createTraffic(paths: RoadLike[], options: { seed?: number; count
     const enter = (a: TrafficAgent, seg: Seg, s: number) => {
         a.seg.occ.splice(a.seg.occ.indexOf(a), 1);
         a.seg = seg; a.s = s; a.idx = 0; seg.occ.push(a); a.roadId = seg.roadId;
+        if (seg.hierarchy === 'lane') a.speed = Math.min(a.speed, LANE_LIMIT);
     };
     const nextSeg = (a: TrafficAgent, seg: Seg): Seg | null => {
         if (seg.isConn) return seg.toLane;
@@ -387,20 +418,82 @@ export function createTraffic(paths: RoadLike[], options: { seed?: number; count
     };
 
     // Spawn: random lanes, spaced out.
-    const laneWeight = net.lanes.reduce((sum, l) => sum + l.length, 0);
-    for (let tries = 0; agents.length < wanted && tries < wanted * 40 && laneWeight > 0; tries++) {
-        let pick = random() * laneWeight, lane = net.lanes[0];
-        for (const l of net.lanes) { pick -= l.length; if (pick <= 0) { lane = l; break; } }
-        if (lane.length < 9) continue;
+    for (let tries = 0; agents.length < wanted && tries < wanted * 40; tries++) {
+        let pick = random() * laneWeight, lane = spawnLanes[0];
+        for (const l of spawnLanes) { pick -= l.length; if (pick <= 0) { lane = l; break; } }
         const s = lane.length * (.15 + .7 * random());
         if (lane.occ.some(o => Math.abs(o.s - s) < 14)) continue;
-        const kind = vehicleKindFor(agents.length, lane.width), spec = VEHICLES[kind];
-        const route = planRoute(net, lane, random, VEHICLES[kind].heavy ? HEAVY_MIN_ROAD : 0);
-        const scale = Math.max(.5, Math.min(1, lane.room / spec.width));
-        const agent: TrafficAgent = { id: agents.length, x: 0, y: 0, heading: 0, scale, speed: lane.vmax * .5, roadId: lane.roadId, length: spec.length * scale, kind, modelWidth: spec.width,
+        const kind = vehicleKindFor(agents.length, lane.width, candidate => lanesFor(candidate).has(lane));
+        if (!kind) continue;
+        const spec = VEHICLES[kind], route = planRoute(net, lane, random, lanesFor(kind));
+        const agent: TrafficAgent = { id: agents.length, x: 0, y: 0, heading: 0, scale: 1, speed: lane.vmax * .5, roadId: lane.roadId, length: spec.length, kind, modelWidth: spec.width,
             seg: lane, s, idx: 0, route, ri: 0, permits: [], requested: null, wait: 0, factor: .85 + random() * .25, lateral: 0, targetHeading: 0 };
         lane.occ.push(agent); place(agent); agent.heading = agent.targetHeading;
         agents.push(agent);
+    }
+
+    type Dock = { stop: TransitStop; lane: Seg; s: number };
+    function mapStop(stop: TransitStop): Dock | undefined {
+        let best: Dock | undefined, distance = 15;
+        for (const lane of lanesFor('bus')) for (let i = 0; i + 1 < lane.n; i++) {
+            const x = lane.xs[i], y = lane.ys[i], dx = lane.xs[i + 1] - x, dy = lane.ys[i + 1] - y;
+            const length = lane.cum[i + 1] - lane.cum[i];
+            if (length < 1e-4) continue;
+            const u = ((stop.x - x) * dx + (stop.y - y) * dy) / length;
+            const side = ((stop.x - x) * dy - (stop.y - y) * dx) / length;
+            const s = lane.cum[i] + u - BUS_DOOR_X;
+            if (u < 0 || u > length || side < 1.35 || side >= distance ||
+                s < 7 || s > lane.length - lane.stopBack - 10) continue;
+            best = { stop, lane, s }; distance = side;
+        }
+        return best;
+    }
+    const docks = (options.transitStops ?? []).map(mapStop).filter((stop): stop is Dock => !!stop);
+    function laneRoute(start: Seg, end: Seg, circuit = false): Seg[] | null {
+        if (start === end && !circuit) return [start];
+        const search = [start], parent = new Map<Seg, Seg | null>([[start, null]]);
+        for (let i = 0; i < search.length; i++) for (const connector of search[i].outConns) {
+            const to = connector.toLane!;
+            if (!lanesFor('bus').has(to)) continue;
+            if (to === end) {
+                const path = [end];
+                for (let p: Seg | null = search[i]; p; p = parent.get(p)!) path.push(p);
+                return path.reverse();
+            }
+            if (!parent.has(to)) { parent.set(to, search[i]); search.push(to); }
+        }
+        return null;
+    }
+    let bus = docks.length >= 2 ? agents.find(a => a.kind === 'bus' &&
+        docks.filter(dock => laneRoute(a.seg, dock.lane) && laneRoute(dock.lane, a.seg)).length >= 2) : undefined;
+    if (!bus && docks.length >= 2 && agents.length < 60) {
+        const dock = docks.find(a => docks.some(b => a !== b && laneRoute(a.lane, b.lane) && laneRoute(b.lane, a.lane)) &&
+            !a.lane.occ.some(other => Math.abs(other.s - a.s) < 16));
+        if (dock) {
+            const { lane, s } = dock, spec = VEHICLES.bus;
+            bus = { id: agents.length, x: 0, y: 0, heading: 0, scale: 1, speed: 0, roadId: lane.roadId,
+                length: spec.length, kind: 'bus', modelWidth: spec.width, seg: lane, s, idx: 0, route: [lane],
+                ri: 0, permits: [], requested: null, wait: 0, factor: .95, lateral: 0, targetHeading: 0 };
+            lane.occ.push(bus); place(bus); bus.heading = bus.targetHeading;
+            agents.push(bus);
+        }
+    }
+    const origin = bus?.seg;
+    const line = origin ? docks.filter(dock => laneRoute(origin, dock.lane) && laneRoute(dock.lane, origin)) : [];
+    const transit = bus && line.length >= 2 ? new Transit(line.map(dock => dock.stop)) : undefined;
+    let nextDock = bus ? line.findIndex(dock => dock.lane === bus!.seg && dock.s >= bus!.s - .01) : 0;
+    if (nextDock < 0) nextDock = 0;
+    function routeFrom(a: TrafficAgent, lane: Seg, station = 0): Seg[] {
+        if (transit && a === bus) {
+            const dock = line[nextDock];
+            const path = laneRoute(lane, dock.lane, lane === dock.lane && station > dock.s);
+            if (path && path.length > 1) return path;
+        }
+        return planRoute(net, lane, random, lanesFor(a.kind));
+    }
+    if (transit && bus) {
+        transit.addBus(bus.id);
+        bus.route = routeFrom(bus, bus.seg, bus.s);
     }
 
     const leaderGap = (a: TrafficAgent): { gap: number; speed: number; same: boolean } | null => {
@@ -438,22 +531,26 @@ export function createTraffic(paths: RoadLike[], options: { seed?: number; count
 
     const removeFrom = (list: TrafficAgent[], a: TrafficAgent) => { const i = list.indexOf(a); if (i >= 0) list.splice(i, 1); };
 
-    const tryGrant = (a: TrafficAgent, conn: Seg, force: boolean): boolean => {
+    const tryGrant = (a: TrafficAgent, conn: Seg): boolean => {
         const node = net.nodes[conn.node], exit = conn.toLane!;
         if (exit.occ.some(o => o.s < a.length + 5)) return false;
-        if (force) return true;
         // Against everybody who is in, or has been given, a move anywhere: junctions that lie close together share their paths.
         for (const o of agents) {
             if (o === a) continue;
-            if (o.seg.isConn && conflicts(o.seg, conn)) return false;
-            if (o.permits.some(pc => pc !== o.seg && conflicts(pc, conn))) return false;
+            if (o.seg.isConn && pathsConflict(o.seg, conn)) return false;
+            if (o.permits.some(pc => pc !== o.seg && pathsConflict(pc, conn))) return false;
         }
-        for (const q of node.queue) { if (q === a) break; if (q.requested && conflicts(q.requested, conn)) return false; }
+        const expired = a.wait > PRIORITY_AFTER, place = node.queue.indexOf(a);
+        for (const [i, q] of node.queue.entries()) {
+            if (q === a || !q.requested || !pathsConflict(q.requested, conn)) continue;
+            const qExpired = q.wait > PRIORITY_AFTER;
+            if (qExpired ? !expired || q.wait > a.wait || (q.wait === a.wait && q.id < a.id) : !expired && i < place) return false;
+        }
         return true;
     };
 
     /** Permits for a move and, when the lane after it is too short to wait in, for the next junction's move too. */
-    const grant = (a: TrafficAgent, conn: Seg, force: boolean): boolean => {
+    const grant = (a: TrafficAgent, conn: Seg): boolean => {
         const chain = [conn];
         for (let c = conn, at = a.ri + 1; c.toLane!.length - c.toLane!.stopBack < a.length + 1 && chain.length < 3; at++) {
             const after = a.route[at + 1];
@@ -464,7 +561,7 @@ export function createTraffic(paths: RoadLike[], options: { seed?: number; count
             if (light && light !== 'green') return false;
             chain.push(next); c = next;
         }
-        if (!chain.every(c => tryGrant(a, c, force))) return false;
+        if (!chain.every(c => tryGrant(a, c))) return false;
         for (const c of chain) { const node = net.nodes[c.node]; removeFrom(node.queue, a); node.inside.push(a); a.permits.push(c); }
         return true;
     };
@@ -473,7 +570,27 @@ export function createTraffic(paths: RoadLike[], options: { seed?: number; count
     const step = (a: TrafficAgent, dt: number, emergency: ReadonlyArray<EmergencyVehicle>, walkers: ReadonlyArray<Point2>) => {
         const seg = a.seg;
         let target = seg.vmax * a.factor, maxMove = Infinity;
+        if (seg.hierarchy === 'lane') target = Math.min(target, LANE_LIMIT);
         target = Math.min(target, bendLimit(a));
+        let docking = false;
+        if (transit && a === bus) {
+            const dock = line[nextDock], remaining = dock.s - a.s;
+            if (seg === dock.lane && remaining >= -1e-5) {
+                if (remaining <= .025 && a.speed < .1) {
+                    const c = Math.cos(a.heading), s = Math.sin(a.heading);
+                    transit.visit(a.id, dock.stop.id, { x: a.x + BUS_DOOR_X * c - BUS_DOOR_Y * s,
+                        y: a.y + BUS_DOOR_X * s + BUS_DOOR_Y * c, heading: a.heading }, a.speed);
+                    if (transit.dwell(a.id, dt)) { a.speed = 0; return; }
+                    transit.depart(a.id);
+                    nextDock = (nextDock + 1) % line.length;
+                    if (!a.permits.length && !a.requested) { a.route = routeFrom(a, seg, a.s); a.ri = 0; }
+                } else {
+                    docking = true;
+                    target = Math.min(target, Math.sqrt(2 * BRAKE * remaining));
+                    maxMove = Math.min(maxMove, remaining);
+                }
+            }
+        }
 
         const leader = leaderGap(a);
         if (leader) {
@@ -500,30 +617,35 @@ export function createTraffic(paths: RoadLike[], options: { seed?: number; count
         }
 
         // Junction ahead: ask for the permit of the planned move; without it stop at the line.
-        if (!seg.isConn) {
+        if (!seg.isConn && !docking) {
             const node = net.nodes[seg.to], next = a.route[a.ri + 1];
             const conn0 = next && net.connectors.get(seg.id * 100003 + next.id);
             // A move into a lane too short to wait in is controlled even where the junction is not: the junction after it is part of it.
             const chained = !!conn0 && conn0.toLane!.length - conn0.toLane!.stopBack < a.length + 1 && net.nodes[conn0.toLane!.to].controlled;
-            if ((node.controlled || chained) && next && !(leader && leader.same)) {
-                const conn = conn0;
+            if ((node.controlled || chained) && conn0) {
+                const conn = conn0, light = signals.stateOfLane(seg.laneIndex);
                 const toLine = seg.length - seg.stopBack - a.s - a.length / 2;
-                if (conn && a.permits[0] !== conn) {
+                if (light === 'red' && toLine >= -1e-6 && a.permits[0] === conn) {
+                    // A driver held upstream by a queue may still hold a permit from the previous phase.
+                    for (const permit of a.permits) removeFrom(net.nodes[permit.node].inside, a);
+                    a.permits.length = 0;
+                }
+                if (a.permits[0] !== conn) {
                     // The traffic light: red stops the car at the line; yellow stops it when it can still brake comfortably.
-                    const light = signals.stateOfLane(seg.laneIndex);
                     // Yellow: stop when that takes no more than 1.4 x the comfortable braking; a car already braking keeps to it (no wavering).
                     const stopForLight = light === 'red' || (light === 'yellow' && a.speed * a.speed / (2 * Math.max(.3, toLine - .5)) <= BRAKE * 1.4);
                     if (stopForLight) {
                         // A request left in the queue would hold up the cars of the green phase that cross it.
                         if (a.requested) { removeFrom(node.queue, a); a.requested = null; }
-                    } else if (toLine < 8 + a.speed * a.speed / (2 * BRAKE)) {
+                    } else if (!leader?.same && toLine < 8 + a.speed * a.speed / (2 * BRAKE)) {
                         if (!a.requested) { a.requested = conn; node.queue.push(a); a.wait = 0; }
                         else a.wait += dt;
-                        if (grant(a, conn, a.wait > OVERRIDE_AFTER)) a.requested = null;
+                        if (grant(a, conn)) a.requested = null;
                     }
                     if (a.permits[0] !== conn) {
-                        target = Math.min(target, Math.sqrt(2 * BRAKE * Math.max(0, toLine - .5)));
-                        maxMove = Math.min(maxMove, Math.max(0, toLine - .25));
+                        const clearance = stopForLight ? .005 : .25;
+                        target = Math.min(target, Math.sqrt(2 * BRAKE * Math.max(0, toLine - clearance)));
+                        maxMove = Math.min(maxMove, Math.max(0, toLine - clearance));
                     }
                 }
             }
@@ -539,18 +661,20 @@ export function createTraffic(paths: RoadLike[], options: { seed?: number; count
             else if (along <= 0 && along > -26 && Math.cos(angleDiff(a.heading, e.heading)) > .3) { target = Math.min(target, 3.2); shift = Math.max(shift, .45); }
         }
         // People on a crossing: stop in front of them. In the corridor of the car, and anyone close to its nose, wherever it points.
+        // The car looks as far ahead as it needs to stop (a fast car on the avenue further than a slow one in a lane).
+        const look = Math.max(18, 9 + a.length / 2 + a.speed * a.speed / (2 * BRAKE)), box = look + 6;
         for (const w of walkers) {
             const dx = w.x - a.x, dy = w.y - a.y;
-            if (dx > 24 || dx < -24 || dy > 24 || dy < -24) continue;
-            const along = dx * hx + dy * hy, side = Math.abs(dx * hy - dy * hx), half = a.scale * a.modelWidth / 2 + 3.2;
+            if (dx > box || dx < -box || dy > box || dy < -box) continue;
+            const along = dx * hx + dy * hy, side = Math.abs(dx * hy - dy * hx), half = a.modelWidth / 2 + 3.2;
             const near = Math.hypot(dx, dy) < a.length / 2 + 2.4 && along > -a.length / 2;
-            if ((along > 0 && along < 18 && side < half) || near) {
+            if ((along > 0 && along < look && side < half) || near) {
                 const room = Math.max(0, along - a.length / 2 - 3.3);
                 target = Math.min(target, Math.sqrt(2 * BRAKE * room));
                 maxMove = Math.min(maxMove, near ? 0 : Math.max(0, along - a.length / 2 - 2.6));
             }
         }
-        a.lateral += (Math.min(shift, Math.max(0, seg.width / 4 - a.scale * a.modelWidth / 2 - .1)) - a.lateral) * Math.min(1, dt * 3);
+        a.lateral += (Math.min(shift, Math.max(0, seg.width / 4 - a.modelWidth / 2 - .1)) - a.lateral) * Math.min(1, dt * 3);
 
         const accel = Math.max(-7, Math.min(ACCEL, (target - a.speed) * 1.8));
         a.speed = Math.max(0, a.speed + accel * dt);
@@ -565,7 +689,7 @@ export function createTraffic(paths: RoadLike[], options: { seed?: number; count
                 if (net.nodes[cur.node].inside.includes(a)) removeFrom(net.nodes[cur.node].inside, a);
                 if (a.permits[0] === cur) a.permits.shift();
                 a.ri++;
-                if (a.ri >= a.route.length - 1) { a.route = planRoute(net, lane, random, VEHICLES[a.kind].heavy ? HEAVY_MIN_ROAD : 0); a.ri = 0; }
+                if (a.ri >= a.route.length - 1) { a.route = routeFrom(a, lane); a.ri = 0; }
                 enter(a, lane, a.s - cur.length);
             } else {
                 const next = a.route[a.ri + 1];
@@ -574,17 +698,12 @@ export function createTraffic(paths: RoadLike[], options: { seed?: number; count
                 enter(a, conn, a.s - cur.length);
             }
         }
-        // Scale follows the narrowest road ahead.
-        // Shrinks quickly on entering a narrower road (the car must not hang over the kerb), grows back slowly.
-        const fit = Math.max(.5, Math.min(1, a.seg.room / a.modelWidth));
-        a.scale += (fit - a.scale) * Math.min(1, dt * (fit < a.scale ? 12 : 2));
-        a.length = VEHICLES[a.kind].length * a.scale;
         place(a);
         a.heading += angleDiff(a.heading, a.targetHeading) * Math.min(1, dt * 14);
     };
 
     return {
-        agents, network: net, signals,
+        agents, network: net, signals, transit,
         update(dt, emergency = [], walkers = []) {
             dt = Math.min(dt, .1);
             if (dt <= 0) return;

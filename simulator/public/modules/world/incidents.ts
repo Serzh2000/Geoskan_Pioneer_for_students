@@ -103,7 +103,22 @@ export function planIncidents(layout: TrainingLayout): Incident[] {
     return incidents;
 }
 
-export type StationSite = { x: number; y: number; rotation: number; gate: Point2 };
+export type StationSite = { x: number; y: number; rotation: number; scale: number; gate: Point2; road: TrainingLayout['paths'][number] };
+
+/** First intersection of the facade normal with a road centreline. */
+export function roadInFront(point: Point2, rotation: number, road: StationSite['road']): number {
+    const fx = Math.sin(rotation), fy = -Math.cos(rotation);
+    let distance = Infinity;
+    for (let i = 1; i < road.points.length; i++) {
+        const a = road.points[i - 1], b = road.points[i], dx = b.x - a.x, dy = b.y - a.y;
+        const cross = fx * dy - fy * dx;
+        if (Math.abs(cross) < 1e-6) continue;
+        const t = ((a.x - point.x) * fy - (a.y - point.y) * fx) / cross;
+        const along = ((a.x - point.x) * dy - (a.y - point.y) * dx) / cross;
+        if (t >= 0 && t <= 1 && along > 0) distance = Math.min(distance, along);
+    }
+    return distance;
+}
 
 /** The police station the generator placed beside a road. */
 export function findPoliceSite(layout: TrainingLayout): StationSite | null { return findService(layout, 'police-station'); }
@@ -114,16 +129,16 @@ export function findStationSite(layout: TrainingLayout): StationSite | null { re
 function findService(layout: TrainingLayout, type: TrainingProp['type']): StationSite | null {
     const station = layout.objects.find(prop => prop.type === type);
     if (!station) return null;
-    // The generator turns the front (-Y in the model) toward the avenue, so the nearest road point is the gate.
-    let best: Point2 | null = null, bestDistance = Infinity;
+    // The generator turns local -Y toward the frontage. A side street can be closer to the
+    // building centre, so select the road in the direction the facade actually faces.
+    const rotation = station.rotation ?? 0, fx = Math.sin(rotation), fy = -Math.cos(rotation);
+    let best: { gate: Point2; road: StationSite['road'] } | null = null, bestDistance = Infinity;
     for (const road of layout.paths.filter(path => path.kind === 'road')) {
-        for (let i = 1; i < road.points.length; i++) {
-            const a = road.points[i - 1], b = road.points[i];
-            const dx = b.x - a.x, dy = b.y - a.y, lengthSq = dx * dx + dy * dy || 1;
-            const t = Math.max(0, Math.min(1, ((station.x - a.x) * dx + (station.y - a.y) * dy) / lengthSq));
-            const q = { x: a.x + dx * t, y: a.y + dy * t }, d = Math.hypot(q.x - station.x, q.y - station.y);
-            if (d < bestDistance) { bestDistance = d; best = q; }
+        const distance = roadInFront(station, rotation, road);
+        if (distance < bestDistance) {
+            bestDistance = distance;
+            best = { gate: { x: station.x + fx * distance, y: station.y + fy * distance }, road };
         }
     }
-    return best ? { x: station.x, y: station.y, rotation: station.rotation ?? 0, gate: best } : null;
+    return best ? { x: station.x, y: station.y, rotation, scale: station.scale, ...best } : null;
 }

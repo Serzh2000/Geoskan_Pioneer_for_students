@@ -144,7 +144,7 @@ export function focusOrbitControlsOnObject(obj: THREE.Object3D | null, applyView
         const verticalFov = THREE.MathUtils.degToRad(camera.fov) / 2;
         const limitingFov = Math.min(verticalFov, Math.atan(Math.tan(verticalFov) * camera.aspect));
         // Frame the complete object even inside a narrow scene viewport.
-        const distance = Math.max(1.2, radius * 1.12 / Math.sin(limitingFov));
+        const distance = Math.max(obj.userData.droneModel ? controls.minRadius : 1.2, radius * 1.12 / Math.sin(limitingFov));
         controls.maxRadius = Math.max(120, distance);
         controls.radius = distance;
         camera.far = Math.max(camera.far, distance + radius + 40);

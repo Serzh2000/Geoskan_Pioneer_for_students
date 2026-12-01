@@ -54,7 +54,7 @@
                                             <option value="tree">Ель</option>
                                             <option value="forest-patch">Лесной массив</option>
                                             <option value="settlement">Макет поселения</option>
-                                            <option value="transport">Транспорт</option>
+                                            <option value="transport">Учебный ровер</option>
                                             <option value="car">Автомобиль</option>
                                             <option value="train">Поезд</option>
                                             <option value="cargo">Грузик</option>
@@ -74,7 +74,7 @@
                                     <summary class="pk-row">
                                         <span class="pk-row__icon" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 18.5l-3 -1.5l-6 3v-13l6 -3l6 3l6 -3v7.5"/><path d="M9 4v13"/><path d="M15 7v5.5"/><path d="M21.121 20.121a3 3 0 1 0 -4.242 0c.418 .419 1.125 1.045 2.121 1.879c1.051 -.89 1.759 -1.516 2.121 -1.879z"/><path d="M19 18v.01"/></svg></span>
                                         <span class="pk-row__text"><span class="pk-row__name">Готовые полигоны</span><span id="scene-preset-current" class="pk-row__meta">Гоночная трасса</span></span>
-                                        <span class="pk-row__end">11<svg class="scene-disclosure-chevron" xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6l-6 6"/></svg></span>
+                                        <span class="pk-row__end"><svg class="scene-disclosure-chevron" xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6l-6 6"/></svg></span>
                                     </summary>
                                     <div class="scene-preset-library__body">
                                         <p class="pk-section__hint">Выберите местность для своей миссии.</p>
@@ -85,7 +85,8 @@
                                             <option value="preset-race-track">Гоночная трасса</option>
                                             <option value="preset-residential">Спальный район</option>
                                             <option value="preset-geoskan-arena">Геоскан Арена</option>
-                                            <option value="training-city">Большой город 600 × 600 м</option>
+                                            <option value="map-kudrovo">Кудрово</option>
+                                            <option value="training-city">Большой город</option>
                                             <option value="training-field">Учебный: открытое поле</option>
                                             <option value="training-forest">Учебный: лес</option>
                                             <option value="training-hills">Учебный: холмы</option>
@@ -96,7 +97,8 @@
                                         </select>
                                         <div id="scene-preset-options" class="scene-preset-options pk-list" role="radiogroup" aria-label="Готовая сцена"></div>
                                         <button id="scene-preset-btn" type="button" class="btn-secondary btn--full">Добавить «Гоночная трасса»</button>
-                                        <p class="pk-section__hint">Шаблон добавится отдельной группой. Ваши объекты сохранятся.</p>
+                                        <p class="pk-section__hint">Добавленные отдельно объекты сохранятся.</p>
+                                        <a href="./kudrovo.html" target="_blank" rel="noopener" class="btn-secondary">Кудрово · обзор карты ↗</a>
                                     </div>
                                 </details>
 
@@ -114,14 +116,46 @@
                                             </button>
                                             <button id="scene-import-btn" type="button" class="btn-secondary">
                                                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2 -2v-2"></path><path d="M7 9l5 -5l5 5"></path><path d="M12 4l0 12"></path></svg>
-                                                <span>Открыть файл</span>
+                                                <span>Открыть сцену</span>
                                             </button>
                                         </div>
+                                        <button id="scene-append-btn" type="button" class="btn-secondary">Добавить объекты из файла</button>
                                         <input type="file" id="scene-import-input" style="display:none" accept=".json">
                                     </div>
                                 </details>
                             </div>
                         </section>
+                        <dialog id="training-map-picker" aria-labelledby="training-map-title">
+                            <div class="training-map-picker__content">
+                                <header>
+                                    <div>
+                                        <h2 id="training-map-title">Учебный полигон</h2>
+                                        <p id="training-map-profile"></p>
+                                    </div>
+                                    <button type="button" id="training-map-close" class="btn-secondary">Закрыть</button>
+                                </header>
+                                <canvas id="training-map-plan" width="480" height="320" role="img" aria-label="План полигона сверху"></canvas>
+                                <div class="training-map-picker__fields">
+                                    <label>Размер, м
+                                        <input id="training-map-size" type="number" min="40" max="600" step="1" value="600" aria-describedby="training-map-status">
+                                    </label>
+                                    <label>Плотность <output id="training-map-density-value" for="training-map-density">55%</output>
+                                        <input id="training-map-density" type="range" min="0" max="100" step="1" value="55">
+                                    </label>
+                                </div>
+                                <div class="training-map-picker__seed">
+                                    <label>Сид
+                                        <input id="training-map-seed" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" aria-describedby="training-map-status">
+                                    </label>
+                                    <button type="button" id="training-map-copy" class="btn-secondary">Скопировать</button>
+                                </div>
+                                <p id="training-map-status" role="status"></p>
+                                <footer>
+                                    <button type="button" id="training-map-reroll" class="btn-secondary">Другой вариант</button>
+                                    <button type="button" id="training-map-apply" class="btn-primary">Применить</button>
+                                </footer>
+                            </div>
+                        </dialog>
                         <div id="scene-type-modal" class="scene-type-modal" aria-hidden="true">
                             <div class="scene-type-modal__backdrop" data-scene-type-modal-close="true"></div>
                             <div class="scene-type-modal__dialog" role="dialog" aria-modal="true" aria-labelledby="scene-type-modal-title">

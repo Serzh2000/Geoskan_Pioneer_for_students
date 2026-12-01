@@ -26,6 +26,7 @@ import time as _time
 import types
 
 import numpy as np
+from virtual_loop import VirtualLoop
 
 folder, config_path = sys.argv[1], sys.argv[2]
 with open(config_path, encoding='utf-8') as handle:
@@ -38,24 +39,6 @@ TAKEOFF_SPEED = 0.4
 TAKEOFF_ALT = 1.0    # TAKEOFF_MIN_ALTITUDE автопилота симулятора (autopilot/fsm-internals.ts)
 YAW_SPEED = 1.5      # рад/с
 LED_COUNT = 29      # как у платы симулятора: led_control(255, ...) пишет событие на каждый светодиод
-
-
-class VirtualLoop(asyncio.SelectorEventLoop):
-    """Цикл событий с виртуальными часами: ожидание не тратит настоящего времени."""
-
-    def __init__(self):
-        super().__init__()
-        self._virtual = 0.0
-
-    def time(self):
-        return self._virtual
-
-    def _run_once(self):
-        if not self._ready and self._scheduled:
-            due = self._scheduled[0]._when
-            if due > self._virtual:
-                self._virtual = due
-        super()._run_once()
 
 
 loop = VirtualLoop()

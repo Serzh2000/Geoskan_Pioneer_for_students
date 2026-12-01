@@ -9,36 +9,37 @@ import * as THREE from 'three';
  * сверх нужного тянул бы плоскую заплатку на столько же перед стеной дома. Одинаковый ранг у слоёв, которые не перекрываются.
  *
  * Цепочки слоёв, которые перекрываются на карте (Z и ранг растут вдоль цепочки, это проверяет tests/map-generation-audit):
- *   дорога: рельеф 0 < обочина 3 < асфальт 4 < пятно перекрёстка 5 < разметка 6 < пешеходная дорожка 7
- *   вода: рельеф 0 < берег 1 < вода 2;   район: рельеф < заливка 1 < полоса/парковка 2 < площадка двора 3;   двор: заливка 1 < двор 2
+ *   дорога: рельеф < обочина < асфальт < пятно перекрёстка < разметка < пешеходная дорожка < зебра
+ *   вода: рельеф < берег < вода; район: заливка < дорожка, парковка или площадка; участок: заливка < участок < грядки
  *
  * Физика (ножки дрона, колёса машин) считает от тех же Z: менять их нельзя без правки vehicles/engine.ts.
  */
 export const GROUND_LAYER = {
-    terrain: 0, shore: 1, fill: 1, field: 1, yard: 2, water: 2, strip: 2, parking: 2, court: 3,
-    shoulder: 3, patchShoulder: 3, asphalt: 4, patchAsphalt: 5, marking: 6, path: 7
+    terrain: -1, shore: 0, fill: 0, field: 0, yard: 1, garden: 2, water: 1, strip: 2, parking: 1, court: 2,
+    shoulder: 1, patchShoulder: 2, asphalt: 3, patchAsphalt: 4, marking: 5, path: 6, crossing: 7
 } as const;
 export type GroundLayer = keyof typeof GROUND_LAYER;
 
 /** Цепочки перекрывающихся слоёв снизу вверх. */
 export const GROUND_CHAINS: GroundLayer[][] = [
-    ['terrain', 'shoulder', 'asphalt', 'patchAsphalt', 'marking', 'path'],
+    ['terrain', 'fill', 'shoulder', 'patchShoulder', 'asphalt', 'patchAsphalt', 'marking', 'path', 'crossing'],
     ['terrain', 'shore', 'water'],
-    ['terrain', 'fill', 'strip', 'court'],
-    ['terrain', 'fill', 'yard'],
-    ['terrain', 'field', 'yard'],
-    ['terrain', 'shoulder', 'patchShoulder']
+    ['terrain', 'fill', 'strip'],
+    ['terrain', 'fill', 'parking'],
+    ['terrain', 'fill', 'court'],
+    ['terrain', 'fill', 'yard', 'garden'],
+    ['terrain', 'field', 'yard']
 ];
 
 /** Высота слоя над рельефом, м. Монотонна по рангу; дорожные значения совпадают с obstacles/linear.ts. */
 export const GROUND_LAYER_Z: Record<GroundLayer, number> = {
-    terrain: .006, shore: .012, fill: .014, field: .016, yard: .018, water: .020, strip: .0215, parking: .0225, court: .0235,
-    shoulder: .025, asphalt: .035, marking: .039, path: .045, patchShoulder: .0305, patchAsphalt: .0375
+    terrain: .006, shore: .012, fill: .014, field: .016, yard: .018, garden: .021, water: .020, strip: .0215, parking: .0225, court: .0235,
+    shoulder: .025, asphalt: .035, marking: .039, path: .045, crossing: .048, patchShoulder: .0305, patchAsphalt: .0375
 };
 
 /** polygonOffset слоя: factor учитывает наклон поверхности, units - шаги буфера глубины; растут с рангом. */
 export function layerOffset(rank: number): { polygonOffset: boolean; polygonOffsetFactor: number; polygonOffsetUnits: number } {
-    return { polygonOffset: rank > 0, polygonOffsetFactor: -rank * .25, polygonOffsetUnits: -rank };
+    return { polygonOffset: rank !== 0, polygonOffsetFactor: -rank * .25, polygonOffsetUnits: -rank };
 }
 
 export function applyGroundLayer<T extends THREE.Material>(material: T, layer: GroundLayer): T {
@@ -53,7 +54,7 @@ const cache = new Map<string, THREE.MeshStandardMaterial>();
  * материал (сотни материалов, ни один не освобождался при перегенерации карты).
  */
 export function layerMaterial(color: number, layer: GroundLayer, roughness = .9, extra: THREE.MeshStandardMaterialParameters = {}): THREE.MeshStandardMaterial {
-    const key = `${color}|${layer}|${roughness}|${Object.keys(extra).join(',')}`;
+    const key = `${color}|${layer}|${roughness}|${JSON.stringify(extra)}`;
     let material = cache.get(key);
     if (!material) {
         material = applyGroundLayer(new THREE.MeshStandardMaterial({ color, roughness, ...extra }), layer);

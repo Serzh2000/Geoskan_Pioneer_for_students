@@ -1,4 +1,5 @@
-import type * as THREE from 'three';
+import * as THREE from 'three';
+import type { DroneModelId } from '../core/drone-models.js';
 
 /*
  * Камеры Пионера Базового. Угол обзора, формат кадра и порог узнавания маркера зависят от того, какая камера
@@ -45,6 +46,19 @@ export const RADXA_8M_219_SPEC: CameraSpec = {
 
 /** Кадр, если у камеры своего формата нет (прежнее поведение: Мини 2 и нижняя камера Базового). */
 export const DEFAULT_CAPTURE_SIZE = { width: 640, height: 360 } as const;
+export const DRONE_CAMERA_NEAR = 0.005;
+
+/** Lens positions above the feet, in metres. Mini 2's GLB supplies the exact mount on load. */
+export function createBottomCamera(model: DroneModelId = 'pioneer-basic'): THREE.PerspectiveCamera {
+    const camera = new THREE.PerspectiveCamera(72, 16 / 9, DRONE_CAMERA_NEAR, 200);
+    camera.name = 'bottom_camera';
+    camera.up.set(0, 1, 0);
+    camera.lookAt(0, 0, -1);
+    if (model === 'pioneer-mini2') camera.position.set(0, -0.000018, 0.0223);
+    // The Basic export has a lens mesh but no mount node. Measured from the FLOW lens surface.
+    else camera.position.set(0.00605, -0.05685, 0.0448);
+    return camera;
+}
 
 export function horizontalFov(vfov: number, aspect: number): number {
     return toDegrees(2 * Math.atan(Math.tan((vfov * Math.PI) / 360) * aspect));

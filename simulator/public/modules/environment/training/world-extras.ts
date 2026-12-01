@@ -1,6 +1,6 @@
 import { distanceToBox, pointAtLength, polylineLength, type Box, type Point2 } from './geography.js';
 import type { TrainingProp } from './layout.js';
-import { ROAD_WIDTH } from './road-network.js';
+import { RAIL_WIDTH, ROAD_WIDTH } from './road-network.js';
 import { MODEL_FOOTPRINTS } from './settlement-policy.js';
 import { dbg, type Ctx } from './world-context.js';
 import type { Landform, WorldPath } from './world-plan.js';
@@ -50,7 +50,7 @@ export function planPower(ctx: Ctx): PowerPlan {
                         placed.push(prop); ok = true; break;
                     }
                 }
-                if (ok && placed.length >= 3) { for (const prop of placed) { ctx.layout.objects.push(prop); } return; }
+                if (ok && placed.length >= 3) { for (const prop of placed) { ctx.layout.objects.push(prop); } ctx.powerLine = placed; return; }
             }
         }
     };
@@ -74,7 +74,7 @@ export function planExtras(ctx: Ctx, input: ExtrasInput, power: PowerPlan): Extr
     const industryChance: Record<string, number> = { industrial: 1, mixed: 1, city: .95, urban: .4, forest: .08, hills: .08 };
     if (ctx.hasRail && random() < (industryChance[profile] ?? 0)) {
         const big = profile === 'industrial';
-        const xsAbs = Math.abs(m * size * .22), riverEdge = size * .335 - size * .05;
+        const xsAbs = Math.abs(ctx.stationX), riverEdge = size * .335 - size * .05;
         const options: Array<[number, number]> = [[m * (xsAbs + 36), m * (half - 34)], [-m * 34, -m * Math.max(90, riverEdge - 36)], [m * 34, m * (xsAbs - 36)]];
         const viable = options.filter(([a, b]) => Math.abs(b - a) >= 90 * f).sort(() => random() - .5);
         const roadY = ctx.railY - 40, spurY = ctx.railY - 7;
@@ -93,11 +93,11 @@ export function planExtras(ctx: Ctx, input: ExtrasInput, power: PowerPlan): Extr
             let linked = 0;
             for (const t of [.34, .67]) {
                 const from = pts[t < .5 ? 1 : 2], hit = book.nearestRoad({ x: from.x, y: from.y - 6 }, roadsNow().filter(r => !r.id.startsWith('industry') && !r.id.startsWith('yard-')));
-                if (hit && hit.distance < 150 && hit.point.y < roadY - 4 && book.add({ id: `yard-link-${linked + 1}`, kind: 'road', hierarchy: 'link', width: 3.6, points: [from, hit.point], label: 'Въезд на грузовой двор' })) linked++;
+                if (hit && hit.distance < 150 && hit.point.y < roadY - 4 && book.add({ id: `yard-link-${linked + 1}`, kind: 'road', hierarchy: 'link', width: ROAD_WIDTH.link, points: [from, hit.point], label: 'Въезд на грузовой двор' })) linked++;
             }
             if (!linked) { dbg('industry:link'); const road = layout.paths.find(p => p.id === 'industry-road'); if (road) layout.paths.splice(layout.paths.indexOf(road), 1); continue; }
             const spur = { x: start + dir * 8, y: ctx.railY };
-            book.add({ id: 'rail-spur', kind: 'rail', width: 2.3, points: [spur, { x: spur.x + dir * 12, y: spurY }, { x: end, y: spurY }], label: 'Подъездной путь' });
+            book.add({ id: 'rail-spur', kind: 'rail', width: RAIL_WIDTH, points: [spur, { x: spur.x + dir * 12, y: spurY }, { x: end, y: spurY }], label: 'Подъездной путь' });
             const id = 'district-industry';
             ctx.district({ id, kind: 'industry', x: (x0 + x1) / 2, y: (zone.y0 + zone.y1) / 2, width: x1 - x0, depth: zone.y1 - zone.y0, roadId: 'industry-road' });
             ctx.taken.push(zone); ctx.zones.push({ box: zone, id });
@@ -152,9 +152,11 @@ export function planExtras(ctx: Ctx, input: ExtrasInput, power: PowerPlan): Extr
         return false;
     });
     function planFarm(n: number) {
-        for (let attempt = 0; attempt < 1500; attempt++) {
+        for (let attempt = 0; attempt < 2100; attempt++) {
+            // Не нашлось места под полную ферму 84 x 60 м - ставим компактную (крайние постройки сами отпадут по границе участка).
+            const k = attempt < 1500 ? 1 : .75;
             const cx = ctx.range(-half + 60, half - 60), cy = ctx.range(-half + 50, ctx.hasRail ? ctx.railY - 60 : half - 50);
-            const box: Box = { x0: cx - 42, x1: cx + 42, y0: cy - 30, y1: cy + 30 };
+            const box: Box = { x0: cx - 42 * k, x1: cx + 42 * k, y0: cy - 30 * k, y1: cy + 30 * k };
             if (touches(box, 2)) { dbg('farm:taken'); continue; }
             if (!dryBox(box, 10)) { dbg('farm:wet'); continue; }
             if (roadTouchesBox(box, 6)) { dbg('farm:road'); continue; }
@@ -163,10 +165,10 @@ export function planExtras(ctx: Ctx, input: ExtrasInput, power: PowerPlan): Extr
             // The lane arrives at the yard from the road; the farm stands around its end.
             const dx = cx - hit.point.x, dy = cy - hit.point.y, d = Math.hypot(dx, dy), u = { x: dx / d, y: dy / d };
             const end = { x: hit.point.x + u.x * (d - 12), y: hit.point.y + u.y * (d - 12) };
-            const lane = book.add({ id: `farm-lane-${n + 1}`, kind: 'road', hierarchy: 'lane', width: 3.2, points: [hit.point, end], label: 'Дорога к ферме' });
+            const lane = book.add({ id: `farm-lane-${n + 1}`, kind: 'road', hierarchy: 'lane', width: ROAD_WIDTH.lane, points: [hit.point, end], label: 'Дорога к ферме' });
             if (!lane) continue;
             const id = `district-farm-${n + 1}`;
-            ctx.district({ id, kind: 'farmland', x: cx, y: cy, width: 84, depth: 60, roadId: lane.id });
+            ctx.district({ id, kind: 'farmland', x: cx, y: cy, width: 84 * k, depth: 60 * k, roadId: lane.id });
             ctx.taken.push(box); ctx.zones.push({ box, id });
             builders.push(() => {
                 const v = { x: -u.y, y: u.x };
@@ -177,7 +179,7 @@ export function planExtras(ctx: Ctx, input: ExtrasInput, power: PowerPlan): Extr
                     for (const jitter of [0, 3, -3, 6, -6]) {
                         const p = spot(along + jitter, across), radius = MODEL_FOOTPRINTS[type] ?? 4;
                         const prop: TrainingProp = { type, x: p.x, y: p.y, scale: 1, radius: type === 'house' ? 4.6 : radius, rotation: type === 'barn' || type === 'house' ? face(across > 0 ? 1 : -1) : Math.floor(random() * 4) * Math.PI / 2 };
-                        if (Math.abs(p.x - cx) + prop.radius > 42 || Math.abs(p.y - cy) + prop.radius > 30) { dbg('farm:item:' + type + ':bounds'); continue; }
+                        if (Math.abs(p.x - cx) + prop.radius > 42 * k || Math.abs(p.y - cy) + prop.radius > 30 * k) { dbg('farm:item:' + type + ':bounds'); continue; }
                         if (ctx.add(prop, .6, type === 'house' ? undefined : id)) { dbg('farm:item:' + type + ':ok'); break; }
                     }
                 }
@@ -202,7 +204,7 @@ export function planExtras(ctx: Ctx, input: ExtrasInput, power: PowerPlan): Extr
             const hit = nearestRoad({ x: cx, y: cy + flip * 16 });
             if (!hit || hit.distance < 30 || hit.distance > 210) { dbg('air:hit'); continue; }
             const apron = { x: cx + dx + 15, y: cy + flip * 17 };
-            const lane = book.add({ id: 'airfield-road', kind: 'road', hierarchy: 'link', width: 3.4, points: [hit.point, apron], label: 'Подъезд к аэродрому' });
+            const lane = book.add({ id: 'airfield-road', kind: 'road', hierarchy: 'link', width: ROAD_WIDTH.link, points: [hit.point, apron], label: 'Подъезд к аэродрому' });
             if (!lane) { dbg('air:lane'); continue; }
             if (!book.valid({ points: strip, width: 9, kind: 'runway' })) { layout.paths.splice(layout.paths.indexOf(lane), 1); continue; }
             layout.paths.push({ id: 'airstrip', kind: 'runway', width: 9, points: strip, label: 'Взлётная полоса' });

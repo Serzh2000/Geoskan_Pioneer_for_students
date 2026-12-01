@@ -19,10 +19,22 @@ export const VEHICLES: Record<VehicleKind, VehicleSpec> = {
     bus: { length: 10.5, width: 2.5, height: 3.1, heavy: true }
 };
 
+export const CAR_COLORS = [0x2e6fd8, 0xc4382f, 0xe4e1d8, 0x3a8f5a, 0x30343a, 0xd9a521] as const;
+
 /** Mix of the traffic: mostly cars, a few vans, now and then a lorry or a bus (by agent number, so a seed gives the same fleet). */
 const MIX: VehicleKind[] = ['hatchback', 'sedan', 'suv', 'hatchback', 'van', 'sedan', 'bus', 'suv', 'hatchback', 'truck', 'sedan', 'van'];
 
-export function vehicleKindFor(agentId: number, roadWidth: number): VehicleKind {
+/** Heavy vehicles (lorries, buses) take roads of two full lanes (6 m and wider): streets, collectors, the avenue; never a 4.5 m lane. */
+export const HEAVY_MIN_ROAD = 6;
+
+/** Two lanes, with clearance beside the body on each lane. */
+export function minRoadWidthFor(kind: VehicleKind): number {
+    const spec = VEHICLES[kind];
+    return Math.max(2 * spec.width + .3, spec.heavy ? HEAVY_MIN_ROAD : 0);
+}
+
+export function vehicleKindFor(agentId: number, roadWidth: number, canRoute: (kind: VehicleKind) => boolean = () => true): VehicleKind | undefined {
     const kind = MIX[(agentId * 5 + 2) % MIX.length];
-    return VEHICLES[kind].heavy && roadWidth < 4.7 ? (agentId % 2 ? 'sedan' : 'hatchback') : kind;
+    const fallbacks: VehicleKind[] = agentId % 2 ? ['sedan', 'hatchback'] : ['hatchback', 'sedan'];
+    return [kind, ...fallbacks].find(candidate => roadWidth >= minRoadWidthFor(candidate) && canRoute(candidate));
 }

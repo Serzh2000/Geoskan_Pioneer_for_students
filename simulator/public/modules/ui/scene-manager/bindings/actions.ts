@@ -2,7 +2,10 @@ import { appendIncidentEntry, clampFloors, clearIncidentEntries } from '../suppo
 import type { TransformMode } from '../types.js';
 import type { BindingOptions } from './shared.js';
 import { bindGridSnapToggle } from '../../../scene/objects/placement.js';
-import { DRONE_SIM_SCALE } from '../../../shared/drone-scale.js';
+import { activeSceneLandscape } from '../../../environment/index.js';
+import type { TrainingLayout } from '../../../environment/training/layout.js';
+import { selectKudrovo, beginMapSelection } from '../../../environment/kudrovo/loader.js';
+import { openTrainingMapPicker } from '../training-map-picker.js';
 
 export function registerIncidentBindings({ elements }: BindingOptions) {
     elements.addBuildingAppendBtn?.addEventListener('click', () => {
@@ -37,15 +40,24 @@ export function registerIncidentBindings({ elements }: BindingOptions) {
 
 export function registerCreationBindings({ callbacks, elements, tree, render }: BindingOptions) {
     if (elements.presetBtn && elements.presetTypeEl) {
+        elements.presetTypeEl.addEventListener('change', beginMapSelection);
         elements.presetBtn.addEventListener('click', () => {
-            // Loading a preset is a hierarchy action: keep the freshly added group in view.
-            tree.suppressInspectorJump = true;
-            const id = callbacks.sceneManager?.add(elements.presetTypeEl?.value || '');
-            if (id) {
-                tree.expandedIds.add(id);
-                callbacks.sceneManager?.focus(id);
-            }
-            render();
+            const type = elements.presetTypeEl?.value || '';
+            const add = (trainingPlan?: TrainingLayout) => {
+                // Loading a preset is a hierarchy action: keep the freshly added group in view.
+                tree.suppressInspectorJump = true;
+                const id = callbacks.sceneManager?.add(type, trainingPlan ? { trainingPlan, replaceTraining: true } : type === 'map-kudrovo' ? { replaceTraining: true } : undefined);
+                if (id) {
+                    tree.expandedIds.add(id);
+                    callbacks.sceneManager?.focus(id);
+                }
+                render();
+                return !!id;
+            };
+            if (type === 'map-kudrovo') { void selectKudrovo(elements.presetBtn as HTMLButtonElement, () => { if (!add()) throw new Error('Карта недоступна'); }); return; }
+            beginMapSelection();
+            if (type.startsWith('training-')) openTrainingMapPicker(type, add, !!activeSceneLandscape());
+            else add();
         });
     }
 }
@@ -60,9 +72,8 @@ export function registerSelectionBindings({ callbacks, elements, render }: Bindi
             value: isBuildingSelected ? elements.selectedBuildingIncidentsEl?.value.trim() : elements.selectedValueEl?.value.trim(),
             pointsText: elements.selectedPointsEl?.value.trim(),
             floors: isBuildingSelected ? clampFloors(elements.selectedFloorsEl?.value, selectedObject?.floors ?? 9) : undefined,
-            // The field is in real centimetres; the scene draws the drone (and so the gate) DRONE_SIM_SCALE times larger.
             fpvCubeHeight: selectedObject?.fpvCubeHeight !== undefined && elements.selectedFpvHeightEl?.value
-                ? (Number(elements.selectedFpvHeightEl.value) / 100) * DRONE_SIM_SCALE
+                ? Number(elements.selectedFpvHeightEl.value) / 100
                 : undefined
         });
         render();
@@ -103,18 +114,18 @@ export function registerSelectionBindings({ callbacks, elements, render }: Bindi
 
 export function registerGlobalActionBindings({ render, elements }: BindingOptions) {
     elements.groupBtn?.addEventListener('click', () => {
-        if ((window as any).groupObjects) {
-            (window as any).groupObjects();
+        if (window.groupObjects) {
+            window.groupObjects();
             render();
         }
     });
     elements.ungroupBtn?.addEventListener('click', () => {
-        if ((window as any).ungroupObject) {
-            (window as any).ungroupObject();
+        if (window.ungroupObject) {
+            window.ungroupObject();
             render();
         }
     });
-    (window as any).updateSceneObjectClickCoords = (point: { x: number; y: number; z: number }) => {
+    window.updateSceneObjectClickCoords = (point: { x: number; y: number; z: number }) => {
         const coordsEl = document.getElementById('scene-click-coords');
         if (!coordsEl) return;
         coordsEl.textContent = `Клик: ${point.x.toFixed(2)}, ${point.y.toFixed(2)}, ${point.z.toFixed(2)}`;

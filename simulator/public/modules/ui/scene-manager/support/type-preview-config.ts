@@ -24,7 +24,7 @@ const TYPE_PREVIEW_CONFIG: Record<string, SceneTypePreviewConfig> = {
     },
     'fpv-cube': {
         title: 'FPV-куб',
-        description: 'Складной куб из четырёх рам на стойке, как для FPV-гонок: пролёт сквозь любую рамку. Рамка к дрону — как в жизни: 80 см на 29 см.',
+        description: 'Куб из четырёх рам со стороной 80 см. Через каждый проём шириной 60 см можно пролететь. Высота стойки регулируется.',
         accent: 'structure',
         icon: tablerIcon('cube')
     },
@@ -103,9 +103,9 @@ const EXTRA_TYPES: Array<[string, string, string, SceneTypePreviewConfig['accent
     ['tree', 'Ель', 'Отдельное дерево для ориентирования и облёта препятствий.', 'terrain', 'christmas-tree'],
     ['forest-patch', 'Лесной массив', 'Группа деревьев для лесных участков и поисковых миссий.', 'terrain', 'trees'],
     ['settlement', 'Макет поселения', 'Небольшие дома с улицей для моделирования населённого пункта.', 'structure', 'building-community'],
-    ['transport', 'Транспорт', 'Автомобиль как наземный ориентир или объект наблюдения.', 'structure', 'car'],
+    ['transport', 'Учебный ровер', 'Наземный ориентир длиной около 1,3 м.', 'structure', 'car'],
     ['car', 'Автомобиль', 'Едет по дороге; на крыше — маркер для задач слежения.', 'route', 'car-suv'],
-    ['train', 'Поезд', 'Локомотив с вагонами едет по рельсам; на крыше — маркер.', 'route', 'train'],
+    ['train', 'Поезд', 'Электричка едет по рельсам: головной вагон, вагоны и хвостовая кабина; на крыше — маркер.', 'route', 'train'],
     ['cargo', 'Груз', 'Груз с подвесом для отработки захвата и транспортировки.', 'service', 'package'],
     ['charge-station', 'Станция заряда', 'Наземная площадка с маркировкой зарядной станции.', 'service', 'charging-pile'],
     ['locus-beacon', 'Локус-маяк', 'Маяк локальной навигации для размещения на полигоне.', 'service', 'antenna'],
@@ -126,6 +126,13 @@ export function findSceneTypeIcon(type: string): string | null {
 }
 
 export function getSceneTypePreviewConfig(type: string, optionLabel?: string): SceneTypePreviewConfig {
+    if (type === 'map-kudrovo') return { title: 'Кудрово', description: 'Город в масштабе 1:1 по OpenStreetMap', accent: 'terrain', icon: tablerIcon('map-pin') };
+    if (type.startsWith('training-')) return {
+        title: optionLabel || 'Учебный полигон',
+        description: 'Настройте размер, плотность и сид полигона.',
+        accent: 'terrain',
+        icon: tablerIcon('map-pin')
+    };
     return TYPE_PREVIEW_CONFIG[type] || {
         ...DEFAULT_TYPE_PREVIEW,
         title: optionLabel || DEFAULT_TYPE_PREVIEW.title

@@ -65,7 +65,11 @@ describe('vehicle kinds', () => {
     });
     it('keep heavy vehicles off narrow streets and offer at least five kinds', () => {
         const seen = new Set<string>();
-        for (let id = 0; id < 48; id++) { seen.add(vehicleKindFor(id, 6)); expect(VEHICLES[vehicleKindFor(id, 3.8)].heavy).toBe(false); }
+        for (let id = 0; id < 48; id++) {
+            seen.add(vehicleKindFor(id, 6)!);
+            expect(vehicleKindFor(id, 3.8)).toBe('hatchback');
+            expect(vehicleKindFor(id, 3.5)).toBeUndefined();
+        }
         expect(seen.size).toBeGreaterThanOrEqual(5);
     });
 });
@@ -73,8 +77,9 @@ describe('vehicle kinds', () => {
 describe('plant models sit on the ground', () => {
     it('no species reaches below the ground (roots and lobes within 5 mm)', async () => {
         const THREE = await import('three');
+        const { SPECIES } = await import('../public/modules/environment/training/world-vegetation.js');
         const nature = await import('../public/modules/environment/obstacles/nature.js');
-        for (const make of [nature.createFirTreeMesh, nature.createTreeMesh, nature.createPoplarMesh, nature.createPineMesh, nature.createMapleMesh, nature.createShrubMesh]) {
+        for (const make of [nature.createFirTreeMesh, () => nature.createTreeMesh(), () => nature.createBushMesh(), ...Object.values(SPECIES).map(s => s.make)]) {
             const box = new THREE.Box3().setFromObject(make());
             expect(box.min.z).toBeGreaterThanOrEqual(-0.005);
         }

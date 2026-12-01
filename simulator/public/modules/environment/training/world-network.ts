@@ -71,7 +71,7 @@ export function addOverpass(env: Env, sk: Skeleton, city: Settlement | null): vo
         const id = 'north-artery';
         if (book.add({ id, kind: 'road', hierarchy: 'collector', width: ROAD_WIDTH.collector, points: [top, { x: top.x, y: half - 8 }], label: 'Северная магистраль', crossRail: true })) {
             book.stitch();
-            layout.bridges.push({ x: top.x, y: ctx.railY, pathId: id, length: 22, width: 6.8, rotation: Math.PI / 2, kind: 'overpass', height: 6.4 });
+            layout.bridges.push({ x: top.x, y: ctx.railY, pathId: id, length: 22, width: ROAD_WIDTH.collector + 2, rotation: Math.PI / 2, kind: 'overpass', height: 6.4 });
             break;
         }
     }
@@ -93,7 +93,7 @@ export function addPromenade(env: Env, sk: Skeleton): void {
  * Two passes. `planTurnarounds` runs before houses and reserves the disc at the ends of real streets (not lanes and stubs shorter
  * than 40 m), so frontage keeps clear of them. `finishTurnarounds` runs when everything is placed and gives every remaining
  * loose end the largest disc that fits between the objects that stand there (never smaller than the road itself): a lane end
- * must not push apartment blocks out of a quarter. The radius is 4.2 m (3.4 m for lanes and links) at most.
+ * must not push apartment blocks out of a quarter. The radius is 8 m (5.5 m for lanes and links) at most: a lorry turns on it.
  */
 export function planTurnarounds(env: Env): void { env.layout.turnarounds = []; turnarounds(env, true); }
 export function finishTurnarounds(env: Env): void { turnarounds(env, false); }
@@ -109,7 +109,7 @@ function turnarounds(env: Env, reserve: boolean): void {
             if (Math.abs(end.x) > half - 12 || Math.abs(end.y) > half - 12) continue;
             if (layout.paths.some(o => o !== road && o.kind !== 'rail' && distanceToPath(end, o.points) < .6)) continue;
             if (list.some(t => Math.hypot(t.x - end.x, t.y - end.y) < 1.5)) continue;
-            const wanted = road.hierarchy === 'lane' || road.hierarchy === 'link' ? 3.4 : 4.2, least = road.width / 2 + .4;
+            const wanted = road.hierarchy === 'lane' || road.hierarchy === 'link' ? 5.5 : 8, least = road.width / 2 + .4;
             let r = wanted;
             const blocked = (rr: number) => ctx.probe.distance(end, rr + 1) < rr + 1
                 || ctx.index.some(end.x, end.y, rr + 32, o => Math.hypot(o.x - end.x, o.y - end.y) < o.radius + rr + .3)

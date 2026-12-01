@@ -5,6 +5,9 @@
 // Every raycast against the environment (rangefinder, markers, editor picks) goes through this: see the file for why.
 import '../scene/core/fast-raycast.js';
 import * as THREE from 'three';
+import { fixedMapView, setFixedMapForView } from '../scene/core/ground-overview.js';
+import { createPreparedKudrovo } from './kudrovo/loader.js';
+import { MAP_TYPE } from './kudrovo/plan.js';
 import { setupLights } from './lights.js';
 import { createGround } from './ground.js';
 import { OBJECT_TYPE } from '../shared/object-types.js';
@@ -54,11 +57,24 @@ import {
 } from './obstacles.js';
 
 export let envGroup: THREE.Group;
+let activeTerrain: THREE.Group | null = null;
+
+/** Полигон, к которому привязаны освещение и живой мир. */
+export function activeTrainingTerrain(): THREE.Group | null {
+    return activeTerrain;
+}
+
+export function activeSceneLandscape(): THREE.Object3D | null {
+    return envGroup?.children.find(child => child.userData.presetName === MAP_TYPE) ?? activeTrainingTerrain();
+}
 
 export function createSceneObjectByType(type: string, options: SceneObjectOptions = {}) {
     let obj: THREE.Object3D | undefined;
-    if (type.startsWith('training-') && TRAINING_PROFILES.includes(type.slice(9) as TrainingProfile)) {
-        obj = createTrainingTerrain(type.slice(9) as TrainingProfile, options.trainingSeed);
+    if (type === MAP_TYPE) obj = createPreparedKudrovo();
+    else if (type.startsWith('training-') && TRAINING_PROFILES.includes(type.slice(9) as TrainingProfile)) {
+        const profile = type.slice(9) as TrainingProfile;
+        if (options.trainingPlan && options.trainingPlan.profile !== profile) return null;
+        obj = createTrainingTerrain(profile, options.trainingSeed, options.trainingSize, options.trainingPlan);
     }
     else if (type === 'gate') obj = createGateMesh();
     else if (type === 'fpv-cube') obj = createFpvCubeMesh(options.fpvCubeHeight);
@@ -99,16 +115,39 @@ export function createSceneObjectByType(type: string, options: SceneObjectOption
 export function setupEnvironment(scene: THREE.Scene) {
     const sunlight = setupLights(scene);
 
-    envGroup = new THREE.Group();
-    scene.add(envGroup);
+    const environment = new THREE.Group();
+    envGroup = environment;
+    activeTerrain = null;
+    scene.add(environment);
+    environment.addEventListener('childadded', ({ child }) => {
+        if (environment === envGroup && child instanceof THREE.Group && child.userData.trainingLayout) activeTerrain = child;
+    });
+    environment.addEventListener('childremoved', ({ child }) => {
+        if (environment !== envGroup || child !== activeTerrain) return;
+        activeTerrain = null;
+        for (let i = environment.children.length - 1; i >= 0; i--) {
+            const candidate = environment.children[i];
+            if (candidate instanceof THREE.Group && candidate.userData.trainingLayout) {
+                activeTerrain = candidate;
+                break;
+            }
+        }
+    });
 
     createGround(scene, envGroup);
     createObstacles(envGroup);
     // Presets supply their own layout; the empty-scene dressing must not cut through it.
     const syncDefaultDressing = () => {
+        const city = envGroup.children.find(child => child.visible && child.userData.presetName === MAP_TYPE);
+        setFixedMapForView(scene, city);
+        const view = fixedMapView(scene);
+        if (typeof document !== 'undefined') {
+            const credit = document.getElementById?.('kudrovo-attribution');
+            if (credit) credit.hidden = !city;
+        }
         const hasPreset = envGroup.children.some(child => Boolean(child.userData.presetName));
         // Arena haze must scale with the landscape, or a full-map overview becomes opaque.
-        const landscapeSize = Math.max(30, ...envGroup.children.filter(child => child.visible)
+        const landscapeSize = Math.max(30, view?.reach ?? 0, ...envGroup.children.filter(child => child.visible)
             .map(child => Number(child.userData.trainingLayout?.size) || 0));
         if (scene.fog instanceof THREE.FogExp2) scene.fog.density = landscapeFogDensity(landscapeSize);
         const lightScale = landscapeSize / 30;
@@ -120,6 +159,7 @@ export function setupEnvironment(scene: THREE.Scene) {
         for (const child of envGroup.children) {
             if (child.userData.defaultArenaFrame) child.visible = !hasPreset;
             if (child.userData.type === OBJECT_TYPE.GROUND) {
+                child.visible = !city;
                 child.children.forEach(decoration => { decoration.visible = !hasPreset; });
             }
         }
@@ -128,19 +168,26 @@ export function setupEnvironment(scene: THREE.Scene) {
     envGroup.addEventListener('childremoved', syncDefaultDressing);
 }
 
-export function addObjectToScene(type: string, camera?: THREE.Camera | null, options: SceneObjectOptions = {}) {
+export function addObjectToScene(type: string, camera?: THREE.Camera | null, options: SceneObjectOptions = {},
+    beforeAttach?: (object: THREE.Object3D) => void) {
     if (!envGroup) return null;
     const obj = createSceneObjectByType(type, options);
     
     if (obj) {
         if (obj.userData.presetName) {
-            const stampSlots = (parent: THREE.Object3D) => {
+            const stampComponents = (parent: THREE.Object3D) => {
+                const ids: string[] = [];
                 parent.children.forEach((child, index) => {
-                    child.userData.presetSlot = index;
-                    stampSlots(child);
+                    // Old scene files address children by their original mesh index.
+                    child.userData.legacyPresetSlot = index;
+                    if (!child.userData.type || !child.userData.draggable) return;
+                    child.userData.presetObjectId ??= JSON.stringify([child.userData.type, child.userData.label ?? '', ...child.position.toArray()]);
+                    ids.push(child.userData.presetObjectId);
+                    stampComponents(child);
                 });
+                if (ids.length) parent.userData.presetObjectIds = ids;
             };
-            stampSlots(obj);
+            stampComponents(obj);
         }
         let pos = new THREE.Vector3(0, 0, 0);
         if (camera && !obj.userData.presetName) {
@@ -150,6 +197,7 @@ export function addObjectToScene(type: string, camera?: THREE.Camera | null, opt
             pos = camera.position.clone().add(dir);
         }
         obj.position.set(pos.x, pos.y, 0);
+        beforeAttach?.(obj);
         envGroup.add(obj);
         snapMarkerToSurface(obj, envGroup.children);
         return obj;

@@ -112,6 +112,7 @@ function buildSceneEntry(obj: THREE.Object3D, depth: number, parentId: string, c
         metaLines.push(`Словарь: ${obj.userData.markerDictionaryLabel}`);
     }
     if (obj.userData?.floors !== undefined) metaLines.push(`Этажей: ${obj.userData.floors}`);
+    if (typeof obj.userData?.lengthMetres === 'number') metaLines.push(`Длина модели: ≈ ${obj.userData.lengthMetres.toLocaleString('ru-RU')} м`);
     if (obj.userData?.featureKind === 'road') metaLines.push('Редактируемый маршрут: дорога');
     if (obj.userData?.featureKind === 'rail') metaLines.push('Редактируемый маршрут: железная дорога');
     if (obj.userData?.presetName) metaLines.push(`Пресет: ${obj.userData.presetName}`);
@@ -134,7 +135,8 @@ function buildSceneEntry(obj: THREE.Object3D, depth: number, parentId: string, c
         presetName: obj.userData?.presetName ? String(obj.userData.presetName) : '',
         depth,
         parentId,
-        presetSlot: Number.isInteger(obj.userData?.presetSlot) ? Number(obj.userData.presetSlot) : undefined,
+        presetObjectId: obj.userData?.presetObjectId,
+        presetObjectIds: obj.userData?.presetObjectIds,
         childCount,
         pointCount: points.length,
         sceneType: obj.userData?.type || obj.type,
@@ -154,6 +156,7 @@ function buildSceneEntry(obj: THREE.Object3D, depth: number, parentId: string, c
         markerDictionary: obj.userData?.markerDictionary ? String(obj.userData.markerDictionary) : '',
         value: obj.userData?.value !== undefined ? String(obj.userData.value) : '',
         pointsText: points.length ? formatPoints(points) : '',
+        points: points.length ? points : undefined,
         closed: obj.userData?.supportsPoints ? !!obj.userData.closed : undefined,
         markerMap: obj.userData?.isMarkerMap ? { ...obj.userData.markerMapConfig } : undefined,
         vehicle: vehicle ? structuredClone(vehicle) : undefined,

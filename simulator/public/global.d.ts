@@ -59,6 +59,10 @@ declare global {
         js_sleep: (L: any) => number;
 
         // UI & Camera
+        groupObjects?: () => boolean;
+        ungroupObject?: (group?: THREE.Object3D) => boolean;
+        updateSceneManager?: () => void;
+        updateSceneObjectClickCoords?: (point: { x: number; y: number; z: number }) => void;
         setCameraMode: (mode: string) => void;
         showContextMenu: (
             x: number,

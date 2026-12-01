@@ -13,7 +13,7 @@ import { supportsLanguage } from './modules/core/drone-models.js';
 import { initEditor, getEditorValue, layoutEditor, loadMainBlocklyJson, loadMainBricksProject, setEditorValue } from './modules/editor/index.js';
 import { currentExamplesSet } from './modules/ui/controls/file-controls.js';
 import { initUI, type UICallbacks } from './modules/ui/index.js';
-import { restoreSceneSession, saveSceneSessionNow, startSceneSessionAutosave } from './modules/app/scene-session.js';
+import { prepareSavedLandscape, restoreSceneSession, saveSceneSessionNow, startSceneSessionAutosave } from './modules/app/scene-session.js';
 import { log } from './modules/shared/logging/logger.js';
 import { resetScriptExecutionNoticeState, showScenarioValidationNotice, showScriptFailureNotice, validateScenarioBeforeLaunch, wireMissionNotices } from './modules/app/script-execution-notice.js';
 import { configureSimulationControls, restartAndRunSimulation } from './modules/app/simulation-controls.js';
@@ -31,7 +31,7 @@ import { initLearningMode } from './modules/learning/controller.js';
 
 // Global Loop
 
-function init() {
+async function init() {
     log('Инициализация симулятора...', 'info');
     registerGlobalErrorHandler();
     wireMissionNotices();
@@ -105,8 +105,16 @@ function init() {
     if (container) {
         init3D(container);
         // The scene and the drone's place survive a reload; only the restart button starts them over.
-        restoreSceneSession(uiCallbacks);
-        startSceneSessionAutosave(uiCallbacks);
+        const pendingMap = prepareSavedLandscape();
+        let canRestore = true;
+        if (pendingMap) try { await pendingMap; } catch {
+            canRestore = false;
+            log('Не удалось восстановить карту Кудрова. Сохранённая сцена доступна после перезагрузки.', 'warn');
+        }
+        if (canRestore && restoreSceneSession(uiCallbacks) === null && is3DActive) {
+            (window as any).setCameraMode('drone');
+        }
+        if (canRestore) startSceneSessionAutosave(uiCallbacks);
     }
 
     // Start screen and learning mode sit on top of the finished simulator.

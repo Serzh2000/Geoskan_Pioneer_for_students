@@ -71,7 +71,7 @@ describe('pioneer-mini2.glb asset', () => {
         for (let i = 0; i < 4; i++) expect(triangles(scene.getObjectByName(`rotor_${i}`)!)).toBeGreaterThan(0);
     });
 
-    test('stands on z=0 at simulator scale (2 units per metre, ~199 x 149 x 48.5 mm)', () => {
+    test('the GLB retains its enlarged export coordinates (two units per metre)', () => {
         const bounds = new THREE.Box3().setFromObject(mini2.scene);
         expect(bounds.min.z).toBeCloseTo(0, 5);
         expect(bounds.max.x - bounds.min.x).toBeCloseTo(0.398, 2);
@@ -145,14 +145,22 @@ describe('Mini 2 in the loader', () => {
         const { setEsp32Attached, updateEsp32Module } = await import('../public/modules/drone-model/esp32-module.js');
         const model = shell();
         attachBlenderModel(model, mini2.scene, 'pioneer-mini2');
-        expect(new THREE.Box3().setFromObject(model).min.z).toBeCloseTo(0, 5);
+        const bounds = new THREE.Box3().setFromObject(model);
+        expect(bounds.min.z).toBeCloseTo(0, 5);
+        expect(bounds.getSize(new THREE.Vector3()).toArray()).toEqual([
+            expect.closeTo(0.199, 3), expect.closeTo(0.1492, 3), expect.closeTo(0.0485, 3)
+        ]);
         const fpv = model.getObjectByName('fpv_camera') as THREE.PerspectiveCamera;
         expect(fpv).toBeInstanceOf(THREE.PerspectiveCamera);
         expect(fpv.parent?.name).toBe('camera_gimbal');
+        expect(fpv.getWorldPosition(new THREE.Vector3()).toArray()).toEqual([
+            expect.closeTo(-0.007589, 5), expect.closeTo(0.04561, 5), expect.closeTo(0.033006, 5)
+        ]);
         const forward = lookDirection(fpv);
         expect(forward.y).toBeCloseTo(1, 5);
         const bottom = model.getObjectByName('bottom_camera') as THREE.PerspectiveCamera;
         expect(bottom).toBeInstanceOf(THREE.PerspectiveCamera);
+        expect(bottom.getWorldPosition(new THREE.Vector3()).z).toBeCloseTo(0.0223, 5);
         expect(lookDirection(bottom).z).toBeCloseTo(-1, 5);
         expect(model.getObjectByName('esp32_module')).toBeUndefined();
         setEsp32Attached(model, true);
@@ -205,7 +213,7 @@ describe('Mini 2 in the loader', () => {
         expect(mesh.userData.cameraTiltDeg).toBe(30);
         expect(lookDirection(fpv).z).toBeGreaterThan(0.49);
         // The lens stays where it was: the pivot is on the camera's own axis, not the drone's centre.
-        expect(new THREE.Vector3().setFromMatrixPosition(fpv.matrixWorld).y).toBeGreaterThan(0.06);
+        expect(new THREE.Vector3().setFromMatrixPosition(fpv.matrixWorld).y).toBeGreaterThan(0.03);
 
         updateLEDs(mesh, { leds: [{ r: 255, g: 0, b: 0 }, { r: 0, g: 0, b: 0 }] });
         const material = (led: number) => {

@@ -12,34 +12,39 @@
                             <option value="blockly">Blockly</option>
                         </select>
                         <select id="file-selector" class="btn-secondary editor-toolbar__select" aria-label="Пример программы" aria-describedby="editor-examples-status">
-                            <option value="">Выберите пример...</option>
+                            <option value="">Примеры</option>
                         </select>
-                        <button
-                            type="button"
-                            class="btn-secondary editor-toolbar__btn"
-                            onclick="document.getElementById('file-input').click()"
-                            title="Открыть файл с компьютера"
-                            aria-label="Открыть файл с компьютера">
-                            <svg class="editor-toolbar__icon" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 19l2.757 -7.351a1 1 0 0 1 .936 -.649h12.307a1 1 0 0 1 .986 1.164l-.996 5.211a2 2 0 0 1 -1.964 1.625h-14.026a2 2 0 0 1 -2 -2v-11a2 2 0 0 1 2 -2h4l3 3h7a2 2 0 0 1 2 2v2"/></svg><span class="editor-toolbar__label">Открыть файл</span>
-                        </button>
-                        <input type="file" id="file-input" style="display:none" accept=".lua,.py,.xml">
-                        <button
-                            type="button"
-                            id="download-code-btn"
-                            class="btn-secondary editor-toolbar__btn"
-                            title="Скачать текущий код в файл"
-                            aria-label="Скачать текущий код в файл">
-                            <svg class="editor-toolbar__icon" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2 -2v-2"/><path d="M7 11l5 5l5 -5"/><path d="M12 4l0 12"/></svg><span class="editor-toolbar__label">Скачать код</span>
-                        </button>
-                        <button
-                            type="button"
-                            id="download-bricks-btn"
-                            class="btn-secondary editor-toolbar__btn"
-                            style="display:none"
-                            title="Скачать блоки в формате проекта Pioneer Bricks (.xml): его можно открыть в Bricks на дроне"
-                            aria-label="Скачать проект Pioneer Bricks">
-                            <svg class="editor-toolbar__icon" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16v4H4z"/><path d="M6 11v6a1 1 0 0 0 1 1h10a1 1 0 0 0 1 -1v-6"/><path d="M12 12v4"/></svg><span class="editor-toolbar__label">Проект Bricks</span>
-                        </button>
+                        <details class="editor-file-menu">
+                            <summary class="btn-secondary editor-toolbar__btn">Файл</summary>
+                            <div class="editor-file-menu__actions">
+                                <button
+                                    type="button"
+                                    class="btn-secondary editor-toolbar__btn"
+                                    onclick="document.getElementById('file-input').click()"
+                                    title="Открыть файл с компьютера"
+                                    aria-label="Открыть файл с компьютера">
+                                    <svg class="editor-toolbar__icon" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 19l2.757 -7.351a1 1 0 0 1 .936 -.649h12.307a1 1 0 0 1 .986 1.164l-.996 5.211a2 2 0 0 1 -1.964 1.625h-14.026a2 2 0 0 1 -2 -2v-11a2 2 0 0 1 2 -2h4l3 3h7a2 2 0 0 1 2 2v2"/></svg><span class="editor-toolbar__label">Открыть файл</span>
+                                </button>
+                                <input type="file" id="file-input" style="display:none" accept=".lua,.py,.xml">
+                                <button
+                                    type="button"
+                                    id="download-code-btn"
+                                    class="btn-secondary editor-toolbar__btn"
+                                    title="Скачать текущий код в файл"
+                                    aria-label="Скачать текущий код в файл">
+                                    <svg class="editor-toolbar__icon" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2 -2v-2"/><path d="M7 11l5 5l5 -5"/><path d="M12 4l0 12"/></svg><span class="editor-toolbar__label">Скачать код</span>
+                                </button>
+                                <button
+                                    type="button"
+                                    id="download-bricks-btn"
+                                    class="btn-secondary editor-toolbar__btn"
+                                    style="display:none"
+                                    title="Скачать блоки в формате проекта Pioneer Bricks (.xml): его можно открыть в Bricks на дроне"
+                                    aria-label="Скачать проект Pioneer Bricks">
+                                    <svg class="editor-toolbar__icon" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16v4H4z"/><path d="M6 11v6a1 1 0 0 0 1 1h10a1 1 0 0 0 1 -1v-6"/><path d="M12 12v4"/></svg><span class="editor-toolbar__label">Проект Bricks</span>
+                                </button>
+                            </div>
+                        </details>
                         <button
                             type="button"
                             id="drone-upload-btn"

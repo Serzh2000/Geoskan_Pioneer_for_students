@@ -138,6 +138,7 @@ export default defineConfig({
     emptyOutDir: true,
     target: 'es2020',
     rollupOptions: {
+      input: { simulator: path.resolve(__dirname, 'public/index.html'), kudrovo: path.resolve(__dirname, 'public/kudrovo.html') },
       output: {
         manualChunks(id) {
           if (!id.includes('node_modules')) return undefined;

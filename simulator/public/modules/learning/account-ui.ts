@@ -13,9 +13,11 @@ let host: HTMLElement;
 let railButton: HTMLElement | null = null;
 let openTeacher: () => void = () => undefined;
 let openCabinet: () => void = () => undefined;
+let learnAsGuest: () => void = () => undefined;
+let afterLogin: ((user: AccountUser) => void) | undefined;
 
 /** Одна понятная строка о том, что хранится: показывается при входе, регистрации и в профиле. */
-const PRIVACY = 'Ваш код и результаты проверок видит только ваш учитель, и сохраняются они только после входа в аккаунт. <a href="/privacy/" target="_blank" rel="noopener">Политика конфиденциальности</a>';
+const PRIVACY = 'После входа код и результаты проверок сохраняются в аккаунте и доступны вашему учителю. <a href="/privacy/" target="_blank" rel="noopener">Политика конфиденциальности</a>';
 let view: View = 'login';
 let lastLogin = '';
 /** Сообщение, которое показывается один раз над формой (например, «Аккаунт удалён»). */
@@ -143,9 +145,10 @@ function render(): void {
     let body: string;
     if (!user) {
         body = `<div class="account-intro">
-                <h3>Войдите, чтобы прогресс сохранялся</h3>
+                <h3>Войдите, чтобы продолжить на другом компьютере</h3>
                 <p>Учитель увидит пройденные миссии, а вы продолжите с любого компьютера. Без входа обучение работает, прогресс остаётся в этом браузере.</p>
-            </div>${renderForm(null)}`;
+            </div>${renderForm(null)}
+            ${expired ? '' : '<button type="button" class="btn-secondary" data-account="guest">Учиться без входа</button>'}`;
     } else if (view === 'password') {
         body = `<button type="button" class="account-back" data-account-view="back">← К профилю</button>
             <div class="account-intro"><h3>Смена пароля</h3></div>${renderForm(user)}`;
@@ -192,6 +195,7 @@ function wire(): void {
         else if (action === 'delete') { view = 'delete'; render(); }
         else if (action === 'teacher') openTeacher();
         else if (action === 'cabinet') openCabinet();
+        else if (action === 'guest') { afterLogin = undefined; learnAsGuest(); }
         else if (action === 'logout') void logout();
     }));
     host.querySelectorAll<HTMLElement>('[data-register-as]').forEach((button) => button.addEventListener('click', () => {
@@ -235,7 +239,13 @@ function wire(): void {
         error.hidden = true;
         submit.disabled = true;
         try {
-            if (view === 'login') { lastLogin = values.login; await login(values.login, values.password); }
+            if (view === 'login') {
+                lastLogin = values.login;
+                const user = await login(values.login, values.password);
+                const resume = afterLogin;
+                afterLogin = undefined;
+                resume?.(user);
+            }
             else if (view === 'register') {
                 const base = {
                     fullName: values.fullName, login: values.login, loginRepeat: values.loginRepeat,
@@ -290,10 +300,11 @@ function renderViewBanner(user: AccountUser | null): void {
 }
 
 /** Открывает панель «Аккаунт» сразу на входе или регистрации (напоминание об аккаунте при входе в обучение). */
-export function openAccountPanel(next: 'login' | 'register'): void {
+export function openAccountPanel(next: 'login' | 'register', resume?: (user: AccountUser) => void): void {
+    afterLogin = resume;
     view = next;
-    render();
     showPanel();
+    render();
 }
 
 /** Открывает личный кабинет текущего пользователя (нужно учителю после входа от имени ученика). */
@@ -301,9 +312,13 @@ export function openOwnCabinet(): void {
     openCabinet();
 }
 
-export function initAccountUi(target: HTMLElement, hooks: { openTeacher: () => void; openCabinet: () => void }): void {
+export function initAccountUi(target: HTMLElement, hooks: { openTeacher: () => void; openCabinet: () => void; learnAsGuest: () => void }): void {
     openTeacher = hooks.openTeacher;
     openCabinet = hooks.openCabinet;
+    learnAsGuest = hooks.learnAsGuest;
+    window.addEventListener('sidebar-panel-change', (event) => {
+        if ((event as CustomEvent).detail?.panelId !== 'account-panel') afterLogin = undefined;
+    });
     host = target;
     railButton = document.getElementById('sidebar-account-btn');
     onUserChange((user: AccountUser | null) => {

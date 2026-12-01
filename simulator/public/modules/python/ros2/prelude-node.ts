@@ -175,8 +175,7 @@ class _PioneerNode(Node):
         if self._event_pub is not None:
             self._event_pub.publish(_MSG_CLASSES['std_msgs/msg/Int8'](data=code))
 
-    def _events(self, s):
-        fsm = str(s['fsm'])
+    def _observe_fsm(self, fsm):
         prev = self._prev_fsm
         if prev is not None:
             if prev == 'IDLE' and fsm == 'PREFLIGHT':
@@ -192,6 +191,9 @@ class _PioneerNode(Node):
         elif fsm == 'PREFLIGHT':
             self._fly_state = 1
         self._prev_fsm = fsm
+
+    def _events(self, s):
+        self._observe_fsm(str(s['fsm']))
         if str(s['status']) == 'CRASHED' and not self._shocked:
             self._shocked = True
             self._fire('SHOCK')
@@ -345,10 +347,21 @@ class _PioneerNode(Node):
         s = _state(self._drone)
         return s is not None and str(s['fsm']) in _FLYING, s
 
+    def _flight_command(self, command, next_fsm):
+        # Несколько сервисов могут отработать между двумя публикациями телеметрии.
+        # Сначала учитываем переходы физики, затем состояние, в которое перевела принятая команда.
+        s = _state(self._drone)
+        if s is not None:
+            self._observe_fsm(str(s['fsm']))
+        if not command(self._drone):
+            return False
+        self._observe_fsm(next_fsm)
+        return True
+
     async def _h_arm(self, req, res):
         timeout, retries = max(0.0, _f(req.timeout)), max(0, int(req.retries))
         for attempt in range(retries + 1):
-            if bool(_js.ros2_arm(self._drone)):
+            if self._flight_command(_js.ros2_arm, 'PREFLIGHT'):
                 res.success = True
                 return res
             self.get_logger().warn('ARM не подтверждён (попытка %d)' % (attempt + 1))
@@ -356,19 +369,19 @@ class _PioneerNode(Node):
         return self._deny(res, 'ARM не удался. Проверьте, что моторы ещё не запущены и навигация готова; увеличьте timeout или retries')
 
     async def _h_takeoff(self, req, res):
-        if bool(_js.ros2_takeoff(self._drone)):
+        if self._flight_command(_js.ros2_takeoff, 'TAKEOFF_PROCESS'):
             res.success = True
             return res
         return self._deny(res, 'Взлёт отклонён: сначала запустите моторы (flight/arm)')
 
     async def _h_land(self, req, res):
-        if bool(_js.ros2_land(self._drone)):
+        if self._flight_command(_js.ros2_land, 'LANDING_PROCESS'):
             res.success = True
             return res
         return self._deny(res, 'Посадка отклонена: коптер не в воздухе')
 
     async def _h_disarm(self, req, res):
-        _js.ros2_disarm(self._drone)
+        self._flight_command(_js.ros2_disarm, 'IDLE')
         res.success = True
         return res
 

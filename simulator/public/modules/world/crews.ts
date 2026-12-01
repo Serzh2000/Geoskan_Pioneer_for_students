@@ -1,6 +1,9 @@
 import * as THREE from 'three';
 import type { Point2 } from '../environment/training/geography.js';
 import type { TrainingLayout } from '../environment/training/layout.js';
+import { clipWalkStep, outsideSolids, solidsOf } from './pedestrian-obstacles.js';
+import { homeApproach } from './prop-footprints.js';
+export { SOLID_SHRINK, solidsOf } from './pedestrian-obstacles.js';
 import {
     createHose, createLadder, createPerson, giveCuffs, giveSack, placePerson, poseNow, removeCuffs, setLadder, updateHose,
     type Person, type PoseMode
@@ -26,8 +29,6 @@ export type CrewHost = {
     incidents: Incident[];
     state: CrewState;
     groundAt(x: number, y: number): number;
-    /** The building (position, facing, radius) a burglary happens at. */
-    propAt(x: number, y: number): { x: number; y: number; rotation: number; radius: number } | null;
     /** Where the police crew's station door is (the point prisoners are walked to). */
     stationDoor?: Point2;
 };
@@ -49,23 +50,6 @@ function behind(truck: Responder, distance: number, side = 0): Point2 {
     return { x: truck.x - c * distance - s * side, y: truck.y - s * distance + c * side };
 }
 
-
-/** Things a person walks around, not through (radii are conservative envelopes of the meshes, hence the 0.85). */
-const SOLID_TYPES: ReadonlySet<string> = new Set(['tree', 'building', 'house', 'warehouse', 'station', 'water-tower', 'barn', 'silo', 'church', 'fire-station',
-    'police-station', 'school', 'hospital', 'restaurant', 'mall', 'office', 'gas-station', 'hangar', 'greenhouse', 'power-pylon', 'containers', 'rocks', 'solar', 'gantry-crane']);
-export const SOLID_SHRINK = .85;
-export function solidsOf(layout: Pick<TrainingLayout, 'objects'>): Solid[] {
-    return layout.objects.filter(o => SOLID_TYPES.has(o.type)).map(o => ({ x: o.x, y: o.y, r: o.radius * SOLID_SHRINK + .06 }));
-}
-/** The nearest point outside every solid (a door in the wall of a building is reached from the pavement in front of it). */
-function outsideSolids(point: Point2, solids: ReadonlyArray<Solid>): Point2 {
-    let { x, y } = point;
-    for (let pass = 0; pass < 3; pass++) for (const s of solids) {
-        const dx = x - s.x, dy = y - s.y, d = Math.hypot(dx, dy);
-        if (d < s.r) { const k = s.r / (d || 1); x = d ? s.x + dx * k : s.x + s.r; y = d ? s.y + dy * k : s.y; }
-    }
-    return { x, y };
-}
 
 /**
  * One actor of a crew: the figure, the body that carries it (a Mover) and whether it is on show. Showing a hidden actor
@@ -92,6 +76,7 @@ class Actor {
     /** Scripted pose that moves itself (a brawl): the figure is placed directly, but never faster than a person can go. */
     scripted(dt: number, point: Point2, heading: number, mode: PoseMode, speed: number) {
         const m = this.mover;
+        point = clipWalkStep(m, point, m.solids);
         m.x = point.x; m.y = point.y; m.heading = heading; m.speed = 0;
         m.z = m.ground(point.x, point.y);
         placePerson(this.person, point.x, point.y, m.z, heading);
@@ -255,10 +240,12 @@ export function createPoliceCrew(host: CrewHost): PoliceCrew {
     const carDoor = (side: number): Point2 => behind(responder, -1, side * 2);
 
     function burglary(incident: Incident, dt: number) {
-        const prop = host.propAt(incident.x, incident.y);
-        const r = prop?.radius ?? 4.7, rot = prop?.rotation ?? 0;
+        const { layout } = host;
+        const slot = layout.objects.findIndex(prop => (prop.type === 'building' || prop.type === 'house')
+            && Math.hypot(prop.x - incident.x, prop.y - incident.y) < 2);
+        const prop = layout.objects[slot], rot = prop?.rotation ?? 0;
         const front = { x: Math.sin(rot), y: -Math.cos(rot) }, side = { x: Math.cos(rot), y: Math.sin(rot) };
-        const doorway: Point2 = { x: incident.x + front.x * (r + 1.1), y: incident.y + front.y * (r + 1.1) };
+        const doorway = prop ? homeApproach(prop, (layout.seed + slot) % 6) : { x: incident.x, y: incident.y - 5.8 };
         const pointOnFront = (s: number): Point2 => outsideSolids({ x: doorway.x + side.x * s, y: doorway.y + side.y * s }, solids);
         const working = responder.state === 'working' && responder.workIncident === incident;
         const p = working ? progress(responder) : 0;

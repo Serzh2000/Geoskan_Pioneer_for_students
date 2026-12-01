@@ -3,9 +3,10 @@
  * комментариями учителя, достижения и профиль. Данные приходят одним запросом (/api/me/cabinet); код попыток — по требованию.
  */
 import {
-    ACCOUNT_TRACKS, ApiError, cabinetApi, changePassword, getUser, logout, replaceUser, trackEvent,
+    ACCOUNT_TRACKS, ApiError, cabinetApi, changePassword, getUser, isSessionExpired, logout, onSessionExpired, replaceUser, trackEvent,
     type AccountTrack, type AttemptRecord, type CabinetData
 } from './account.js';
+import { openAccountPanel } from './account-ui.js';
 import { renderMedal, renderRankBadge, rankFor } from './achievement-art.js';
 import { ago, completedChapters, computeAchievements, esc, experiencePoints, fmtDate, fmtDateTime, groupTheme, ICON, initials, plural, renderCalendar, TRACK_LABELS, trapFocus } from './cabinet-kit.js';
 import { firstOpenQuest, questGroups, questStatus, type Quest } from './quests.js';
@@ -40,9 +41,10 @@ const TABS: Array<{ id: Tab; label: string; icon: string }> = [
 
 let root: HTMLElement | null = null;
 let release: (() => void) | null = null;
+let stopWatchingSession: (() => void) | null = null;
 let hooks: Hooks = { openQuest: () => undefined };
 let data: CabinetData | null = null;
-let failure = '';
+let failure: { message: string; expired: boolean } | null = null;
 let tab: Tab = 'overview';
 let missionTrack: AccountTrack = 'blocks';
 let openedMission: string | null = null;
@@ -54,6 +56,9 @@ const questsFor = createQuestCache();
 const totals = (): Record<AccountTrack, number> => trackTotals(questsFor);
 const doneList = (track: AccountTrack): string[] => (data ? Object.keys(data.progress[track]) : []);
 const nextQuest = (track: AccountTrack): Quest | null => firstOpenQuest(questsFor(track), { completed: doneList(track), currentId: '' });
+const completedCount = (cab: CabinetData) => ACCOUNT_TRACKS.reduce((sum, key) => sum + Object.keys(cab.progress[key]).length, 0);
+const hasLearningHistory = (cab: CabinetData) => cab.stats.attempts > 0 || cab.recent.length > 0 || completedCount(cab) > 0;
+const sessionFailure = () => ({ expired: true, message: 'Вход закончился. Войдите снова, чтобы вернуться в кабинет.' });
 
 function savedTrack(): AccountTrack {
     try {
@@ -87,7 +92,8 @@ function renderNotice(form: 'name' | 'password'): string {
 function renderOverview(cab: CabinetData): string {
     const track = continueTrack();
     const next = nextQuest(track);
-    const done = ACCOUNT_TRACKS.reduce((sum, key) => sum + Object.keys(cab.progress[key]).length, 0);
+    const done = completedCount(cab);
+    const started = hasLearningHistory(cab);
     const allDone = !next;
     const streakNow = cab.activity.current;
     const earnedCount = medalList(cab).filter((item) => item.earned).length;
@@ -102,13 +108,14 @@ function renderOverview(cab: CabinetData): string {
         : `<section class="cab-next" aria-labelledby="cab-next-h">
             ${droneArt}
             <div class="cab-next__text">
-                <span class="cab-next__kicker">${done ? 'Продолжить с места остановки' : 'Начните здесь'} · ${TRACK_LABELS[track]}</span>
+                <span class="cab-next__kicker">${started ? 'Продолжить с места остановки' : 'Начните здесь'} · ${TRACK_LABELS[track]}</span>
                 <h2 id="cab-next-h" class="cab-next__title">Миссия ${next!.number}. ${esc(next!.title)}</h2>
                 <p class="cab-next__goal">${esc(shortGoal(next!.goal))}</p>
-                ${heroStats}
+                ${started ? heroStats : ''}
             </div>
-            <button type="button" class="cab-btn cab-btn--primary cab-btn--lg" data-cab-open="${track}:${esc(next!.id)}">${ICON.play}<span>Продолжить</span></button>
+            <button type="button" class="cab-btn cab-btn--primary cab-btn--lg" data-cab-open="${track}:${esc(next!.id)}">${ICON.play}<span>${started ? 'Продолжить' : 'Начать первую миссию'}</span></button>
         </section>`;
+    if (!started) return hero;
 
     const tracks = ACCOUNT_TRACKS.map((key) => {
         const total = totals()[key];
@@ -249,6 +256,7 @@ function renderMissions(cab: CabinetData): string {
 }
 
 function renderAwards(cab: CabinetData): string {
+    if (!hasLearningHistory(cab)) return '<p class="cab-empty">Здесь появятся достижения после первой проверки.</p>';
     const list = medalList(cab);
     const seen = seenAwards(cab.user.id);
     const earned = list.filter((item) => item.earned);
@@ -329,7 +337,9 @@ function render(): void {
     const cab = data;
     let body: string;
     if (failure) {
-        body = `<div class="cab-state" role="alert"><p>${esc(failure)}</p><button type="button" class="cab-btn cab-btn--primary" data-cab-retry>Попробовать ещё раз</button></div>`;
+        body = `<div class="cab-state" role="alert"><p>${esc(failure.message)}</p>${failure.expired
+            ? '<button type="button" class="cab-btn cab-btn--primary" data-cab-login>Войти снова</button>'
+            : '<button type="button" class="cab-btn cab-btn--primary" data-cab-retry>Попробовать ещё раз</button>'}</div>`;
     } else if (!cab) {
         body = '<div class="cab-state" role="status"><span class="cab-spinner" aria-hidden="true"></span><p>Загружаем ваш кабинет…</p></div>';
     } else if (tab === 'overview') body = renderOverview(cab);
@@ -337,7 +347,11 @@ function render(): void {
     else if (tab === 'awards') body = renderAwards(cab);
     else body = renderProfile(cab);
 
-    const done = cab ? ACCOUNT_TRACKS.reduce((sum, key) => sum + Object.keys(cab.progress[key]).length, 0) : 0;
+    const done = cab ? completedCount(cab) : 0;
+    const who = [
+        cab?.classGroup && `Класс ${esc(cab.classGroup.name)}`,
+        cab && hasLearningHistory(cab) && `${done} ${plural(done, 'миссия', 'миссии', 'миссий')} пройдено`
+    ].filter(Boolean).join(' · ');
     const name = cab?.user.fullName ?? user?.fullName ?? '';
     root.innerHTML = `
         <div class="cab-shell" role="dialog" aria-modal="true" aria-labelledby="cab-title">
@@ -350,7 +364,7 @@ function render(): void {
                     <div class="cab-who">
                         <span class="cab-avatar" aria-hidden="true">${esc(initials(name))}</span>
                         <div class="cab-who__text"><strong>${esc(name)}</strong>
-                            <span class="cab-muted">${cab?.classGroup ? `Класс ${esc(cab.classGroup.name)} · ` : ''}${done} ${plural(done, 'миссия', 'миссии', 'миссий')} пройдено</span></div>
+                            ${who ? `<span class="cab-muted">${who}</span>` : ''}</div>
                     </div>
                     <nav class="cab-nav" role="tablist" aria-label="Разделы кабинета" aria-orientation="vertical">${TABS.map((item) => `<button type="button" role="tab" class="cab-nav__btn${tab === item.id ? ' is-active' : ''}" aria-selected="${tab === item.id}" data-cab-tab="${item.id}">${item.icon}<span>${item.label}</span></button>`).join('')}</nav>
                 </aside>
@@ -368,6 +382,13 @@ function wire(): void {
     const on = (selector: string, handler: (node: HTMLElement, event: Event) => void) => root!.querySelectorAll<HTMLElement>(selector).forEach((node) => node.addEventListener('click', (event) => handler(node, event)));
     on('[data-cab-close]', closeStudentCabinet);
     on('[data-cab-retry]', () => { void load(); });
+    on('[data-cab-login]', () => {
+        const resume = hooks;
+        closeStudentCabinet();
+        openAccountPanel('login', (user) => {
+            if (user.role === 'student') void openStudentCabinet(resume);
+        });
+    });
     on('[data-cab-tab]', (node) => { tab = node.dataset.cabTab as Tab; message = null; render(); root?.querySelector<HTMLElement>('.cab-nav__btn.is-active')?.focus(); });
     on('[data-cab-open]', (node) => {
         const [track, ...rest] = node.dataset.cabOpen!.split(':');
@@ -418,19 +439,27 @@ function wire(): void {
 }
 
 async function load(): Promise<void> {
-    failure = '';
+    const panel = root;
+    failure = isSessionExpired() ? sessionFailure() : null;
     render();
+    if (failure) return;
     try {
-        data = await cabinetApi.get();
-        if (!root) return;
+        const result = await cabinetApi.get();
+        if (!panel || root !== panel || isSessionExpired()) return;
+        data = result;
         missionTrack = continueTrack();
     } catch (error) {
-        failure = error instanceof ApiError && error.status === 401 ? 'Вход закончился. Войдите в аккаунт заново и откройте кабинет ещё раз.' : (error as Error).message;
+        if (root !== panel) return;
+        failure = isSessionExpired() || (error instanceof ApiError && error.status === 401)
+            ? sessionFailure()
+            : { expired: false, message: (error as Error).message };
     }
     render();
 }
 
 export function closeStudentCabinet(): void {
+    stopWatchingSession?.();
+    stopWatchingSession = null;
     release?.();
     release = null;
     root?.remove();
@@ -451,8 +480,14 @@ export async function openStudentCabinet(next: Hooks): Promise<void> {
     root.className = 'cab-overlay';
     document.body.appendChild(root);
     release = trapFocus(root, closeStudentCabinet);
+    stopWatchingSession = onSessionExpired(() => {
+        failure = sessionFailure();
+        render();
+        root?.querySelector<HTMLElement>('[data-cab-login]')?.focus();
+    });
+    const panel = root;
     await load();
-    root?.querySelector<HTMLElement>('.cab-nav__btn.is-active')?.focus();
+    if (root === panel) root.querySelector<HTMLElement>(failure ? '[data-cab-login], [data-cab-retry]' : '.cab-nav__btn.is-active')?.focus();
 }
 
 /* ---------- Новая награда в окне успеха ---------- */

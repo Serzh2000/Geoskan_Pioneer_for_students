@@ -13,6 +13,7 @@ import { createBlenderModel } from './blender-model.js';
 import { createLEDMatrix } from './leds.js';
 import { findLedGlowSprite, updateLedGlowSprite } from './led-glow.js';
 import { droneModelProfile, type DroneModelId } from '../core/drone-models.js';
+import { pioneerAssetSpace } from './asset-space.js';
 
 // Lit LEDs need to read clearly as individual points even with no bloom pass
 // in the renderer (see led-glow.ts): the material itself goes close to fully
@@ -27,14 +28,14 @@ const LED_EMISSIVE_INTENSITY = 2.4;
 // longer comment in applyLedMaterialState for why toneMapped=false too.
 const LED_OFF_BASE_COLOR = 0.16;
 const LED_ENV_MAP_INTENSITY = 0.12;
-const BASE_LED_LIGHT_INTENSITY = 0.75;
+const BASE_LED_LIGHT_INTENSITY = 0.1875;
 // Kept low and pulled toward white (see updateLEDs): this is only a faint
 // ambient bounce off the board, not the primary "which pixel is lit" signal
 // — an intensity here anywhere near the old 1.1, in the *averaged* color of
 // every active pixel, used to visibly wash the whole board in one blended
 // color and made same-frame different-colored pixels harder to tell apart,
 // not easier.
-const MATRIX_GLOW_LIGHT_INTENSITY = 0.28;
+const MATRIX_GLOW_LIGHT_INTENSITY = 0.07;
 const MATRIX_GLOW_DESATURATION = 0.6;
 
 /**
@@ -46,13 +47,12 @@ export function createDroneModel(model: DroneModelId = 'pioneer-basic') {
     const mesh = createBlenderModel(createLegacyDroneModel, profile.id);
     mesh.userData.droneModel = profile.id;
     if (profile.ledMatrix) {
-        // The supplied Basic assembly has no matrix module. Display the simulator's
-        // optional teaching module when a program actually lights its pixels.
+        // The synthetic board is used when the asset has no matrix module.
         const matrix = createLEDMatrix();
         matrix.position.set(0, 0, 0.23);
         matrix.userData.showWhenActive = true;
         matrix.visible = false;
-        mesh.add(matrix);
+        pioneerAssetSpace(mesh).add(matrix);
     }
     return mesh;
 }

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { GROUND_LAYER, layerOffset } from './ground/layers.js';
 import { GROUND_PHYSICS_MATERIAL } from '../physics/materials.js';
 import { OBJECT_TYPE } from '../shared/object-types.js';
 import { createFloorTexture, createLandingPadTexture, replaceMaterialTexture } from './ground/textures.js';
@@ -73,11 +74,8 @@ export function createGround(_scene: THREE.Scene, envGroup: THREE.Group) {
         roughness: 0.96,
         metalness: 0.02,
         color: 0xffffff,
-        // Плита - самый нижний слой (ранг -1 в ground/layers.ts): отодвинута назад, чтобы рельеф карты (z = 0.006) и все
-        // слои арены лежали над ней на любой дальности камеры, а не только пока хватает точности буфера глубины.
-        polygonOffset: true,
-        polygonOffsetFactor: 1,
-        polygonOffsetUnits: 1
+        // Плита остаётся под рельефом учебной карты при той же шкале polygonOffset.
+        ...layerOffset(GROUND_LAYER.terrain - 1)
     });
     const ground = new THREE.Mesh(groundGeom, groundMaterial);
     ground.receiveShadow = true;

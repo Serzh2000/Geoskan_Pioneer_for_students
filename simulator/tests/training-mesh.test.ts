@@ -1,9 +1,12 @@
 import * as THREE from 'three';
 import { createTrainingTerrain } from '../public/modules/environment/training/mesh.js';
 import { createLandscapeAsset } from '../public/modules/environment/training/landscape-assets.js';
-import type { TrainingProfile } from '../public/modules/environment/training/layout.js';
+import { generateTrainingLayout, type TrainingProfile } from '../public/modules/environment/training/layout.js';
 import { trainingHeightAt } from '../public/modules/environment/training/world-plan.js';
 import { createStyledLandingPad } from '../public/modules/environment/obstacles/pads.js';
+import { createDecalPlan } from '../public/modules/environment/training/decal-plan.js';
+import { terrainSurface } from '../public/modules/environment/training/terrain-mesh.js';
+import { planTownDetails } from '../public/modules/environment/training/town-details.js';
 
 function stats(root: THREE.Object3D) {
     let meshes = 0, triangles = 0;
@@ -22,6 +25,65 @@ beforeAll(() => {
 });
 
 describe('Training terrain meshes', () => {
+    test('town details use seeded full-size parking and open goal frames', () => {
+        const make = (seed: number) => {
+            const layout = generateTrainingLayout({ profile: 'city', seed });
+            // Exercise one pocket and one field from the production planner.
+            const town = layout.town!;
+            expect(town.parking.length).toBeGreaterThan(0);
+            expect(town.fields.length).toBeGreaterThan(0);
+            layout.town = { ...town, parking: town.parking.slice(0, 1), fields: town.fields.slice(0, 1) };
+            const root = new THREE.Group();
+            const plan = createDecalPlan(layout, terrainSurface(new THREE.Mesh(new THREE.PlaneGeometry(layout.size, layout.size))));
+            planTownDetails(root, layout, plan);
+            plan.finish(); plan.render(); root.updateMatrixWorld(true);
+            const parking = town.parking[0];
+            const arrangement = parking.cars.map(car => ({
+                bay: car.id % parking.bays.length,
+                kind: car.kind,
+                forward: Math.sin(car.heading - parking.angle) > 0
+            }));
+            return { root, arrangement };
+        };
+        const parked = (root: THREE.Group) => {
+            const group = root.getObjectByName('Припаркованные машины');
+            expect(group).toBeDefined();
+            const result: number[][] = [];
+            const m = new THREE.Matrix4();
+            for (const mesh of group!.children as THREE.InstancedMesh[]) {
+                if (!mesh.name.endsWith('paint')) continue;
+                for (let i = 0; i < mesh.count; i++) {
+                    mesh.getMatrixAt(i, m);
+                    // Instance matrices store rotated unit axes as Float32.
+                    for (const scale of new THREE.Vector3().setFromMatrixScale(m).toArray()) expect(scale).toBeCloseTo(1, 7);
+                    result.push(m.toArray());
+                }
+            }
+            return result;
+        };
+        const { root: town, arrangement } = make(7), cars = parked(town);
+        expect(cars.length).toBeGreaterThan(0);
+        expect(cars.length).toBeLessThanOrEqual(6);
+        expect(parked(make(7).root)).toEqual(cars);
+        const another = make(11);
+        expect(another.arrangement).not.toEqual(arrangement);
+        expect(parked(another.root)).not.toEqual(cars);
+        const goals: THREE.Object3D[] = [];
+        town.traverse(o => { if (o.name === 'FootballGoal') goals.push(o); });
+        expect(goals).toHaveLength(2);
+        goals.forEach((goal, i) => {
+            const frame = goal.children.filter(o => o instanceof THREE.Mesh && o.material.name !== 'net');
+            expect(frame).toHaveLength(2);
+            expect(goal.children.some(o => o instanceof THREE.Mesh && o.material.name === 'net')).toBe(true);
+            const size = new THREE.Box3().setFromObject(goal).getSize(new THREE.Vector3());
+            expect(size.z).toBeCloseTo(2.08);
+            const direction = new THREE.Vector3(0, 1, 0).transformDirection(goal.matrixWorld);
+            expect(direction.dot(goal.position.clone().sub(goals[1 - i].position).normalize())).toBeCloseTo(1);
+            const from = goal.localToWorld(new THREE.Vector3(0, -1, 1));
+            expect(new THREE.Raycaster(from, direction).intersectObjects(frame)).toHaveLength(0);
+        });
+    });
+
     test.each(['hills', 'urban', 'industrial', 'mixed'] as TrainingProfile[])('%s builds within the rendering budget', profile => {
         const terrain = createTrainingTerrain(profile, 7);
         const { meshes, triangles } = stats(terrain);
@@ -39,6 +101,11 @@ describe('Training terrain meshes', () => {
         const { meshes, triangles } = stats(terrain);
         console.log('city', { meshes, triangles: Math.round(triangles) });
         expect(Number.isFinite(triangles)).toBe(true);
+        const playground = terrain.getObjectByName('Playground');
+        expect(playground).toBeDefined();
+        const points = playground!.userData.activityPoints as Array<{ kind: string; x: number; y: number; z: number }>;
+        expect(points.map(point => point.kind).sort()).toEqual(['sandbox', 'slide-entry', 'swing-seat', 'swing-seat']);
+        expect(points.every(({ x, y, z }) => Number.isFinite(x + y + z))).toBe(true);
     });
 
     test('every kit-v2 asset builds, is anchored to the ground and carries a readable label', () => {
@@ -76,7 +143,7 @@ describe('Training terrain meshes', () => {
     test('new props appear in the mixed terrain as selectable objects', () => {
         const terrain = createTrainingTerrain('mixed', 7);
         const labels = new Set(terrain.children.map(child => child.userData.label as string));
-        for (const label of ['Ветрогенератор', 'Радиомачта', 'Амбар', 'Контейнеры', 'Солнечные панели']) {
+        for (const label of ['Ветрогенератор', 'Радиомачта', 'Сарай', 'Контейнеры', 'Солнечные панели']) {
             expect([...labels].some(text => text?.startsWith(label))).toBe(true);
         }
     });

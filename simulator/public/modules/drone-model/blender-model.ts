@@ -6,14 +6,14 @@ import type { DroneModelId } from '../core/drone-models.js';
 import { createLedGlowSprite } from './led-glow.js';
 import { CAD_MM_TO_SCENE_SCALE } from './layout.js';
 import { setupEsp32Module } from './esp32-module.js';
+import { pioneerAssetSpace } from './asset-space.js';
+import { createBottomCamera, DRONE_CAMERA_NEAR } from './camera-specs.js';
 
 const MODULE_LED_GLOW_DIAMETER = 5.5 * CAD_MM_TO_SCENE_SCALE;
 const MODULE_LED_GLOW_Z_OFFSET = 0.0015;
-/** Meshes whose bounding sphere is smaller than this (scene units, 2 per metre) do not cast a shadow. */
-const MIN_SHADOW_CASTER_RADIUS = 0.006;
+/** Parts smaller than 3 mm in the exported assembly can skip the shadow pass. */
+const MIN_SHADOW_CASTER_ASSET_RADIUS = 0.006;
 const FPV_CAMERA_FOV = 80;
-/** Как в camera-views.ts (bottomCameraOf): нижняя камера смотрит прямо вниз, верх кадра — нос дрона. */
-const BOTTOM_CAMERA_FOV = 72;
 
 /**
  * Чем различаются GLB-модели дронов. Все ассеты в одной системе координат: Z вверх, вперёд +Y, 2 единицы сцены
@@ -87,7 +87,8 @@ export function createBlenderModel(fallback: () => THREE.Group, droneModel: Dron
     const model = new THREE.Group();
     const motors = new THREE.Group();
     motors.name = 'motors_group';
-    model.add(motors);
+    const assembly = pioneerAssetSpace(model);
+    assembly.add(motors);
     for (let i = 0; i < 4; i++) {
         const rotor = new THREE.Group();
         rotor.name = `rotor_${i}`;
@@ -101,6 +102,7 @@ export function createBlenderModel(fallback: () => THREE.Group, droneModel: Dron
     void ready.catch((error: unknown) => {
         console.error(`[DroneModel] Failed to load the ${droneModel} Blender model; using CAD fallback.`, error);
         const legacy = fallback();
+        if (droneModel === 'pioneer-mini2') legacy.scale.set(0.70, 0.525, 0.46);
         legacy.getObjectByName('led_matrix_group')?.removeFromParent();
         const fallbackMotors = legacy.getObjectByName('motors_group');
         if (fallbackMotors) fallbackMotors.name = 'fallback_motors_group';
@@ -111,11 +113,12 @@ export function createBlenderModel(fallback: () => THREE.Group, droneModel: Dron
             if (!oldRotor) continue;
             legacy.updateMatrixWorld(true);
             rotor.position.copy(oldRotor.getWorldPosition(new THREE.Vector3()));
+            oldRotor.getWorldScale(oldRotor.scale);
             oldRotor.position.set(0, 0, 0);
             oldRotor.name = `fallback_rotor_${i}`;
             rotor.add(oldRotor);
         }
-        model.add(legacy);
+        assembly.add(legacy);
         model.userData.modelSource = 'cad-fallback';
     });
     return model;
@@ -132,6 +135,11 @@ export function attachBlenderModel(model: THREE.Group, template: THREE.Group, dr
     for (const name of required) {
         if (!instance.getObjectByName(name)) throw new Error(`Pioneer asset is missing ${name}`);
     }
+    const targets = Array.from({ length: 4 }, (_, i) => model.getObjectByName(`rotor_${i}`));
+    if (targets.some((target) => !target)) throw new Error('Pioneer model is missing rotor mounts');
+    const assembly = pioneerAssetSpace(model);
+    const motors = model.getObjectByName('motors_group');
+    if (motors) assembly.add(motors);
     instance.traverse((object) => {
         if (!(object instanceof THREE.Mesh)) return;
         object.material = Array.isArray(object.material)
@@ -139,20 +147,20 @@ export function attachBlenderModel(model: THREE.Group, template: THREE.Group, dr
             : object.material.clone();
         // Parts smaller than a few millimetres leave no visible shadow, but each one is a draw call in the shadow pass.
         if (!object.geometry.boundingSphere) object.geometry.computeBoundingSphere();
-        object.castShadow = object.geometry.boundingSphere!.radius >= MIN_SHADOW_CASTER_RADIUS;
+        object.castShadow = object.geometry.boundingSphere!.radius >= MIN_SHADOW_CASTER_ASSET_RADIUS;
         object.receiveShadow = true;
     });
     for (let i = 0; i < 4; i++) {
-        const source = instance.getObjectByName(`rotor_${i}`);
-        const target = model.getObjectByName(`rotor_${i}`);
-        if (!source || !target) throw new Error(`Pioneer asset is missing rotor_${i}`);
+        const source = instance.getObjectByName(`rotor_${i}`)!;
+        const target = targets[i]!;
+        if (!motors) assembly.add(target);
         target.position.copy(source.position);
         // Preserve any angle already advanced while the asset was loading.
         target.add(...source.children);
     }
     const frame = instance.getObjectByName('frame');
     if (!frame) throw new Error('Pioneer asset is missing its frame');
-    model.add(frame);
+    assembly.add(frame);
     const leds = new THREE.Group();
     leds.name = 'leds';
     for (let i = 0; i < spec.baseLedCount; i++) {
@@ -186,7 +194,7 @@ export function attachBlenderModel(model: THREE.Group, template: THREE.Group, dr
         ledModule.userData.showWhenActive = true;
         leds.add(ledModule);
     }
-    model.add(leds);
+    assembly.add(leds);
     if (spec.gimbal) setupCameraGimbal(model, instance);
     setupBottomCamera(model, instance);
     // Без модуля ESP32 setEsp32Attached для этой модели ничего не делает (нет userData.esp32).
@@ -213,9 +221,9 @@ function rememberLedOffColor(led: THREE.Object3D, tint: number) {
 function setupCameraGimbal(model: THREE.Object3D, instance: THREE.Object3D) {
     const gimbal = instance.getObjectByName('camera_gimbal')!;
     const lens = gimbal.getObjectByName('fpv_lens')!;
-    model.add(gimbal);
+    pioneerAssetSpace(model).add(gimbal);
     if (!model.getObjectByName('fpv_camera')) {
-        const camera = new THREE.PerspectiveCamera(FPV_CAMERA_FOV, 16 / 9, 0.01, 1000);
+        const camera = new THREE.PerspectiveCamera(FPV_CAMERA_FOV, 16 / 9, DRONE_CAMERA_NEAR, 1000);
         camera.name = 'fpv_camera';
         camera.position.copy(lens.position);
         camera.position.y += 0.004; // чуть впереди стекла
@@ -235,13 +243,9 @@ function setupBottomCamera(model: THREE.Object3D, instance: THREE.Object3D) {
     if (!mount) return;
     let camera = model.getObjectByName('bottom_camera');
     if (!camera) {
-        const created = new THREE.PerspectiveCamera(BOTTOM_CAMERA_FOV, 16 / 9, 0.01, 200);
-        created.name = 'bottom_camera';
-        created.up.set(0, 1, 0);
-        created.lookAt(0, 0, -1);
-        model.add(created);
-        camera = created;
+        camera = createBottomCamera('pioneer-mini2');
     }
+    pioneerAssetSpace(model).add(camera);
     camera.position.copy(mount.position);
 }
 

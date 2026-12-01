@@ -16,7 +16,7 @@
     "test": "node --experimental-vm-modules node_modules/jest/bin/jest.js",
     "type-check": "tsc --noEmit",
     "check:maps": "node tools/check-map-generation.mjs --seeds=30",
-    "test:maps": "node --experimental-vm-modules node_modules/jest/bin/jest.js tests/map-generation-audit.test.ts",
+    "test:maps": "node --experimental-vm-modules node_modules/jest/bin/jest.js tests/map-generation-audit.test.ts tests/kudrovo-map.test.mjs tests/kudrovo-world.test.ts",
     "lint": "eslint . --ext .ts --max-warnings=515",
     "docs:functions": "node tools/generate_functions_reference_index.mjs"
   },
@@ -44,6 +44,7 @@
     "@types/node": "^25.5.0",
     "@types/supertest": "^7.2.1",
     "@types/three": "^0.183.1",
+    "clipper-lib": "^6.4.2",
     "concurrently": "^9.2.1",
     "eslint": "^10.0.3",
     "globals": "^17.4.0",

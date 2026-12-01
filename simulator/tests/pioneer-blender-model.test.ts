@@ -3,6 +3,7 @@ import { jest } from '@jest/globals';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { createBottomCamera } from '../public/modules/drone-model/camera-specs.js';
 import {
     attachBlenderModel, createBlenderModel, whenDroneModelReady
 } from '../public/modules/drone-model/blender-model.js';
@@ -26,20 +27,41 @@ function shell() {
     return model;
 }
 
-test('actual GLB has simulator scale, feet at zero, and four centred Z-axis rotors', () => {
+test('loaded Basic measures 28.4 cm across, with feet at zero and centred rotor pivots', () => {
     const model = shell();
     attachBlenderModel(model, asset.scene);
     const bounds = new THREE.Box3().setFromObject(model);
     expect(bounds.min.z).toBeCloseTo(0, 5);
-    expect(bounds.max.x - bounds.min.x).toBeCloseTo(0.56854, 4);
-    expect(bounds.max.z).toBeLessThan(0.23);
+    expect(bounds.getSize(new THREE.Vector3()).toArray()).toEqual([
+        expect.closeTo(0.28427, 4), expect.closeTo(0.28427, 4), expect.closeTo(0.1055, 4)
+    ]);
     for (let i = 0; i < 4; i++) {
         const rotor = model.getObjectByName(`rotor_${i}`)!;
         const center = new THREE.Box3().setFromObject(rotor).getCenter(new THREE.Vector3());
-        expect(Math.abs(center.x - rotor.position.x)).toBeLessThan(0.008);
-        expect(Math.abs(center.y - rotor.position.y)).toBeLessThan(0.008);
+        const pivot = rotor.getWorldPosition(new THREE.Vector3());
+        expect(Math.abs(pivot.x)).toBeCloseTo(0.067175, 5);
+        expect(Math.abs(center.x - pivot.x)).toBeLessThan(0.004);
+        expect(Math.abs(center.y - pivot.y)).toBeLessThan(0.004);
         expect(rotor.children.length).toBeGreaterThan(0);
     }
+});
+
+test('Basic optical-flow camera sits just below the measured lens and points down', () => {
+    const frame = asset.scene.getObjectByName('frame')!;
+    const surface = new THREE.Box3();
+    frame.traverse(object => {
+        if (object instanceof THREE.Mesh && object.material.name === 'FLOW • optical lens coating') {
+            surface.expandByObject(object, true);
+        }
+    });
+    expect(surface.isEmpty()).toBe(false);
+    const center = surface.getCenter(new THREE.Vector3()).multiplyScalar(0.5);
+    const camera = createBottomCamera();
+    expect(camera.position.x).toBeCloseTo(center.x, 4);
+    expect(camera.position.y).toBeCloseTo(center.y, 4);
+    expect(surface.min.z / 2 - camera.position.z).toBeGreaterThan(0);
+    expect(surface.min.z / 2 - camera.position.z).toBeLessThan(0.001);
+    expect(camera.getWorldDirection(new THREE.Vector3()).z).toBeCloseTo(-1);
 });
 
 test('LED surfaces have private materials across channels and drone instances', () => {
@@ -98,8 +120,9 @@ test('ESP32 module starts hidden, plugs into the flow-board headers, and hosts t
     expect(esp32.visible).toBe(false);
     expect(camera).toBeInstanceOf(THREE.PerspectiveCamera);
     // The lens is at the front (+Y), above the ground.
-    expect(camera.position.y).toBeGreaterThan(0.1);
-    expect(camera.position.z).toBeGreaterThan(0);
+    const lens = camera.getWorldPosition(new THREE.Vector3());
+    expect(lens.y).toBeCloseTo(0.08205, 5);
+    expect(lens.z).toBeCloseTo(0.03351, 5);
 
     const seated = esp32.position.clone();
     setEsp32Attached(model, true);

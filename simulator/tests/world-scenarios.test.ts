@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import { generateTrainingLayout } from '../public/modules/environment/training/layout.js';
 import { trainingHeightAt } from '../public/modules/environment/training/world-plan.js';
-import { buildRoadGraph, findRoute } from '../public/modules/world/roads.js';
-import { findPoliceSite, findStationSite, planIncidents } from '../public/modules/world/incidents.js';
+import { buildRoadGraph } from '../public/modules/world/roads.js';
+import { planIncidents } from '../public/modules/world/incidents.js';
+import { createServiceParking, serviceParkingRoute } from '../public/modules/world/service-parking.js';
 import { createWorldServices, type Incident, type Responder } from '../public/modules/world/services.js';
 import { droneHull, receiveMessage, resetMailbox, sendMessage, SERVICE_HULLS } from '../public/modules/world/mailbox.js';
 import { createFireCrew, createPoliceCrew, createRepairCrew, type Crew, type CrewState, type PoliceCrew } from '../public/modules/world/crews.js';
@@ -20,15 +21,11 @@ const graph = buildRoadGraph(layout.paths);
 function world() {
     resetMailbox();
     const incidents: Incident[] = planIncidents(layout).map(i => ({ ...i, startAt: 0 }));
-    const fireSite = findStationSite(layout)!, policeSite = findPoliceSite(layout)!;
-    const park = (s: { x: number; y: number; rotation: number }, bay: number, depth: number) => {
-        const f = { x: Math.sin(s.rotation), y: -Math.cos(s.rotation) }, r = { x: Math.cos(s.rotation), y: Math.sin(s.rotation) };
-        return { x: s.x + f.x * depth + r.x * bay, y: s.y + f.y * depth + r.y * bay, heading: Math.atan2(f.y, f.x) };
-    };
+    const { bays, stationDoor } = createServiceParking(layout);
     const services = createWorldServices({
         incidents,
-        homes: { fire: park(fireSite, 0, 7.6), repair: park(fireSite, -6.5, 7.6), police: park(policeSite, -2.4, 8) },
-        route: (from, to) => findRoute(graph, from, to)
+        homes: Object.fromEntries(bays.map(bay => [bay.kind, bay.home])),
+        route: (from, to) => serviceParkingRoute(graph, bays, from, to)
     });
     const root = new THREE.Group();
     const state: CrewState = { fireScale: 1, wireFixed: false, wireZ: 10 };
@@ -37,8 +34,7 @@ function world() {
         const host = {
             root, layout, responder, truck: new THREE.Group(), incidents, state,
             groundAt: (x: number, y: number) => trainingHeightAt(layout, x, y),
-            propAt: (x: number, y: number) => { const o = layout.objects.find(p => (p.type === 'building' || p.type === 'house') && Math.hypot(p.x - x, p.y - y) < 2); return o ? { x: o.x, y: o.y, rotation: o.rotation ?? 0, radius: o.radius } : null; },
-            stationDoor: { x: policeSite.x, y: policeSite.y }
+            stationDoor
         };
         if (responder.kind === 'fire') crews.push(createFireCrew(host));
         else if (responder.kind === 'repair') crews.push(createRepairCrew(host));

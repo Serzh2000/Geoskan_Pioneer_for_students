@@ -27,8 +27,8 @@
     gap: 8px 12px;
     border-bottom: 1px solid var(--ed-line);
 }
-/* The picker row never drops under 260px; below that the action group wraps onto its own line. */
-#editor-panel .editor-toolbar { display: flex; flex: 1 1 260px; flex-wrap: nowrap; align-items: center; gap: 8px; min-width: 0; }
+/* Pickers keep their labels when the utilities wrap onto another line. */
+#editor-panel .editor-toolbar { display: flex; flex: 1 1 440px; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
 
 /* Language and example pickers: one field style. The native arrow keeps its own space, so padding stays small. */
 #editor-panel .editor-toolbar__select {
@@ -50,8 +50,8 @@
 #editor-panel .editor-model-seg .pk-seg__btn.is-active { background: var(--pc-accent, var(--ed-accent)); color: #fff; box-shadow: none; }
 #editor-panel .editor-model-seg .pk-seg__btn:disabled:not(.is-active) { opacity: .5; cursor: not-allowed; }
 #editor-panel .editor-model-seg[data-model='pioneer-mini2'] .pk-seg__btn.is-active { background: #2f7de1; }
-#editor-panel .editor-toolbar__select--lang { flex: 0 0 84px; width: 84px; min-width: 84px; color: var(--pc-accent, var(--ed-accent)); }
-#editor-panel #file-selector { flex: 1 1 80px; width: auto; max-width: 320px; min-width: 80px; font-weight: 500; color: var(--ed-text); }
+#editor-panel .editor-toolbar__select--lang { flex: 0 0 120px; width: 120px; color: var(--pc-accent, var(--ed-accent)); }
+#editor-panel #file-selector { flex: 1 1 104px; width: 104px; max-width: 320px; min-width: 104px; font-weight: 500; color: var(--ed-text); }
 /* Examples come from the API server; when it is not running the field says so and stays quiet. */
 #editor-panel #file-selector[data-state='offline'] { color: var(--ed-muted); font-style: normal; cursor: help; opacity: 1; }
 
@@ -68,7 +68,7 @@
 }
 #editor-panel .editor-examples-status:empty { visibility: hidden; }
 
-/* Open / download: ghost icon buttons; the label appears when the header is wide enough (see the container query). */
+/* File actions use the same buttons inside a disclosure. */
 #editor-panel .editor-toolbar__btn {
     display: inline-flex;
     align-items: center;
@@ -92,6 +92,22 @@
 #editor-panel .editor-toolbar__btn:hover { background: var(--ed-hover); color: var(--ed-strong); }
 #editor-panel .editor-toolbar__icon { flex: 0 0 auto; color: var(--ed-muted); }
 #editor-panel .editor-toolbar__btn:hover .editor-toolbar__icon { color: var(--ed-strong); }
+#editor-panel .editor-file-menu { position: relative; flex: 0 0 auto; }
+#editor-panel .editor-file-menu summary { padding: 0 10px; cursor: pointer; border-color: var(--ed-line); }
+#editor-panel .editor-file-menu summary::after { content: '▾'; }
+#editor-panel .editor-file-menu__actions {
+    position: absolute;
+    z-index: 5;
+    inset: calc(100% + 4px) 0 auto auto;
+    display: grid;
+    padding: 4px;
+    background: var(--panel-bg);
+    border: 1px solid var(--ed-line);
+    border-radius: var(--ed-r);
+    box-shadow: var(--shadow-card);
+}
+#editor-panel .editor-file-menu__actions .editor-toolbar__btn { justify-content: flex-start; padding: 0 10px; cursor: pointer; }
+#editor-panel .editor-file-menu__actions .editor-toolbar__label { display: inline; }
 @container edhead (min-width: 720px) {
     #editor-panel .editor-toolbar__label { display: inline; }
     #editor-panel .editor-toolbar__btn { padding: 0 12px; }
@@ -135,7 +151,7 @@
     line-height: 16px;
     text-align: center;
 }
-#editor-panel :is(button, select, input):focus-visible { outline: 2px solid var(--pc-accent, var(--ed-accent)); outline-offset: 2px; }
+#editor-panel :is(button, select, input, summary):focus-visible { outline: 2px solid var(--pc-accent, var(--ed-accent)); outline-offset: 2px; }
 
 @media (prefers-reduced-motion: reduce) {
     #editor-panel .editor-toolbar__select,
@@ -153,7 +169,7 @@
     #editor-panel { --ed-h: 44px; }
 }
 
-/* Upload to a real drone: the button follows the open/download pair; its progress and result sit right beside it. */
+/* Upload to a real drone stays beside the file menu. */
 #editor-panel .editor-toolbar__btn[hidden] { display: none; }
 #editor-panel .editor-toolbar__btn:disabled { opacity: .7; cursor: progress; }
 /* Progress and result of the upload: its own line under the toolbar, so a long message never squeezes the buttons. */

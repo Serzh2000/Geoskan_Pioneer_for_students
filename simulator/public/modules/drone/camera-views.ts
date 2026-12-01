@@ -4,6 +4,8 @@ import { renderWithoutEditorOverlays } from '../scene/core/editor-overlays.js';
 import { scanMarkers, type ProjectedMarker } from '../python/marker-detection.js';
 import { MARKER_DICTIONARIES } from '../environment/obstacles/marker-dictionaries.js';
 import { hasRadxaModule, radxaCameraOf } from '../drone-model/radxa-module.js';
+import { updateLandscapeRange } from '../scene/core/quality.js';
+import { createBottomCamera } from '../drone-model/camera-specs.js';
 
 /*
  * Small picture-in-picture windows in the viewport showing what the current
@@ -285,11 +287,7 @@ function updateMarkerOverlay(id: ViewId, slot: HTMLElement, camera: THREE.Perspe
 export function bottomCameraOf(mesh: THREE.Object3D) {
     let camera = mesh.getObjectByName(BOTTOM_CAMERA_NAME) as THREE.PerspectiveCamera | undefined;
     if (!camera) {
-        camera = new THREE.PerspectiveCamera(72, 16 / 9, 0.01, 200);
-        camera.name = BOTTOM_CAMERA_NAME;
-        camera.up.set(0, 1, 0);
-        camera.lookAt(0, 0, -1);
-        camera.position.set(0, 0, 0.02);
+        camera = createBottomCamera(mesh.userData.droneModel);
         mesh.add(camera);
     }
     return camera;
@@ -352,6 +350,7 @@ export function renderCameraViews(renderer: THREE.WebGLRenderer, scene: THREE.Sc
             const y = canvasRect.bottom - rect.bottom;
             if (rect.width < 2 || rect.height < 2 || x < 0 || y < 0 || x + rect.width > size.x || y + rect.height > size.y) continue;
 
+            updateLandscapeRange(camera,scene);
             camera.aspect = rect.width / rect.height;
             camera.updateProjectionMatrix();
             renderer.setScissor(x, y, rect.width, rect.height);

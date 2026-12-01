@@ -24,7 +24,7 @@ import {
 type View = 'class' | 'matrix' | 'student' | 'stuck' | 'improve' | 'org' | 'admin';
 type Modal =
     | { kind: 'add'; mode: 'list' | 'one' }
-    | { kind: 'credentials'; title: string; rows: BulkCredentials[]; skipped: { line: string; reason: string }[] }
+    | { kind: 'credentials'; title: string; rows: BulkCredentials[]; skipped: { line: string; reason: string }[]; refreshError?: string }
     | { kind: 'classes' }
     | { kind: 'report' }
     | { kind: 'rename'; id: string; fullName: string };
@@ -47,6 +47,8 @@ let modal: Modal | null = null;
 let filter: StudentFilter = { search: '', classId: '', status: 'all' };
 let sort: { key: SortKey; desc: boolean } = { key: 'name', desc: false };
 let selected = new Set<string>();
+let bulkDestination = '';
+let bulkPending = false;
 
 let matrixTrack: AccountTrack = 'lua';
 /** Ручные раскрытия блоков в карточке ученика: ключ `${трек}:${блок}`. */
@@ -80,7 +82,10 @@ function say(kind: 'ok' | 'error', text: string, scroll = true): void {
 }
 
 async function guard(action: () => Promise<void>): Promise<void> {
-    try { await action(); } catch (error) { say('error', (error as Error).message); }
+    const panel = root;
+    try { await action(); } catch (error) {
+        if (panel && root === panel) say('error', (error as Error).message);
+    }
 }
 
 async function loadOrg(): Promise<void> {
@@ -95,8 +100,58 @@ async function loadAdminOrgs(): Promise<void> {
 const inviteLink = (invite: OrgInvite) => `${window.location.origin}${window.location.pathname}?join=${encodeURIComponent(invite.token)}`;
 
 async function refresh(): Promise<void> {
-    overview = await teacherApi.overview();
-    selected = new Set([...selected].filter((id) => overview!.students.some((item) => item.id === id)));
+    const panel = root;
+    const next = await teacherApi.overview();
+    if (!panel || root !== panel) return;
+    overview = next;
+    selected = new Set([...selected].filter((id) => next.students.some((item) => item.id === id)));
+}
+
+async function loadClass(): Promise<void> {
+    const panel = root;
+    loading = true;
+    notice = null;
+    render();
+    try {
+        await refresh();
+    } catch (error) {
+        if (root === panel) notice = { kind: 'error', text: (error as Error).message };
+    } finally {
+        if (root === panel) {
+            loading = false;
+            render();
+            root?.querySelector<HTMLElement>(overview ? '.cabt-tab.is-active' : '[data-act="retry-class"]')?.focus();
+        }
+    }
+}
+
+function setClassFilter(classId: string): void {
+    if (classId === filter.classId) return;
+    filter = { ...filter, classId };
+    selected.clear();
+    bulkDestination = '';
+}
+
+async function showCredentials(panel: HTMLElement | null, credentials: Extract<Modal, { kind: 'credentials' }>): Promise<void> {
+    if (!panel || root !== panel) return;
+    notice = null;
+    modal = credentials;
+    render();
+    try {
+        await refresh();
+        // The list is already up to date in memory. Keep the open password dialog and its focus intact.
+        if (root === panel && !modal) render();
+    } catch (error) {
+        if (root !== panel) return;
+        const errorText = `Не удалось обновить список учеников. ${(error as Error).message}`;
+        credentials.refreshError = errorText;
+        if (modal === credentials) {
+            const status = root.querySelector<HTMLElement>('[data-credentials-status]');
+            if (status) status.textContent = errorText;
+        }
+        notice = { kind: 'error', text: errorText };
+        if (!modal) render();
+    }
 }
 
 const className = (classId: string | null) => overview?.classes.find((item) => item.id === classId)?.name ?? '';
@@ -149,6 +204,20 @@ async function loadMetrics(): Promise<void> {
 /* ---------- Класс ---------- */
 
 const STATUS_ORDER: StudentStatus[] = ['stuck', 'today', 'active', 'away', 'new'];
+const SORT_FIELDS: [SortKey, string][] = [
+    ['name', 'Ученик'], ['class', 'Класс'], ...ACCOUNT_TRACKS.map((track): [SortKey, string] => [track, TRACK_LABELS[track]]), ['seen', 'Был']
+];
+
+function renderSearch(reset = false): string {
+    return `<div class="cabt-search">
+        <label><span class="cab-sr">Поиск по имени или логину</span><input class="cab-input" type="text" placeholder="Поиск по имени или логину" value="${esc(filter.search)}" data-keep="search" data-filter="search"></label>
+        ${reset || filter.search ? `<button type="button" class="cab-btn cab-btn--ghost cab-btn--sm" data-act="reset-search"${filter.search ? '' : ' disabled'}>Сбросить</button>` : ''}
+    </div>`;
+}
+
+function journalRows(ov: Overview, search = ''): OverviewStudent[] {
+    return sortStudents(filterStudents(ov.students, { classId: filter.classId, search, status: 'all' }), 'name', false, ov.classes);
+}
 
 function activityBars(ov: Overview): string {
     const days: string[] = [];
@@ -189,9 +258,9 @@ function renderClass(ov: Overview): string {
     };
     const bulk = selected.size ? `<div class="cabt-bulk" role="region" aria-label="Действия с выбранными учениками">
             <strong>Выбрано: ${selected.size}</strong>
-            <label class="cabt-inline"><span class="cab-sr">Класс для переноса</span><select class="cab-input cab-input--sm" data-bulk-class><option value="">Без класса</option>${ov.classes.map((item) => `<option value="${item.id}">${esc(item.name)}</option>`).join('')}</select></label>
-            <button type="button" class="cab-btn cab-btn--ghost cab-btn--sm" data-act="bulk-move">Перенести</button>
-            <button type="button" class="cab-btn cab-btn--ghost cab-btn--sm" data-act="bulk-reset">${ICON.key}<span>Выдать новые пароли</span></button>
+            <label class="cabt-inline"><span class="cab-sr">Класс для переноса</span><select class="cab-input cab-input--sm" data-bulk-class${bulkPending ? ' disabled' : ''}><option value="">Куда перенести?</option><option value="none"${bulkDestination === 'none' ? ' selected' : ''}>Без класса</option>${ov.classes.map((item) => `<option value="${item.id}"${bulkDestination === item.id ? ' selected' : ''}>${esc(item.name)}</option>`).join('')}</select></label>
+            <button type="button" class="cab-btn cab-btn--ghost cab-btn--sm" data-act="bulk-move"${!bulkDestination || bulkPending ? ' disabled' : ''}>Перенести</button>
+            <button type="button" class="cab-btn cab-btn--ghost cab-btn--sm" data-act="bulk-reset"${bulkPending ? ' disabled' : ''}>${ICON.key}<span>Выдать новые пароли</span></button>
             <button type="button" class="cab-link" data-act="clear-selection">Снять выбор</button>
         </div>` : '';
     const empty = ov.students.length
@@ -200,16 +269,19 @@ function renderClass(ov: Overview): string {
     return `${activityBars(ov)}
         <div class="cabt-filters" role="group" aria-label="Фильтр по состоянию">${chips}</div>
         <div class="cabt-toolbar">
-            <label class="cabt-search"><span class="cab-sr">Поиск по имени или логину</span><input class="cab-input" type="search" placeholder="Поиск по имени или логину" value="${esc(filter.search)}" data-keep="search" data-filter="search"></label>
+            ${renderSearch()}
             <label class="cabt-inline"><span class="cab-sr">Класс</span><select class="cab-input" data-filter="classId">
                 <option value="">Все классы</option><option value="none"${filter.classId === 'none' ? ' selected' : ''}>Без класса</option>
                 ${ov.classes.map((item) => `<option value="${item.id}"${filter.classId === item.id ? ' selected' : ''}>${esc(item.name)} (${item.count ?? 0})</option>`).join('')}</select></label>
+            <label class="cabt-inline cabt-card-sort"><span>Сортировать по…</span><select class="cab-input" data-card-sort data-keep="card-sort">
+                ${SORT_FIELDS.map(([key, label]) => [false, true].map((desc) => `<option value="${key}:${desc}"${sort.key === key && sort.desc === desc ? ' selected' : ''}>${label} ${desc ? '↓' : '↑'}</option>`).join('')).join('')}
+            </select></label>
             <span class="cab-muted cabt-count" aria-live="polite">Показано ${rows.length} из ${ov.students.length}</span>
         </div>
         ${bulk}
         <div class="cabt-tablewrap"><table class="cabt-table">
             <thead><tr><th scope="col" class="cabt-check"><input type="checkbox" data-act="toggle-all" aria-label="Выбрать всех показанных"${all ? ' checked' : ''}></th>
-                ${th('name', 'Ученик')}${th('class', 'Класс')}${ACCOUNT_TRACKS.map((key) => th(key, TRACK_LABELS[key])).join('')}${th('seen', 'Был')}<th scope="col">Состояние</th></tr></thead>
+                ${SORT_FIELDS.map(([key, label]) => th(key, label)).join('')}<th scope="col">Состояние</th></tr></thead>
             <tbody>${rows.map((item) => `<tr class="${selected.has(item.id) ? 'is-selected' : ''}">
                 <td class="cabt-check"><input type="checkbox" data-act="toggle-row" data-id="${item.id}" aria-label="Выбрать: ${esc(item.fullName)}"${selected.has(item.id) ? ' checked' : ''}></td>
                 <td data-label="Ученик"><button type="button" class="cabt-name" data-act="open-student" data-id="${item.id}"><span class="cab-avatar cab-avatar--sm" aria-hidden="true">${esc(initials(item.fullName))}</span><span><strong>${esc(item.fullName)}</strong><small>${esc(item.login)}</small></span></button><button type="button" class="cab-btn cab-btn--ghost cab-btn--icon cabt-rename" data-act="rename-student" data-id="${item.id}" aria-label="Изменить имя: ${esc(item.fullName)}" title="Изменить имя">${ICON.edit}</button></td>
@@ -223,7 +295,8 @@ function renderClass(ov: Overview): string {
 
 function renderMatrix(ov: Overview): string {
     const quests = questsFor(matrixTrack);
-    const rows = sortStudents(filterStudents(ov.students, { ...filter, status: 'all' }), 'name', false, ov.classes);
+    const rows = journalRows(ov, filter.search);
+    const classSize = filter.search.trim() ? journalRows(ov).length : rows.length;
     const groups = questGroups(quests);
     const seg = ACCOUNT_TRACKS.map((key) => `<button type="button" role="tab" class="cab-seg__btn${key === matrixTrack ? ' is-active' : ''}" aria-selected="${key === matrixTrack}" data-act="matrix-track" data-track="${key}">${TRACK_LABELS[key]}</button>`).join('');
     const head = groups.map((group, index) => {
@@ -243,7 +316,7 @@ function renderMatrix(ov: Overview): string {
         }).join('');
         return `<tr><th scope="row" class="cabt-g-name"><button type="button" class="cabt-link" data-act="open-student" data-id="${item.id}" data-track="${matrixTrack}">${esc(item.fullName)}</button></th>${cells}</tr>`;
     }).join('');
-    const foot = rows.length > 1 ? `<tr class="cabt-g-avg"><th scope="row" class="cabt-g-name">Весь класс</th>${groups.map((group) => {
+    const foot = rows.length > 1 ? `<tr class="cabt-g-avg"><th scope="row" class="cabt-g-name">${rows.length < classSize ? 'По найденным' : 'Весь класс'}</th>${groups.map((group) => {
         const total = rows.length * group.quests.length;
         const count = rows.reduce((sum, item) => { const done = new Set(item.done[matrixTrack]); return sum + group.quests.filter((quest) => done.has(quest.id)).length; }, 0);
         return `<td><span>${Math.round((count / Math.max(1, total)) * 100)}%</span></td>`;
@@ -253,6 +326,10 @@ function renderMatrix(ov: Overview): string {
             <label class="cabt-inline"><span class="cab-sr">Класс</span><select class="cab-input" data-filter="classId">
                 <option value="">Все классы</option><option value="none"${filter.classId === 'none' ? ' selected' : ''}>Без класса</option>${ov.classes.map((item) => `<option value="${item.id}"${filter.classId === item.id ? ' selected' : ''}>${esc(item.name)}</option>`).join('')}</select></label>
             <span class="cabt-legend"><i class="cabt-key is-done"></i>блок пройден <i class="cabt-key is-part"></i>частично <i class="cabt-key is-stuck"></i>застрял <i class="cabt-key"></i>не начат</span>
+        </div>
+        <div class="cabt-toolbar">
+            ${renderSearch(true)}
+            <span class="cab-muted cabt-count" aria-live="polite">Строк: ${rows.length} из ${classSize}</span>
         </div>
         ${rows.length ? `<div class="cabt-tablewrap cabt-matrixwrap"><table class="cabt-gm"><thead><tr><th class="cabt-g-name" scope="col">Ученик</th>${head}</tr></thead><tbody>${body}</tbody>${foot ? `<tfoot>${foot}</tfoot>` : ''}</table></div>
         <p class="cab-hint">Каждая клетка — блок миссий: сколько миссий из него пройдено. Нажмите на клетку или имя, чтобы открыть ученика.</p>` : '<p class="cab-empty">Нет учеников для таблицы.</p>'}`;
@@ -481,7 +558,8 @@ function renderModal(): string {
             <p class="cab-lead">Пароли показываются только сейчас, потом их нельзя будет узнать: на сервере хранится лишь хеш. Ученик должен сменить временный пароль при первом входе.</p>
             <div class="cabt-tablewrap"><table class="cabt-table cabt-table--plain"><thead><tr><th scope="col">Имя</th><th scope="col">Логин</th><th scope="col">Пароль</th></tr></thead><tbody>${modal.rows.map((row) => `<tr><td>${esc(row.fullName)}</td><td><code>${esc(row.login)}</code></td><td><code>${esc(row.password)}</code></td></tr>`).join('')}</tbody></table></div>
             ${modal.skipped.length ? `<div class="cab-notice cab-notice--warn" role="status"><span>Не созданы: ${modal.skipped.map((item) => `«${esc(item.line)}» — ${esc(item.reason)}`).join('; ')}</span></div>` : ''}
-            <div class="cab-actions"><button type="button" class="cab-btn cab-btn--primary" data-act="csv-credentials">${ICON.download}<span>Скачать CSV</span></button><button type="button" class="cab-btn cab-btn--ghost" data-act="print-credentials">${ICON.print}<span>Распечатать листки</span></button></div>`, true);
+            <div class="cab-actions"><button type="button" class="cab-btn cab-btn--primary" data-act="csv-credentials" data-autofocus>${ICON.download}<span>Скачать CSV</span></button><button type="button" class="cab-btn cab-btn--ghost" data-act="print-credentials">${ICON.print}<span>Распечатать листки</span></button></div>
+            <p class="cab-hint" role="status" data-credentials-status>${esc(modal.refreshError ?? '')}</p>`, true);
     }
     if (modal.kind === 'classes') {
         const list = overview?.classes ?? [];
@@ -491,7 +569,7 @@ function renderModal(): string {
             <p class="cab-hint">Удаление класса не удаляет учеников: они остаются без класса.</p>`);
     }
     return frame('Отчёт для журнала', `
-        <p class="cab-lead">Файлы CSV открываются в Excel и Google Таблицах. В отчёт попадают ученики ${filter.classId ? (filter.classId === 'none' ? 'без класса' : `класса ${esc(className(filter.classId))}`) : 'всех классов'}; класс выбирается в списке учеников.</p>
+        <p class="cab-lead">Файлы CSV открываются в Excel и Google Таблицах. В отчёт попадают все ученики ${filter.classId ? (filter.classId === 'none' ? 'без класса' : `класса «${esc(className(filter.classId))}»`) : 'всех классов'}. Класс можно выбрать во вкладках «Класс» и «Таблица».</p>
         <div class="cabt-reports">
             <button type="button" class="cab-btn cab-btn--primary" data-act="csv-summary">${ICON.download}<span>Итоги: кто сколько прошёл</span></button>
             ${ACCOUNT_TRACKS.map((key) => `<button type="button" class="cab-btn cab-btn--ghost" data-act="csv-matrix" data-track="${key}">${ICON.download}<span>Журнал миссий: ${TRACK_LABELS[key]}</span></button>`).join('')}
@@ -596,11 +674,12 @@ function render(): void {
     if (!root) return;
     const keep = document.activeElement as HTMLElement | null;
     const keepKey = keep?.dataset?.keep;
-    const caret = keep instanceof HTMLInputElement ? keep.selectionStart : null;
+    const selection = keep instanceof HTMLInputElement ? [keep.selectionStart, keep.selectionEnd] as const : null;
     const scroll = root.querySelector<HTMLElement>('.cabt-content')?.scrollTop ?? 0;
 
     let content: string;
-    if (loading || !overview) content = '<div class="cab-state" role="status"><span class="cab-spinner" aria-hidden="true"></span><p>Загружаем класс…</p></div>';
+    if (loading) content = '<div class="cab-state" role="status"><span class="cab-spinner" aria-hidden="true"></span><p>Загружаем класс…</p></div>';
+    else if (!overview) content = '<div class="cab-state"><button type="button" class="cab-btn cab-btn--primary" data-act="retry-class">Загрузить класс ещё раз</button></div>';
     else if (view === 'class') content = renderClass(overview);
     else if (view === 'matrix') content = renderMatrix(overview);
     else if (view === 'student') content = renderStudent();
@@ -610,19 +689,29 @@ function render(): void {
     else content = renderImprove();
 
     const tabs = [...tabsFor(), ...(view === 'student' ? [{ id: 'student' as View, label: student ? student.fullName : 'Ученик' }] : [])];
+    const disabled = overview ? '' : ' disabled';
     root.innerHTML = `
-        <div class="cab-shell cabt-shell" role="dialog" aria-modal="true" aria-labelledby="cabt-title"${modal ? ' aria-hidden="true"' : ''}>
+        <div class="cab-shell cabt-shell" role="dialog" aria-modal="true" aria-labelledby="cabt-title"${modal ? ' aria-hidden="true" inert' : ''}>
             <header class="cab-top">
                 <h2 id="cabt-title">${isAdmin() ? 'Кабинет администратора' : 'Кабинет учителя'}</h2>
                 <div class="cabt-top__actions">
                     ${renderAdminScope()}
-                    <button type="button" class="cab-btn cab-btn--primary cab-btn--sm" data-act="add-open">${ICON.plus}<span>Добавить учеников</span></button>
-                    <button type="button" class="cab-btn cab-btn--ghost cab-btn--sm" data-act="classes-open">${ICON.users}<span>Классы</span></button>
-                    <button type="button" class="cab-btn cab-btn--ghost cab-btn--sm" data-act="report-open">${ICON.download}<span>Отчёт CSV</span></button>
+                    <button type="button" class="cab-btn cab-btn--primary cab-btn--sm" data-act="add-open"${disabled}>${ICON.plus}<span>Добавить учеников</span></button>
+                    <div class="cabt-top__desktop">
+                        <button type="button" class="cab-btn cab-btn--ghost cab-btn--sm" data-act="classes-open"${disabled}>${ICON.users}<span>Классы</span></button>
+                        <button type="button" class="cab-btn cab-btn--ghost cab-btn--sm" data-act="report-open"${disabled}>${ICON.download}<span>Отчёт CSV</span></button>
+                    </div>
+                    ${overview ? `<details class="cabt-top__menu">
+                        <summary class="cab-btn cab-btn--ghost cab-btn--sm">Действия</summary>
+                        <div class="cabt-top__menu-list">
+                            <button type="button" class="cab-btn cab-btn--ghost cab-btn--sm" data-act="classes-open">${ICON.users}Классы</button>
+                            <button type="button" class="cab-btn cab-btn--ghost cab-btn--sm" data-act="report-open">${ICON.download}Отчёт CSV</button>
+                        </div>
+                    </details>` : ''}
                     <button type="button" class="cab-btn cab-btn--ghost cab-btn--icon" data-act="close" aria-label="Закрыть кабинет">${ICON.close}</button>
                 </div>
             </header>
-            <nav class="cabt-tabs" role="tablist" aria-label="Разделы">${tabs.map((item) => `<button type="button" role="tab" class="cabt-tab${view === item.id ? ' is-active' : ''}" aria-selected="${view === item.id}" data-act="tab" data-view="${item.id}">${esc(item.label)}</button>`).join('')}</nav>
+            <nav class="cabt-tabs" role="tablist" aria-label="Разделы">${tabs.map((item) => `<button type="button" role="tab" class="cabt-tab${view === item.id ? ' is-active' : ''}" aria-selected="${view === item.id}" data-act="tab" data-view="${item.id}"${disabled}>${esc(item.label)}</button>`).join('')}</nav>
             <div class="cabt-content" id="cabt-content">
                 ${notice ? `<div class="cab-notice cab-notice--${notice.kind} cabt-notice" role="${notice.kind === 'error' ? 'alert' : 'status'}"><span>${esc(notice.text)}</span><button type="button" class="cab-link" data-act="dismiss">Скрыть</button></div>` : ''}
                 ${content}
@@ -632,9 +721,11 @@ function render(): void {
     const fresh = root.querySelector<HTMLElement>('.cabt-content');
     if (fresh) fresh.scrollTop = scroll;
     if (keepKey) {
-        const again = root.querySelector<HTMLInputElement>(`[data-keep="${keepKey}"]`);
+        const again = root.querySelector<HTMLElement>(`[data-keep="${keepKey}"]`);
         again?.focus();
-        if (again && caret !== null) again.setSelectionRange(caret, caret);
+        if (again instanceof HTMLInputElement && selection && selection[0] !== null && selection[1] !== null) {
+            again.setSelectionRange(selection[0], selection[1]);
+        }
     }
     root.querySelector<HTMLElement>('[data-autofocus]')?.focus();
 }
@@ -660,6 +751,7 @@ async function handleAction(node: HTMLElement): Promise<void> {
     const id = node.dataset.id ?? '';
     switch (act) {
         case 'close': closeTeacherPanel(); return;
+        case 'retry-class': await loadClass(); return;
         case 'dismiss': notice = null; render(); return;
         case 'tab': {
             const next = node.dataset.view as View;
@@ -730,14 +822,20 @@ async function handleAction(node: HTMLElement): Promise<void> {
             render();
             return;
         }
-        case 'toggle-row': if ((node as HTMLInputElement).checked) selected.add(id); else selected.delete(id); render(); return;
+        case 'toggle-row':
+            if ((node as HTMLInputElement).checked) selected.add(id); else selected.delete(id);
+            if (!selected.size) bulkDestination = '';
+            render();
+            return;
         case 'toggle-all': {
             const shown = filterStudents(overview!.students, filter);
             if ((node as HTMLInputElement).checked) shown.forEach((item) => selected.add(item.id)); else shown.forEach((item) => selected.delete(item.id));
+            if (!selected.size) bulkDestination = '';
             render();
             return;
         }
-        case 'clear-selection': selected.clear(); render(); return;
+        case 'clear-selection': selected.clear(); bulkDestination = ''; render(); return;
+        case 'reset-search': filter = { ...filter, search: '' }; render(); root?.querySelector<HTMLElement>('[data-filter="search"]')?.focus(); return;
         case 'open-student': await openStudent(id, node.dataset.track as AccountTrack | undefined, node.dataset.mission); return;
         case 'group-toggle': { const key = node.dataset.group!; groupOpen.set(key, node.getAttribute('aria-expanded') !== 'true'); render(); return; }
         case 'matrix-track': matrixTrack = node.dataset.track as AccountTrack; render(); return;
@@ -764,23 +862,46 @@ async function handleAction(node: HTMLElement): Promise<void> {
         case 'modal-close': modal = null; render(); return;
         case 'modal-backdrop': return;
         case 'bulk-move': {
-            const classId = root!.querySelector<HTMLSelectElement>('[data-bulk-class]')?.value || null;
+            if (bulkPending || !selected.size || !bulkDestination) return;
+            const classId = bulkDestination === 'none' ? null : bulkDestination;
+            const ids = [...selected];
+            const panel = root;
+            bulkPending = true;
+            render();
             await guard(async () => {
-                const { moved } = await teacherApi.moveStudents([...selected], classId);
-                selected.clear();
-                await refresh();
-                say('ok', `Перенесено: ${moved}. Теперь они ${classId ? `в классе ${className(classId)}` : 'без класса'}.`);
+                try {
+                    const { moved } = await teacherApi.moveStudents(ids, classId);
+                    if (root !== panel) return;
+                    ids.forEach((item) => selected.delete(item));
+                    bulkDestination = '';
+                    await refresh();
+                    if (root === panel) say('ok', `Перенесено: ${moved}. Теперь они ${classId ? `в классе ${className(classId)}` : 'без класса'}.`);
+                } finally {
+                    if (root === panel) { bulkPending = false; render(); }
+                }
             });
             return;
         }
         case 'bulk-reset': {
+            if (bulkPending || !selected.size) return;
             if (!window.confirm(`Выдать новые пароли ${selected.size} ${plural(selected.size, 'ученику', 'ученикам', 'ученикам')}? Старые перестанут работать, ученики выйдут из аккаунтов.`)) return;
+            const panel = root;
+            const ids = [...selected];
+            bulkPending = true;
+            render();
             await guard(async () => {
-                const rows = await teacherApi.resetPasswords([...selected]);
-                selected.clear();
-                await refresh();
-                modal = { kind: 'credentials', title: 'Новые пароли', rows, skipped: [] };
-                render();
+                try {
+                    const rows = await teacherApi.resetPasswords(ids);
+                    if (root !== panel) return;
+                    ids.forEach((item) => selected.delete(item));
+                    bulkDestination = '';
+                    await showCredentials(panel, { kind: 'credentials', title: 'Новые пароли', rows, skipped: [] });
+                } finally {
+                    if (root === panel) {
+                        bulkPending = false;
+                        if (!modal) render();
+                    }
+                }
             });
             return;
         }
@@ -827,11 +948,11 @@ async function handleAction(node: HTMLElement): Promise<void> {
         case 'reset-one': {
             if (!student || !window.confirm(`Выдать «${student.fullName}» новый пароль? Старый перестанет работать.`)) return;
             const target = student;
+            const panel = root;
+            (node as HTMLButtonElement).disabled = true;
             await guard(async () => {
                 const rows = await teacherApi.resetPasswords([target.id]);
-                await refresh();
-                modal = { kind: 'credentials', title: 'Новый пароль', rows, skipped: [] };
-                render();
+                await showCredentials(panel, { kind: 'credentials', title: 'Новый пароль', rows, skipped: [] });
             });
             return;
         }
@@ -852,7 +973,7 @@ async function handleAction(node: HTMLElement): Promise<void> {
             if (!group || !window.confirm(`Удалить класс «${group.name}»? Ученики останутся, но без класса.`)) return;
             await guard(async () => {
                 await teacherApi.deleteClass(id);
-                if (filter.classId === id) filter = { ...filter, classId: '' };
+                if (filter.classId === id) setClassFilter('');
                 await refresh();
                 render();
             });
@@ -861,13 +982,13 @@ async function handleAction(node: HTMLElement): Promise<void> {
         case 'csv-credentials': if (modal?.kind === 'credentials') download('logins-passwords.csv', credentialsReport(modal.rows)); return;
         case 'print-credentials': if (modal?.kind === 'credentials') printCredentials(modal.rows); return;
         case 'csv-summary': {
-            const rows = sortStudents(filterStudents(overview!.students, { ...filter, status: 'all' }), 'name', false, overview!.classes);
+            const rows = journalRows(overview!);
             download('itogi-klassa.csv', summaryReport(rows, overview!.classes, totals(), titleOf));
             return;
         }
         case 'csv-matrix': {
             const track = node.dataset.track as AccountTrack;
-            const rows = sortStudents(filterStudents(overview!.students, { ...filter, status: 'all' }), 'name', false, overview!.classes);
+            const rows = journalRows(overview!);
             download(`zhurnal-${track}.csv`, matrixReport(rows, overview!.classes, track, questsFor(track)));
             return;
         }
@@ -892,20 +1013,18 @@ async function handleSubmit(form: HTMLFormElement, submitter: HTMLElement | null
             return;
         }
         case 'bulk': {
+            const panel = root;
             await guard(async () => {
                 const result = await teacherApi.bulkCreate(values.names, values.classId || null);
-                await refresh();
-                modal = { kind: 'credentials', title: `Создано: ${result.created.length}`, rows: result.created, skipped: result.skipped };
-                render();
+                await showCredentials(panel, { kind: 'credentials', title: `Создано: ${result.created.length}`, rows: result.created, skipped: result.skipped });
             });
             return;
         }
         case 'one': {
+            const panel = root;
             await guard(async () => {
                 const created = await teacherApi.create({ fullName: values.fullName, login: values.login, password: values.password, classId: values.classId || null });
-                await refresh();
-                modal = { kind: 'credentials', title: 'Аккаунт создан', rows: [{ id: created.id, fullName: created.fullName, login: created.login, password: values.password }], skipped: [] };
-                render();
+                await showCredentials(panel, { kind: 'credentials', title: 'Аккаунт создан', rows: [{ id: created.id, fullName: created.fullName, login: created.login, password: values.password }], skipped: [] });
             });
             return;
         }
@@ -964,11 +1083,19 @@ function onChange(event: Event): void {
         return;
     }
     if (node instanceof HTMLInputElement && node.dataset.act) { void handleAction(node); return; }
-    const key = node.dataset.filter as keyof StudentFilter | undefined;
-    if (!key) return;
-    filter = { ...filter, [key]: (node as HTMLInputElement | HTMLSelectElement).value };
-    if (node.dataset.reload === 'stuck') { void loadStuck(); return; }
-    render();
+    if (!(node instanceof HTMLSelectElement)) return;
+    if (node.hasAttribute('data-bulk-class')) {
+        bulkDestination = node.value;
+        root!.querySelector<HTMLButtonElement>('[data-act="bulk-move"]')!.disabled = !bulkDestination || bulkPending;
+    } else if (node.hasAttribute('data-card-sort')) {
+        const [key, desc] = node.value.split(':');
+        sort = { key: key as SortKey, desc: desc === 'true' };
+        render();
+    } else if (node.dataset.filter === 'classId') {
+        setClassFilter(node.value);
+        if (node.dataset.reload === 'stuck') void loadStuck();
+        else render();
+    }
 }
 
 function onInput(event: Event): void {
@@ -982,7 +1109,15 @@ function onSubmit(event: Event): void {
     const form = event.target as HTMLFormElement;
     if (!form.dataset.form) return;
     event.preventDefault();
-    void handleSubmit(form, (event as SubmitEvent).submitter as HTMLElement | null);
+    const submitter = (event as SubmitEvent).submitter as HTMLElement | null;
+    if (form.dataset.form !== 'bulk' && form.dataset.form !== 'one') {
+        void handleSubmit(form, submitter);
+        return;
+    }
+    const button = form.querySelector<HTMLButtonElement>('button[type="submit"]');
+    if (!button || button.disabled) return;
+    button.disabled = true;
+    void handleSubmit(form, submitter).finally(() => { button.disabled = false; });
 }
 
 export function closeTeacherPanel(): void {
@@ -1008,14 +1143,16 @@ export async function openTeacherPanel(): Promise<void> {
     mission = null;
     modal = null;
     notice = null;
-    loading = true;
+    overview = null;
     selected = new Set();
+    bulkDestination = '';
+    bulkPending = false;
     orgData = null;
     adminOrgs = null;
-    render();
-    if (isAdmin()) await guard(async () => { adminOrgs = await adminApi.orgs(); });
-    await guard(async () => { await refresh(); });
-    loading = false;
-    render();
-    root?.querySelector<HTMLElement>('.cabt-tab.is-active')?.focus();
+    const panel = root;
+    if (isAdmin()) void guard(async () => {
+        const orgs = await adminApi.orgs();
+        if (root === panel) { adminOrgs = orgs; render(); }
+    });
+    await loadClass();
 }

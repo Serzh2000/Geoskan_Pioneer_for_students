@@ -1,8 +1,11 @@
-import { ObjectIndex, PathIndex, WaterProbe, seededRandom, type Box } from './geography.js';
+import { ObjectIndex, PathIndex, WaterProbe, distanceToPath, seededRandom, type Box } from './geography.js';
 import type { TrainingLayout, TrainingProp } from './layout.js';
 import { RoadBook } from './road-network.js';
-import { canPlaceModel, districtAt, nearestDistrict, reserveFootprint } from './settlement-policy.js';
+import { canPlaceModel, distanceToRect, districtAt, footprintRect, nearestDistrict, propsClash, reserveFootprint } from './settlement-policy.js';
 import type { District } from './world-plan.js';
+import { inLessonReserve } from './lesson-reserve.js';
+import { propTouchesParcel, someNearbyParcel } from './town-parcels.js';
+import { TRAINING_TREE_BOUNDS } from '../obstacles/trees-ru.js';
 
 /** Shared state and the placement contract of one generated map. Pure: no rendering, no randomness except the seed. */
 export type Reserved = { x: number; y: number; r: number; owner?: TrainingProp };
@@ -13,6 +16,12 @@ export type Ctx = {
     /** Land of a farm, the airfield or the freight yard: only that zone's own buildings (placed with its district id) may stand in it. */
     zones: Array<{ box: Box; id: string }>;
     railY: number;
+    /** Полоса урока в системе координат построения (при отражённой карте - отражённая). */
+    lesson: Box;
+    /** x вокзала на железной дороге. */
+    stationX: number;
+    /** Опоры ЛЭП по порядку (после planPower().build()): охранная зона линии. */
+    powerLine: TrainingProp[];
     rebuildPaths(): void; addPath(id: string): void;
     fits(p: TrainingProp, gap?: number, zoneId?: string): boolean;
     add(p: TrainingProp, gap?: number, districtId?: string): boolean;
@@ -26,13 +35,13 @@ export function hashString(text: string): number {
     return h >>> 0;
 }
 
-export function createContext(layout: TrainingLayout, density: number, m: 1 | -1, probe: WaterProbe, random: () => number): Ctx {
+export function createContext(layout: TrainingLayout, density: number, m: 1 | -1, probe: WaterProbe, random: () => number, lesson: Box): Ctx {
     const { size } = layout, half = size / 2;
     const index = new ObjectIndex<TrainingProp>(layout.objects);
     const reserved: Reserved[] = [];
     const ctx: Ctx = {
-        layout, size, half, density, m, hasRail: size >= 300, random, probe, index, reserved, taken: [], zones: [], railY: size * .39,
-        paths: new PathIndex(), book: new RoadBook(layout, probe),
+        layout, size, half, density, m, hasRail: size >= 300, random, probe, index, reserved, taken: [], zones: [], railY: size * .39, stationX: m * size * .22, powerLine: [],
+        lesson, paths: new PathIndex(), book: new RoadBook(layout, probe, lesson),
         range: (lo, hi) => lo + random() * (hi - lo),
         pick: items => items[Math.floor(random() * items.length)],
         rebuildPaths() { ctx.paths = new PathIndex(); for (const p of layout.paths) ctx.paths.add(p.id, p.points, p.width); },
@@ -42,15 +51,29 @@ export function createContext(layout: TrainingLayout, density: number, m: 1 | -1
             reserveFootprint(p);
             if (!canPlaceModel(layout, p, true)) { dbg('fits:' + p.type + ':policy'); return false; }
             const r = p.radius;
-            if (Math.abs(p.x) < layout.corridorHalfWidth + r || Math.hypot(p.x, p.y) < 10 + r) return false;
+            // Полоса урока чиста на всю ширину резерва (14 м от оси, LESSON_BOX), а не только на 5 м коридора: ни дома, ни дерева.
+            if (inLessonReserve(p.x - r, p.x + r) || Math.hypot(p.x, p.y) < 10 + r) return false;
             if (Math.max(Math.abs(p.x), Math.abs(p.y)) + r > half - 4) { dbg('fits:' + p.type + ':edge'); return false; }
+            if (ctx.index.some(p.x, p.y, r + 32 + gap, o => propsClash(p, o, gap))) { dbg('fits:' + p.type + ':near'); return false; }
             if (ctx.probe.distance(p, r + 2) < r + 2) { dbg('fits:' + p.type + ':water'); return false; }
-            if (ctx.paths.clearance(p, id => p.type === 'station' && id === 'station-walk') < r + .6) { dbg('fits:' + p.type + ':path'); return false; }
+            // Многоэтажка - прямоугольник: зазор до дорог по точкам контура (не реже 2 м) и от центра, иначе - круг.
+            const rect = footprintRect(p), skip = p.type === 'station' ? (id: string) => id === 'station-walk' : undefined;
+            // Центр дальше от дорог, чем описанный круг: контур проверять незачем (так проходит большинство кандидатов).
+            if (ctx.paths.within(p, r + .6, skip) && (!rect || ctx.paths.clearanceRect(rect, skip, .6) < .6)) {
+                dbg('fits:' + p.type + ':path');
+                return false;
+            }
+            // Охранная зона ЛЭП: постройки не ближе 10 м к линии опор (деревья и опоры - свои правила, world-woods.ts).
+            if (ctx.powerLine.length > 1 && p.type !== 'tree' && p.type !== 'power-pylon' && distanceToPath(p, ctx.powerLine) < r + 10) { dbg('fits:' + p.type + ':powerline'); return false; }
             for (const z of ctx.zones) if (z.id !== zoneId && p.x > z.box.x0 && p.x < z.box.x1 && p.y > z.box.y0 && p.y < z.box.y1) return false;
-            for (const z of reserved) if (z.owner !== p && Math.hypot(p.x - z.x, p.y - z.y) < z.r + r) return false;
-            const blocked = index.some(p.x, p.y, r + 32 + gap, o => Math.hypot(p.x - o.x, p.y - o.y) < r + o.radius + gap);
-            if (blocked) dbg('fits:' + p.type + ':near');
-            return !blocked;
+            for (const z of reserved) if (z.owner !== p && (rect ? distanceToRect(rect, z) : Math.hypot(p.x - z.x, p.y - z.y) - r) < z.r) return false;
+            const groundFootprint = p.type === 'tree' ? { ...p, radius: TRAINING_TREE_BOUNDS[p.variant ?? 0].trunk * p.scale } : p;
+            const reach = Math.max(r, groundFootprint.radius);
+            const box = { x0: p.x - reach, x1: p.x + reach, y0: p.y - reach, y1: p.y + reach };
+            // Огороженный участок держим свободным на весь резерв дерева.
+            // На остальных площадках достаточно зазора до ствола.
+            return !someNearbyParcel(layout, box, .15, (parcel, bounds) =>
+                parcel.owner !== p && propTouchesParcel(parcel.kind === 'yard' ? p : groundFootprint, parcel.points, .15, bounds));
         },
         add(p, gap = 1.2, districtId) {
             if (!ctx.fits(p, gap, districtId)) return false;

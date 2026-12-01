@@ -5,9 +5,7 @@ import { completePointReached, completeTakeoff, isMovementReached } from '../aut
 import { triggerLuaCallback } from '../lua/index.js';
 import { getObstacles } from '../drone/index.js';
 import { supportObjectBelow, terrainHeightAt } from './ground.js';
-
-// Слой над опорой, в котором она не считается препятствием на взлёте: запас столкновений 0.18 м и ещё немного.
-const LIFTOFF_SUPPORT_BAND = 0.3;
+import { droneCollisionClearance } from './constants.js';
 import { log } from '../shared/logging/logger.js';
 import { shouldDispatchLuaEvent } from '../lua/mission-guard.js';
 import { obstacleHasCollision, sampleSegmentPoints, worldSolidHit } from './collisions.js';
@@ -100,19 +98,22 @@ export function checkPhysicsEvents(simState: DroneState, prevPos: { x: number; y
     const groundNow = terrainHeightAt(simState.pos.x, simState.pos.y);
     const groundBefore = terrainHeightAt(prevPos.x, prevPos.y);
     const isNotJustTakingOff = simState.pos.z - groundNow > 0.1 || prevPos.z - groundBefore > 0.1;
+    const movingLaterally = Math.hypot(end.x - start.x, end.y - start.y) > 1e-6;
+    const checkObstacles = isNotJustTakingOff || movingLaterally;
+    const footprint = droneCollisionClearance(simState.model, simState.orientation);
     // Первые сантиметры взлёта с крыши или площадки: опора под дроном - не препятствие.
     const liftoffZ = simState.liftoffZ;
     const leavingSupport = simState.fsmState === 'TAKEOFF_PROCESS'
         && typeof liftoffZ === 'number'
-        && Math.min(prevPos.z, simState.pos.z) < liftoffZ + LIFTOFF_SUPPORT_BAND;
+        && Math.min(prevPos.z, simState.pos.z) < liftoffZ + footprint.wallRadius + 0.12;
     let support: THREE.Object3D | null | undefined;
     for (const obj of obstacles) {
         if (!obj.userData || !obj.userData.type) continue;
 
-        if (isNotJustTakingOff && obstacleHasCollision(obj, samples)) {
+        if (checkObstacles && obstacleHasCollision(obj, samples, null, footprint)) {
             if (leavingSupport) {
                 if (support === undefined) support = supportObjectBelow(prevPos.x, prevPos.y, liftoffZ!);
-                if (support && !obstacleHasCollision(obj, samples, support)) continue;
+                if (support && !obstacleHasCollision(obj, samples, support, footprint)) continue;
             }
             simState.pos = { ...prevPos };
             applyCrashState(simState, id, `столкновение с объектом "${obj.userData.type}"`);
@@ -121,9 +122,9 @@ export function checkPhysicsEvents(simState: DroneState, prevPos: { x: number; y
     }
 
     // Люди и движущиеся машины живого мира: не часть сцены мешей, проверяются отдельно.
-    if (isNotJustTakingOff) {
+    if (checkObstacles) {
         const solids = worldSolidsNear(simState.pos.x, simState.pos.y, 14);
-        const hit = solids.length ? worldSolidHit(solids, samples) : null;
+        const hit = solids.length ? worldSolidHit(solids, samples, footprint) : null;
         if (hit) {
             simState.pos = { ...prevPos };
             applyCrashState(simState, id, hit.round ? 'столкновение с человеком' : 'столкновение с машиной');

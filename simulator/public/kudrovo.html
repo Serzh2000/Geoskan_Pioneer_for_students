@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="ru">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>Кудрово · Карта города</title>
+    <link rel="stylesheet" href="./modules/environment/kudrovo/atlas.css">
+</head>
+<body>
+    <header><h1>Кудрово</h1><span>Ленинградская область</span></header>
+    <main>
+        <canvas id="map" tabindex="0" aria-label="Карта Кудрова. Стрелки перемещают карту, плюс и минус меняют масштаб, Home возвращает весь город."></canvas>
+        <div class="tools" aria-label="Масштаб карты" role="group">
+            <button type="button" id="volumes" aria-pressed="false" title="Высота из OSM или по 3 м на размеченный этаж">Объём</button>
+            <button type="button" id="out" aria-label="Отдалить">−</button>
+            <button type="button" id="home">Весь город</button>
+            <button type="button" id="in" aria-label="Приблизить">+</button>
+        </div>
+        <div id="message" role="status">Загружаем карту…</div>
+        <button type="button" id="retry" hidden>Повторить загрузку</button>
+        <div id="scale" aria-hidden="true" hidden></div>
+    </main>
+    <footer><span id="date"></span><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© участники OpenStreetMap</a></footer>
+    <script type="module" src="./modules/environment/kudrovo/atlas.ts"></script>
+</body>
+</html>

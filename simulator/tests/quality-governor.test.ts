@@ -1,10 +1,33 @@
 import * as THREE from 'three';
 /** @jest-environment node */
-import { QUALITY_TIERS, GOVERNOR, MAX_TIER, createGovernorState, decideTier, followDroneWithSun, initialTier, shadowRedrawEvery, SHADOW_FOLLOW_EXTENT, snapToStep, lodFlags, median, parseQualitySetting, tierOfSetting } from '../public/modules/scene/core/quality.js';
+import { QUALITY_TIERS, GOVERNOR, MAX_TIER, LOW_TIER, fogTransmittance, createGovernorState, decideTier, followDroneWithSun, initialTier, shadowRedrawEvery, SHADOW_FOLLOW_EXTENT, snapToStep, lodFlags, median, parseQualitySetting, tierOfSetting, setQualitySetting, updateQuality } from '../public/modules/scene/core/quality.js';
 
 const slow = GOVERNOR.slowMs + 10, good = GOVERNOR.goodMs - 2, enough = GOVERNOR.minSamples;
 
 describe('quality governor', () => {
+    it('applies the current tier to editable props and trees when a preset is added later', () => {
+        const scene = new THREE.Scene(), root = new THREE.Group(), preset = new THREE.Group();
+        const renderer = { getPixelRatio: () => .85, shadowMap: {} } as THREE.WebGLRenderer;
+        const context = { scene, renderer, camera: new THREE.PerspectiveCamera(), envRoot: () => root, anchors: () => [] };
+        scene.add(root);
+        setQualitySetting('low');
+        try {
+            updateQuality(context, 1000);
+            preset.userData.presetName = 'residential';
+            const bench = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1));
+            bench.userData.presetObjectId = 'bench';
+            bench.position.x = 400;
+            const trees = new THREE.InstancedMesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial(), 12);
+            trees.userData.treeTotal = 12;
+            preset.add(trees, bench);
+            root.add(preset);
+            updateQuality(context, 1500);
+            expect(bench.visible).toBe(false);
+            expect(trees.count).toBe(6);
+        } finally {
+            setQualitySetting('auto');
+        }
+    });
     it('median and setting parsing', () => {
         expect(median([5, 1, 9])).toBe(5);
         expect(median([])).toBe(0);
@@ -12,7 +35,32 @@ describe('quality governor', () => {
         expect(parseQualitySetting('low')).toBe('low');
         expect(tierOfSetting('auto')).toBeNull();
         expect(tierOfSetting('high')).toBe(0);
-        expect(tierOfSetting('low')).toBe(MAX_TIER);
+        // "Низкое" stops before the last tier: that one, with its blur, is left to the automatic setting.
+        expect(tierOfSetting('low')).toBe(LOW_TIER);
+        expect(LOW_TIER).toBe(MAX_TIER - 1);
+    });
+
+    it('the manual tiers render at least 0.85 of the screen; only the automatic last resort goes lower', () => {
+        for (let i = 0; i <= LOW_TIER; i++) expect(QUALITY_TIERS[i].pixelRatioCap).toBeGreaterThanOrEqual(0.85);
+        expect(QUALITY_TIERS[MAX_TIER].pixelRatioCap).toBeLessThan(0.85);
+    });
+
+    it('hides only what is not seen: lost in fog or tiny, never a building with a stand-in or a task target', () => {
+        const tier = QUALITY_TIERS[LOW_TIER], far = tier.hideDistance * 1.5;
+        // A building with a far stand-in at 300 m on a clear day stays: the stand-in costs one draw call.
+        expect(lodFlags(tier, far, 5, true, 1, { radius: 12, hasProxy: true, fogDensity: 0.0004 }).hidden).toBe(false);
+        // A bench at the same distance is a couple of pixels: hidden.
+        expect(lodFlags(tier, far, 5, false, 1, { radius: 1, fogDensity: 0.0004 }).hidden).toBe(true);
+        // A big prop without a stand-in (a radio mast) is still a visible landmark.
+        expect(lodFlags(tier, far, 5, false, 1, { radius: 13, fogDensity: 0.0004 }).hidden).toBe(false);
+        // In thick fog even the building is gone for the eye, so it goes for the GPU.
+        expect(fogTransmittance(far, 0.008)).toBeLessThan(0.03);
+        expect(lodFlags(tier, far, 5, true, 1, { radius: 12, hasProxy: true, fogDensity: 0.008 }).hidden).toBe(true);
+        // A marker or a landing pad is never hidden, nor is anything while the camera looks from above.
+        expect(lodFlags(tier, far, 5, false, 1, { radius: 0.5, keep: true, fogDensity: 0.008 }).hidden).toBe(false);
+        expect(lodFlags(tier, far, 200, false, 1, { radius: 3 }).hidden).toBe(false);
+        // Nearer than hideDistance nothing is hidden.
+        expect(lodFlags(tier, tier.hideDistance - 1, 5, false, 1, { radius: 0.1, fogDensity: 0.1 }).hidden).toBe(false);
     });
 
     it('ignores too few samples and does not mutate its input', () => {

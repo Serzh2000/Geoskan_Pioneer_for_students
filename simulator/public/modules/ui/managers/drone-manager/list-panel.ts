@@ -13,6 +13,7 @@ import { stopLuaScript } from '../../../lua/index.js';
 import { disposePythonRunState, stopPythonScript } from '../../../python/index.js';
 import { assignMachineIds } from '../../../python/swarm/machine-id.js';
 import { setExternalBridgeEnabled } from '../../../python/external-bridge.js';
+import { droneCollisionClearance } from '../../../physics/constants.js';
 import type { DroneManagerDom } from './dom.js';
 import {
     DRONE_MODELS, defaultPythonScriptFor, droneModelProfile, droneSdk, languageChoicesFor, scriptMatchesSdk, usesOnboardSdk,
@@ -36,6 +37,19 @@ type DroneListPanelOptions = {
     refreshActionsState: () => void;
     renderConnectionDetails: () => void;
 };
+
+function newDroneSpawn(model: DroneModelId) {
+    const radius = droneCollisionClearance(model).wallRadius;
+    const occupied = Object.values(drones).map((drone) => ({
+        ...drone.pos, clearance: radius + droneCollisionClearance(drone.model).wallRadius + 0.02
+    }));
+    for (let attempt = 0; attempt < 24; attempt++) {
+        const x = (Math.random() - 0.5) * 4;
+        const y = (Math.random() - 0.5) * 4;
+        if (occupied.every((drone) => Math.hypot(x - drone.x, y - drone.y) >= drone.clearance)) return { x, y };
+    }
+    return { x: Math.max(2, ...occupied.map((drone) => drone.x + drone.clearance)), y: 0 };
+}
 
 export function createDroneListPanel(options: DroneListPanelOptions) {
     const {
@@ -429,8 +443,7 @@ export function createDroneListPanel(options: DroneListPanelOptions) {
             const nextPort = getNextAvailableMavlinkPort(sourceConnection.mavlinkPort || 8001);
             const preferredCameraPort = sourceConnection.cameraPort || ((sourceConnection.mavlinkPort || 8001) + 10000);
             const nextCameraPort = getNextAvailableCameraPort(preferredCameraPort);
-            const x = (Math.random() - 0.5) * 4;
-            const y = (Math.random() - 0.5) * 4;
+            const { x, y } = newDroneSpawn(model);
 
             const created = createDroneState(id, name, x, y, 0, model);
             applyDefaultScriptForSdk(created);

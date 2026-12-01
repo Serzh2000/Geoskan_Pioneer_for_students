@@ -16,6 +16,7 @@ registerHooks({
         return next(specifier, context);
     },
     load(url, context, next) {
+        if (url.includes('/public/assets/') && url.endsWith('.json')) return { format: 'module', source: 'export default ' + readFileSync(new URL(url), 'utf8'), shortCircuit: true };
         if (url.endsWith('.ts')) return { format: 'module', source: ts.transpileModule(readFileSync(new URL(url), 'utf8'), { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext } }).outputText, shortCircuit: true };
         return next(url, context);
     }
@@ -41,12 +42,15 @@ let nondeterministic = 0;
 for (const profile of PROFILES) for (const seed of [1, 7, 19]) {
     if (JSON.stringify(generateTrainingLayout({ profile, seed })) !== JSON.stringify(generateTrainingLayout({ profile, seed }))) nondeterministic++;
 }
-// Разнообразие: доля уникальных топологий внутри профиля
+// Разнообразие внутри профиля, после нормализации отражений.
 const variety = {};
 for (const [profile, list] of prints) {
-    const sig = new Set(list.map(f => f.topology + '|' + f.roadLength + '|' + f.homes));
+    const sig = new Set(list.map(f => f.signature));
     const roads = list.map(f => f.roads), mean = roads.reduce((a, b) => a + b, 0) / roads.length;
-    variety[profile] = { unique: sig.size, of: list.length, roadsMin: Math.min(...roads), roadsMax: Math.max(...roads), roadsStd: +Math.sqrt(roads.reduce((s, r) => s + (r - mean) ** 2, 0) / roads.length).toFixed(1), kinds: [...new Set(list.map(f => f.kinds))].length };
+    const diversity = key => new Set(list.map(f => f[key])).size;
+    variety[profile] = { unique: sig.size, of: list.length, topologies: diversity('topology'), waterPatterns: diversity('waterPattern'),
+        densityBands: diversity('builtUpBand'), citySchemes: [...new Set(list.map(f => f.cityScheme))].sort(),
+        roadsMin: Math.min(...roads), roadsMax: Math.max(...roads), roadsStd: +Math.sqrt(roads.reduce((s, r) => s + (r - mean) ** 2, 0) / roads.length).toFixed(1), kinds: diversity('kinds') };
 }
 const bad = Object.values(totals).reduce((a, b) => a + b, 0) + nondeterministic;
 const report = { maps, seeds: SEEDS, profiles: PROFILES, meanGenerationMs: Math.round(genMs / maps), totals, examples, nondeterministic, variety };

@@ -1,5 +1,4 @@
 import { isProtectedEntry } from '../label.js';
-import { DRONE_SIM_SCALE } from '../../../../shared/drone-scale.js';
 import type { UICallbacks } from '../../../index.js';
 import {
     clampFloors,
@@ -104,8 +103,7 @@ export function syncSelectedInputs(
         elements.selectedFloorsEl.value = String(clampFloors(String(selected.floors ?? 9), selected.floors ?? 9));
     }
     if (elements.selectedFpvHeightEl && selected.fpvCubeHeight !== undefined) {
-        // The model stores scene metres (the drone is drawn ~2x larger than the real one); the field speaks real centimetres.
-        elements.selectedFpvHeightEl.value = String(Math.round((selected.fpvCubeHeight / DRONE_SIM_SCALE) * 100));
+        elements.selectedFpvHeightEl.value = String(Math.round(selected.fpvCubeHeight * 100));
     }
     if (elements.selectedBuildingIncidentsEl) elements.selectedBuildingIncidentsEl.value = selected.value || '';
     if (elements.selectedPointsEl) elements.selectedPointsEl.value = selected.pointsText || '';

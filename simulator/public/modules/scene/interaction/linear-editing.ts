@@ -65,7 +65,7 @@ type Session = {
 
 const RULES: Record<RouteKind, { title: string; minSegment: number; maxTurn: number; width: number; color: number }> = {
     road: { title: 'Дорога', minSegment: 1, maxTurn: 120, width: 3.6, color: 0x38bdf8 },
-    rail: { title: 'Железнодорожные пути', minSegment: 3, maxTurn: 45, width: 2.3, color: 0xf59e0b }
+    rail: { title: 'Железнодорожные пути', minSegment: 3, maxTurn: 45, width: 3.2, color: 0xf59e0b }
 };
 const ANGLE_STEP = THREE.MathUtils.degToRad(15);
 const LENGTH_STEP = 0.5;

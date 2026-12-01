@@ -1,4 +1,5 @@
 import { generateTrainingLayout, type TrainingProfile } from '../public/modules/environment/training/layout.js';
+import { distanceToRect, footprintRect } from '../public/modules/environment/training/settlement-policy.js';
 import { distanceToPath, nearestOnPath } from '../public/modules/environment/training/geography.js';
 import { distanceToWater } from '../public/modules/environment/training/world-plan.js';
 import { LESSON_BOX } from '../public/modules/environment/training/road-network.js';
@@ -106,7 +107,8 @@ describe('procedural road network', () => {
                 expect([label, type, faces]).toEqual([label, type, true]);
                 for (const reach of [9, 14]) {
                     const point = { x: station.x + front.x * reach, y: station.y + front.y * reach };
-                    const blocker = layout.objects.find(o => o !== station && o.radius > 0 && Math.hypot(o.x - point.x, o.y - point.y) < o.radius + 3);
+                    // A long apartment block is checked by its rectangle, everything else by its radius.
+                    const blocker = layout.objects.find(o => { const rect = footprintRect(o); return o !== station && o.radius > 0 && (rect ? distanceToRect(rect, point) < 3 : Math.hypot(o.x - point.x, o.y - point.y) < o.radius + 3); });
                     expect([label, type, reach, blocker?.type]).toEqual([label, type, reach, undefined]);
                 }
             }

@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { createFpvCubeMesh, updateFpvCubeHeight } from '../public/modules/environment/obstacles/fpv-cube.js';
 import { DRONE_COLLISION_RADIUS } from '../public/modules/physics/constants.js';
 import { obstacleHasCollision } from '../public/modules/physics/collisions.js';
-import { DRONE_REAL_WIDTH, DRONE_SIM_WIDTH } from '../public/modules/shared/drone-scale.js';
+import { DRONE_DIMENSIONS } from '../public/modules/core/drone-dimensions.js';
+import { restoreFpvCubeSize } from '../public/modules/shared/drone-scale.js';
 import {
     clampFpvCubeHeight,
     fpvCubeFrameCentre,
@@ -13,10 +14,8 @@ import {
     FPV_CUBE_LEG_INSET,
     FPV_CUBE_MAX_HEIGHT,
     FPV_CUBE_MIN_HEIGHT,
-    FPV_CUBE_OPENING,
-    FPV_CUBE_REAL
+    FPV_CUBE_OPENING
 } from '../public/modules/shared/fpv-cube-geometry.js';
-import { GATE_RING_RADIUS, GATE_RING_TUBE_RADIUS } from '../public/modules/shared/gate-geometry.js';
 import { OBJECT_TYPE } from '../public/modules/shared/object-types.js';
 import { getCatalogCategory } from '../public/modules/ui/scene-manager/catalog.js';
 
@@ -28,22 +27,31 @@ const cube = (height?: number) => {
 const hit = (object: THREE.Object3D, x: number, y: number, z: number) => obstacleHasCollision(object, [new THREE.Vector3(x, y, z)]);
 
 describe('FPV cube proportions', () => {
-    it('keeps the real ratio of the product to the drone: an 80 cm frame for a 29 cm Pioneer', () => {
-        expect(FPV_CUBE_FRAME_SIZE / DRONE_SIM_WIDTH).toBeCloseTo(FPV_CUBE_REAL.frameSize / DRONE_REAL_WIDTH, 3);
-        expect(FPV_CUBE_OPENING / DRONE_SIM_WIDTH).toBeCloseTo(FPV_CUBE_REAL.opening / DRONE_REAL_WIDTH, 3);
-    });
-
-    it('has an opening in line with the competition gate that is already in the simulator', () => {
-        const gateOpening = 2 * (GATE_RING_RADIUS - GATE_RING_TUBE_RADIUS);
-        expect(Math.abs(FPV_CUBE_OPENING - gateOpening)).toBeLessThan(0.1);
+    it('uses the product dimensions directly in scene metres', () => {
+        expect(FPV_CUBE_FRAME_SIZE).toBe(0.8);
+        expect(FPV_CUBE_OPENING).toBe(0.6);
+        expect(FPV_CUBE_MIN_HEIGHT).toBe(1.05);
+        expect(FPV_CUBE_MAX_HEIGHT).toBe(1.45);
     });
 
     it('lets the whole drone through the opening with room to spare', () => {
-        expect(FPV_CUBE_OPENING).toBeGreaterThan(DRONE_SIM_WIDTH * 1.9);
+        for (const { width } of Object.values(DRONE_DIMENSIONS)) {
+            expect(FPV_CUBE_OPENING).toBeGreaterThan(width * 1.9);
+        }
     });
 
-    it('adjusts from 105 to 145 cm of a real cube, in the same proportion', () => {
-        expect(FPV_CUBE_MAX_HEIGHT / FPV_CUBE_MIN_HEIGHT).toBeCloseTo(1.45 / 1.05, 5);
+    it.each([undefined, 1.25, 1.45])('preserves the dimensions and collision opening of an old cube (height %s)', height => {
+        const oldFactor = 0.56854 / 0.29, transform = { x: 1.2, y: 1.2, z: 1.2 };
+        const saved = restoreFpvCubeSize(height === undefined ? undefined : height * oldFactor, transform);
+        const object = cube(saved.height);
+        object.scale.set(saved.scale.x, saved.scale.y, saved.scale.z);
+        object.updateMatrixWorld(true);
+        const factor = oldFactor * transform.z;
+        const top = (height ?? 1.05) * factor, centre = top - .4 * factor;
+        expect(new THREE.Box3().setFromObject(object).max.z).toBeCloseTo(top, 5);
+        expect(hit(object, 0, .4 * factor, centre)).toBe(false);
+        expect(hit(object, .35 * factor, .4 * factor, centre)).toBe(true);
+        expect(restoreFpvCubeSize(saved.height, saved.scale)).toEqual(saved);
     });
 });
 

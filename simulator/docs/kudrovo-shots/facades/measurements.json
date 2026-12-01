@@ -1,0 +1,152 @@
+{
+  "route": "Улица, контрольный проход",
+  "profile": "Chromium / ANGLE D3D11 / Intel UHD, окно 1100 × 760, DPR 1, камера 50 м",
+  "before": [
+    {
+      "mode": "medium",
+      "z": 50,
+      "frames": 250,
+      "fps": 60.01680470531749,
+      "p50": 16.699999928474426,
+      "p95": 18.09999990463257,
+      "metrics": {
+        "samples": 240,
+        "capturedAt": 20359.799999952316,
+        "frameMs": {
+          "median": 16.600000023841858,
+          "p95": 17.899999976158142
+        },
+        "submissionMs": {
+          "median": 2,
+          "p95": 3.200000047683716
+        },
+        "calls": {
+          "median": 97,
+          "p95": 104
+        },
+        "triangles": {
+          "median": 31527,
+          "p95": 48369
+        },
+        "geometries": 631,
+        "textures": 216,
+        "width": 1038,
+        "height": 712
+      }
+    },
+    {
+      "mode": "low",
+      "z": 50,
+      "frames": 250,
+      "fps": 60.00528046536766,
+      "p50": 16.699999928474426,
+      "p95": 18.399999976158142,
+      "metrics": {
+        "samples": 240,
+        "capturedAt": 25410,
+        "frameMs": {
+          "median": 16.600000023841858,
+          "p95": 18
+        },
+        "submissionMs": {
+          "median": 2,
+          "p95": 3.200000047683716
+        },
+        "calls": {
+          "median": 61,
+          "p95": 72
+        },
+        "triangles": {
+          "median": 25303,
+          "p95": 42334
+        },
+        "geometries": 631,
+        "textures": 216,
+        "width": 882,
+        "height": 605
+      }
+    }
+  ],
+  "after": [
+    {
+      "mode": "medium",
+      "z": 50,
+      "frames": 250,
+      "fps": 60.01968645784505,
+      "p50": 16.700000047683716,
+      "p95": 17.799999952316284,
+      "metrics": {
+        "samples": 240,
+        "capturedAt": 27656.300000071526,
+        "frameMs": {
+          "median": 16.700000047683716,
+          "p95": 17.59999990463257
+        },
+        "submissionMs": {
+          "median": 2.700000047683716,
+          "p95": 4.100000023841858
+        },
+        "calls": {
+          "median": 99,
+          "p95": 105
+        },
+        "triangles": {
+          "median": 32369,
+          "p95": 49061
+        },
+        "geometries": 642,
+        "textures": 216,
+        "width": 1038,
+        "height": 712
+      }
+    },
+    {
+      "mode": "low",
+      "z": 50,
+      "frames": 250,
+      "fps": 59.995200383969284,
+      "p50": 16.600000023841858,
+      "p95": 18.199999928474426,
+      "metrics": {
+        "samples": 240,
+        "capturedAt": 32721.800000071526,
+        "frameMs": {
+          "median": 16.699999928474426,
+          "p95": 17.799999952316284
+        },
+        "submissionMs": {
+          "median": 2.5,
+          "p95": 3.700000047683716
+        },
+        "calls": {
+          "median": 62,
+          "p95": 72
+        },
+        "triangles": {
+          "median": 26205,
+          "p95": 43227
+        },
+        "geometries": 642,
+        "textures": 216,
+        "width": 882,
+        "height": 605
+      }
+    }
+  ],
+  "aruco": [
+    10,
+    11,
+    12,
+    13
+  ],
+  "colorTracking": {
+    "sampleFramesPerState": 113,
+    "frameSize": [
+      640,
+      480
+    ],
+    "implementation": "18_color_tracking_yaw.py / find_color_blob / OpenCV 5.1.0",
+    "before": 0,
+    "after": 13
+  }
+}

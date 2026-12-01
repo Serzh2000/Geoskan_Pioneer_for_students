@@ -34,6 +34,19 @@ describe('map generation audit (180 maps)', () => {
         expect(bad).toEqual([]);
     });
 
+    test('G2: an entrance approach needs both its building door and its sidewalk vertex', () => {
+        const layout = structuredClone(layoutOf('city', 3));
+        const approach = layout.town!.parcels.find(parcel => parcel.sidewalkId)!;
+        const entry = layout.paths.find(path => path.id === approach.pathId)!;
+        expect(roadViolations(layout).footpathFloating).toEqual([]);
+        entry.points[0].x += 1;
+        entry.points[1].y += 1;
+        expect(roadViolations(layout).footpathFloating).toEqual([
+            `${entry.id}: нет примыкания к подъезду`,
+            `${entry.id}: нет общей вершины с тротуаром`
+        ]);
+    });
+
     test('G2: every loose street end has a turning area and nothing stands in it', () => {
         const bad: string[] = [];
         each((layout, label) => {
@@ -70,17 +83,20 @@ describe('map generation audit (180 maps)', () => {
         }
     });
 
-    test('G6: different seeds give different maps (topology, density, districts)', () => {
+    test('G6: different seeds vary network topology, water and coverage beyond reflections', () => {
         for (const profile of PROFILES) {
             const prints = SEEDS.map(seed => fingerprint(layoutOf(profile, seed)));
-            const signatures = new Set(prints.map(f => `${f.topology}|${f.roadLength}|${f.homes}`));
+            const signatures = new Set(prints.map(f => f.signature));
             expect(signatures.size).toBe(SEEDS.length);
             const roads = prints.map(f => f.roads), homes = prints.map(f => f.homes);
             expect(Math.max(...roads) - Math.min(...roads)).toBeGreaterThanOrEqual(10);
             expect(Math.max(...homes) - Math.min(...homes)).toBeGreaterThanOrEqual(15);
-            // Mirror and river placement vary as well: not one composition with different trees.
-            expect(new Set(prints.map(f => f.mirror)).size).toBe(2);
-            expect(new Set(prints.map(f => Math.round(f.riverX / 12))).size).toBeGreaterThanOrEqual(6);
+            expect(new Set(prints.map(f => f.topology)).size).toBeGreaterThanOrEqual(15);
+            expect(new Set(prints.map(f => f.waterPattern)).size).toBeGreaterThanOrEqual(6);
+            expect(new Set(prints.map(f => f.builtUpBand)).size).toBeGreaterThanOrEqual(3);
+            if (profile === 'city') {
+                expect(prints.map(f => f.cityScheme)).toEqual(expect.arrayContaining(['span', 'side', 'radial']));
+            }
         }
     });
 
@@ -112,12 +128,42 @@ describe('map generation audit (180 maps)', () => {
         for (const chain of GROUND_CHAINS) for (let i = 1; i < chain.length; i++) {
             const lo = chain[i - 1], hi = chain[i];
             expect([lo, hi, GROUND_LAYER_Z[hi] - GROUND_LAYER_Z[lo] >= .0015]).toEqual([lo, hi, true]);
-            // patchShoulder shares the rank of the road shoulder (it caps the same carriageway) but sits 5 mm above it.
-            expect([lo, hi, layerOffset(GROUND_LAYER[hi]).polygonOffsetUnits <= layerOffset(GROUND_LAYER[lo]).polygonOffsetUnits]).toEqual([lo, hi, true]);
+            expect([lo, hi, layerOffset(GROUND_LAYER[hi]).polygonOffsetUnits < layerOffset(GROUND_LAYER[lo]).polygonOffsetUnits]).toEqual([lo, hi, true]);
         }
-        // Chains that put two layers at one rank must separate them by at least 5 mm of height instead.
-        expect(GROUND_LAYER_Z.patchShoulder - GROUND_LAYER_Z.shoulder).toBeGreaterThanOrEqual(.0005);
+        expect(GROUND_LAYER_Z.patchShoulder - GROUND_LAYER_Z.shoulder).toBeGreaterThanOrEqual(.005);
         // Offsets are bounded: a rank above 7 would pull a flat patch more than 1.5 m in front of a wall at 300 m (near = 0.025).
         expect(Math.max(...Object.values(GROUND_LAYER))).toBeLessThanOrEqual(7);
     });
+});
+
+test('G6: mirroring a layout about either axis leaves its fingerprint unchanged', () => {
+    const layout = layoutOf('city', 11);
+    for (const [mx, my] of [[-1, 1], [1, -1], [-1, -1]]) {
+        const reflect = ({ x, y }: { x: number; y: number }) => ({ x: x * mx, y: y * my });
+        const reflected = {
+            ...layout, paths: layout.paths.map(path => ({ ...path, points: path.points.map(reflect) })),
+            water: layout.water.map(water => ({ ...water, points: water.points.map(reflect) })),
+            objects: layout.objects.map(prop => ({ ...prop, ...reflect(prop) }))
+        };
+        expect(fingerprint(reflected).signature).toBe(fingerprint(layout).signature);
+    }
+});
+
+test('size thresholds select inhabited generation, then a city plan, then rail', () => {
+    const generate = (size: number) => generateTrainingLayout({ profile: 'city', seed: 11, size });
+    expect(generate(99).paths).toHaveLength(0);
+    expect(generate(100).paths.some(path => path.kind === 'road')).toBe(true);
+    expect(generate(239).cityScheme).toBeUndefined();
+    expect(generate(240).cityScheme).toBe('span');
+    expect(generate(299).paths.some(path => path.kind === 'rail')).toBe(false);
+    expect(generate(300).paths.some(path => path.kind === 'rail')).toBe(true);
+});
+
+test.each(['field', 'markers'] as const)('%s density changes scenery and keeps the lesson markers', profile => {
+    const sparse = generateTrainingLayout({ profile, seed: 0, density: 0 });
+    const full = generateTrainingLayout({ profile, seed: 0, density: 1 });
+    expect(sparse.seed).toBe(0);
+    expect(full.objects.length - sparse.objects.length).toBeGreaterThan(50);
+    expect(full.checkpoints).toEqual(sparse.checkpoints);
+    expect(full.objects.filter(prop => prop.type === 'aruco')).toEqual(sparse.objects.filter(prop => prop.type === 'aruco'));
 });

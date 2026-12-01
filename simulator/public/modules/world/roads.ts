@@ -1,4 +1,6 @@
-import type { Point2 } from '../environment/training/geography.js';
+import { GROUND_LAYER_Z } from '../environment/ground/layers.js';
+import { distanceToPath, type Point2 } from '../environment/training/geography.js';
+import type { RoadHierarchy } from '../environment/training/world-plan.js';
 
 /*
  * Road geometry and graph. Roads are polylines that the generator lays out loosely, so this file first turns them into
@@ -6,11 +8,12 @@ import type { Point2 } from '../environment/training/geography.js';
  * become exact junction points, and loose road ends are snapped onto the road they were meant to join. The graph for the
  * emergency vehicles and the lane network for the ambient traffic (traffic.ts) are both built from that analysis.
  */
-export type RoadLike = { id: string; kind: string; points: Point2[]; width?: number };
-export type RoadGraph = { nodes: Point2[]; edges: Array<Array<{ to: number; length: number }>>; junctionNodes: number[] };
+export type RoadLike = { id: string; kind: string; points: Point2[]; width?: number; hierarchy?: RoadHierarchy };
+export type RoadGraph = { nodes: Point2[]; edges: Array<Array<{ to: number; length: number; roadId: string }>>; junctionNodes: number[] };
+export type RoutePoint = Point2 & { roadId?: string };
 
 /** A road that takes part in the network: rounded and snapped centre line with its running length. */
-export type AnalyzedRoad = { id: string; index: number; width: number; points: Point2[]; lengths: number[]; length: number; /** A ring road: its last point is its first. */ closed: boolean };
+export type AnalyzedRoad = { id: string; index: number; width: number; hierarchy?: RoadHierarchy; points: Point2[]; lengths: number[]; length: number; /** A ring road: its last point is its first. */ closed: boolean };
 /** Where a road meets a junction: `s` metres from its start; `end` is 0/1 when the road starts/ends there, -1 when it runs through. */
 export type RoadArm = { road: number; s: number; end: 0 | 1 | -1 };
 export type Junction = {
@@ -20,7 +23,7 @@ export type Junction = {
     /** Radius of the asphalt patch that covers the overlapping ribbons. */
     radius: number;
 };
-export type RoadPlan = { roads: AnalyzedRoad[]; junctions: Junction[] };
+export type RoadPlan = { roads: AnalyzedRoad[]; junctions: Junction[]; paths?: RoadLike[] };
 
 const STEP = 8;
 const FILLET_RADIUS = 7;
@@ -47,13 +50,13 @@ export function pointAlong(points: Point2[], lengths: number[], s: number): Poin
 }
 
 /** Nearest point of a polyline: its distance from the start, the distance to it and the point itself. */
-export function projectOnPolyline(points: Point2[], lengths: number[], p: Point2): { s: number; d: number; x: number; y: number } {
-    let best = { s: 0, d: Infinity, x: points[0].x, y: points[0].y };
+export function projectOnPolyline(points: Point2[], lengths: number[], p: Point2): { s: number; d: number; x: number; y: number; segment: number; t: number } {
+    let best = { s: 0, d: Infinity, x: points[0].x, y: points[0].y, segment: 1, t: 0 };
     for (let i = 1; i < points.length; i++) {
         const a = points[i - 1], b = points[i], dx = b.x - a.x, dy = b.y - a.y, sq = dx * dx + dy * dy;
         const t = sq ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / sq)) : 0;
         const x = a.x + dx * t, y = a.y + dy * t, d = Math.hypot(p.x - x, p.y - y);
-        if (d < best.d) best = { s: lengths[i - 1] + Math.sqrt(sq) * t, d, x, y };
+        if (d < best.d) best = { s: lengths[i - 1] + Math.sqrt(sq) * t, d, x, y, segment: i, t };
     }
     return best;
 }
@@ -125,17 +128,28 @@ export function analyzeRoads(paths: RoadLike[]): RoadPlan {
             points[points.length - 1] = { x: points[0].x, y: points[0].y };
         } else points = filletPolyline(raw);
         const lengths = cumulativeLengths(points);
-        roads.push({ id: path.id, index, width: path.width ?? DEFAULT_WIDTH, points, lengths, length: lengths[lengths.length - 1], closed });
+        roads.push({ id: path.id, index, width: path.width ?? DEFAULT_WIDTH, hierarchy: path.hierarchy, points, lengths, length: lengths[lengths.length - 1], closed });
     });
 
     // A road that lies on top of another one (the generator sometimes lays a link along an existing street) is the
     // same carriageway: keep the wider, longer one.
+    const follows = (r: AnalyzedRoad, s: number, p: Point2, other: AnalyzedRoad, reach: number) => {
+        const hit = projectOnPolyline(other.points, other.lengths, p);
+        if (hit.d >= reach) return false;
+        const a = pointAlong(r.points, r.lengths, s - .5), b = pointAlong(r.points, r.lengths, s + .5);
+        const u = other.points[hit.segment - 1], v = other.points[hit.segment];
+        const parallel = Math.abs((b.x - a.x) * (v.x - u.x) + (b.y - a.y) * (v.y - u.y));
+        if (parallel < Math.cos(Math.PI / 18) * dist(a, b) * dist(u, v)) return false;
+        // A continuation beyond the end of a road does not share its asphalt.
+        return (hit.t > 0 || (p.x - u.x) * (v.x - u.x) + (p.y - u.y) * (v.y - u.y) >= -1e-6)
+            && (hit.t < 1 || (p.x - v.x) * (v.x - u.x) + (p.y - v.y) * (v.y - u.y) <= 1e-6);
+    };
     const covered = (r: AnalyzedRoad, other: AnalyzedRoad) => {
         let inside = 0, total = 0;
         for (let d = 0; d <= r.length; d += 3) {
             const p = pointAlong(r.points, r.lengths, d);
             total++;
-            if (projectOnPolyline(other.points, other.lengths, p).d < Math.max(1.5, Math.min(r.width, other.width) / 2)) inside++;
+            if (follows(r, d, p, other, Math.max(1.5, Math.min(r.width, other.width) / 2))) inside++;
         }
         return total > 0 && inside / total > .85;
     };
@@ -155,8 +169,8 @@ export function analyzeRoads(paths: RoadLike[]): RoadPlan {
         const shared: boolean[] = [];
         const samples = Math.max(1, Math.ceil(r.length));
         for (let k = 0; k <= samples; k++) {
-            const p = pointAlong(r.points, r.lengths, r.length * k / samples);
-            shared.push(higher.some(o => projectOnPolyline(o.points, o.lengths, p).d < Math.max(1.5, (o.width + r.width) / 4)));
+            const s = r.length * k / samples, p = pointAlong(r.points, r.lengths, s);
+            shared.push(higher.some(o => follows(r, s, p, o, Math.max(1.5, (o.width + r.width) / 4))));
         }
         // Runs of shared samples shorter than 5 m are plain crossings and stay.
         const step = r.length / samples;
@@ -243,7 +257,7 @@ export function analyzeRoads(paths: RoadLike[]): RoadPlan {
         const widest = Math.max(...arms.map(arm => roads[arm.road].width));
         junctions.push({ x: k.x, y: k.y, arms, degree: arms.reduce((sum, arm) => sum + (arm.end < 0 ? 2 : 1), 0), radius: Math.max(widest / 2 * 1.25 + .3, ...k.members.map(m => Math.hypot(m.x - k.x, m.y - k.y) + widest / 2 + .5)) });
     }
-    const plan = { roads, junctions };
+    const plan = { roads, junctions, paths };
     cache.set(paths, plan);
     return plan;
 }
@@ -279,10 +293,10 @@ export function buildRoadGraph(paths: RoadLike[]): RoadGraph {
     const edges: RoadGraph['edges'] = [];
     const junctionNodes: number[] = [];
     const add = (p: Point2) => { nodes.push({ x: p.x, y: p.y }); edges.push([]); return nodes.length - 1; };
-    const link = (a: number, b: number) => {
+    const link = (a: number, b: number, roadId: string) => {
         const length = dist(nodes[a], nodes[b]);
-        edges[a].push({ to: b, length });
-        edges[b].push({ to: a, length });
+        edges[a].push({ to: b, length, roadId });
+        edges[b].push({ to: a, length, roadId });
     };
     plan.junctions.forEach(j => junctionNodes.push(add(j)));
     plan.roads.forEach((road, index) => {
@@ -297,9 +311,9 @@ export function buildRoadGraph(paths: RoadLike[]): RoadGraph {
             const count = Math.max(1, Math.ceil((b.s - a.s) / STEP));
             for (let k = 1; k < count; k++) {
                 const node = add(pointAlong(road.points, road.lengths, a.s + (b.s - a.s) * k / count));
-                link(previous, node); previous = node;
+                link(previous, node, road.id); previous = node;
             }
-            link(previous, b.node);
+            link(previous, b.node, road.id);
         }
     });
     return { nodes, edges, junctionNodes };
@@ -325,7 +339,7 @@ export function overpassSpans(paths: RoadLike[], bridges: OverpassLike[]): Overp
         let half = bridge.length / 2;
         if (road) for (const rail of paths.filter(p => p.kind === 'rail')) for (const hit of crossPolylines(road.points, rail.points)) {
             const along = Math.abs((hit.x - bridge.x) * ca + (hit.y - bridge.y) * sa);
-            if (along < 40) half = Math.max(half, along + (rail.width ?? 2.3) / 2 + 3.5);
+            if (along < 40) half = Math.max(half, along + (rail.width ?? 3.2) / 2 + 3.5);
         }
         // The ramps must come down before the road ends.
         let room = OVERPASS_RAMP + half;
@@ -345,6 +359,13 @@ export function overpassSpans(paths: RoadLike[], bridges: OverpassLike[]): Overp
     return out;
 }
 
+function bridgeLiftAt(bridge: OverpassLike, along: number): number {
+    const overpass = bridge.kind === 'overpass';
+    const ramp = overpass ? bridge.ramp ?? OVERPASS_RAMP : 5;
+    const t = Math.max(0, Math.min(1, (bridge.length / 2 + ramp - along) / ramp));
+    return (overpass ? overpassHeight(bridge) : .6) * t * t * (3 - 2 * t);
+}
+
 export function overpassLift(bridges: OverpassLike[], pathId: string | null, x: number, y: number): number {
     let lift = 0;
     for (const bridge of bridges) {
@@ -352,10 +373,49 @@ export function overpassLift(bridges: OverpassLike[], pathId: string | null, x: 
         const ca = Math.cos(bridge.rotation), sa = Math.sin(bridge.rotation), dx = x - bridge.x, dy = y - bridge.y;
         const along = Math.abs(dx * ca + dy * sa), across = Math.abs(-dx * sa + dy * ca);
         if (across > bridge.width / 2 + 3) continue;
-        const ramp = bridge.ramp ?? OVERPASS_RAMP, t = Math.max(0, Math.min(1, (bridge.length / 2 + ramp - along) / ramp));
-        lift = Math.max(lift, overpassHeight(bridge) * t * t * (3 - 2 * t));
+        lift = Math.max(lift, bridgeLiftAt(bridge, along));
     }
     return lift;
+}
+
+export type RoadSurfaceAt = (roadId: string, x: number, y: number) => number;
+const surfaceCache = new WeakMap<OverpassLike[], RoadSurfaceAt>();
+
+/** Elevation of the asphalt in map coordinates. Bridge ramps belong to one road and have a finite width. */
+export function roadSurfaceOf(paths: RoadLike[], bridges: OverpassLike[]): RoadSurfaceAt {
+    const cached = surfaceCache.get(bridges);
+    if (cached) return cached;
+    const byRoad = new Map<string, OverpassLike[]>();
+    for (const bridge of [...overpassSpans(paths, bridges), ...bridges.filter(b => b.kind !== 'overpass')]) {
+        let spans = byRoad.get(bridge.pathId);
+        if (!spans) byRoad.set(bridge.pathId, spans = []);
+        spans.push(bridge);
+    }
+    const drawn = byRoad.size ? analyzeRoads(paths).roads : [];
+    const strips = new Map([...byRoad.keys()].map(id => {
+        const road = drawn.filter(piece => piece.id === id);
+        return [id, road.length ? road : paths.filter(piece => piece.id === id)] as const;
+    }));
+    const at: RoadSurfaceAt = (id, x, y) => {
+        const spans = byRoad.get(id);
+        if (!spans) return GROUND_LAYER_Z.asphalt;
+        let lift = 0;
+        for (const bridge of spans) {
+            const c = Math.cos(bridge.rotation), s = Math.sin(bridge.rotation);
+            const dx = x - bridge.x, dy = y - bridge.y;
+            const height = bridgeLiftAt(bridge, Math.abs(dx * c + dy * s));
+            if (height <= lift) continue;
+            // At a skewed approach the strip can leave the bridge's frame before the end of the ramp.
+            // Check the actual ribbon there, including its shoulders.
+            const onSpan = Math.abs(-dx * s + dy * c) <= bridge.width / 2 + 3;
+            if (onSpan || strips.get(id)?.some(road => distanceToPath({ x, y }, road.points) <= (road.width ?? DEFAULT_WIDTH) / 2 + .6)) {
+                lift = height;
+            }
+        }
+        return GROUND_LAYER_Z.asphalt + lift;
+    };
+    surfaceCache.set(bridges, at);
+    return at;
 }
 
 export function nearestNode(graph: RoadGraph, p: Point2): number {
@@ -368,11 +428,12 @@ export function nearestNode(graph: RoadGraph, p: Point2): number {
 }
 
 /** Shortest drivable route between two points; null when the graph is empty or the nodes are not connected. */
-export function findRoute(graph: RoadGraph, from: Point2, to: Point2): Point2[] | null {
+export function findRoute(graph: RoadGraph, from: RoutePoint, to: RoutePoint): RoutePoint[] | null {
     const start = nearestNode(graph, from), goal = nearestNode(graph, to);
     if (start < 0 || goal < 0) return null;
     const dist = new Array(graph.nodes.length).fill(Infinity);
     const prev = new Array(graph.nodes.length).fill(-1);
+    const incoming = new Array<string | undefined>(graph.nodes.length);
     const open = new Set<number>([start]);
     dist[start] = 0;
     while (open.size) {
@@ -382,12 +443,14 @@ export function findRoute(graph: RoadGraph, from: Point2, to: Point2): Point2[] 
         if (current === goal) break;
         for (const edge of graph.edges[current]) {
             const candidate = dist[current] + edge.length;
-            if (candidate < dist[edge.to]) { dist[edge.to] = candidate; prev[edge.to] = current; open.add(edge.to); }
+            if (candidate < dist[edge.to]) { dist[edge.to] = candidate; prev[edge.to] = current; incoming[edge.to] = edge.roadId; open.add(edge.to); }
         }
     }
     if (!Number.isFinite(dist[goal])) return null;
-    const route: Point2[] = [];
-    for (let node = goal; node >= 0; node = prev[node]) route.unshift(graph.nodes[node]);
+    const route: RoutePoint[] = [];
+    for (let node = goal; node >= 0; node = prev[node]) {
+        route.unshift({ ...graph.nodes[node], roadId: incoming[node] ?? from.roadId });
+    }
     return [{ ...from }, ...route, { ...to }];
 }
 
@@ -398,7 +461,7 @@ export function routeLength(route: Point2[]): number {
 }
 
 /** Route cut short by `distance` metres from its end: crews stop beside the incident, not on top of it. */
-export function trimRoute(route: Point2[], distance: number): Point2[] {
+export function trimRoute(route: RoutePoint[], distance: number): RoutePoint[] {
     const out = route.map(point => ({ ...point }));
     let left = distance;
     while (out.length > 1 && left > 0) {
@@ -406,7 +469,7 @@ export function trimRoute(route: Point2[], distance: number): Point2[] {
         const length = Math.hypot(b.x - a.x, b.y - a.y);
         if (length > left) {
             const t = (length - left) / length;
-            out[out.length - 1] = { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
+            out[out.length - 1] = { ...b, x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
             return out;
         }
         left -= length;

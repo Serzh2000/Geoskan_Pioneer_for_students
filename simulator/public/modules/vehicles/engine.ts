@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { envGroup } from '../environment/index.js';
 import { getLinearFeatureCurve, getLinearFeatureSurfaceHeight } from '../environment/obstacles.js';
-import { VEHICLE_UNIT_NAME, type VehicleConfig } from '../environment/obstacles/vehicles.js';
+import { setCarWheelTravel, VEHICLE_UNIT_NAME, type VehicleConfig } from '../environment/obstacles/vehicles.js';
 
 /*
  * Moves cars and trains along their road / railway.
@@ -28,6 +28,8 @@ type Runtime = {
     dir: 1 | -1;
     /** Direction the train faces - fixed at start. */
     facing: 1 | -1;
+    /** Signed distance travelled in the car's forward direction, in metres. */
+    wheelTravel: number;
     /** Script override: null = follow the scene settings. */
     commanded: 'go' | 'stop' | null;
     speedOverride: number | null;
@@ -108,6 +110,7 @@ function initialRuntime(vehicle: THREE.Object3D, geometry: RouteGeometry | null)
         v: 0,
         dir: config.direction,
         facing: config.direction,
+        wheelTravel: 0,
         commanded: null,
         speedOverride: null,
         finished: false,
@@ -145,14 +148,16 @@ function advance(vehicle: THREE.Object3D, config: VehicleConfig, rt: Runtime, ge
     const target = moving ? (rt.speedOverride ?? config.speed) : 0;
     const step = config.accel * dt;
     rt.v = rt.v < target ? Math.min(target, rt.v + step) : Math.max(target, rt.v - step);
-    if (rt.v <= 0) return;
+    if (rt.v <= 0) return 0;
     if (moving) rt.started = true;
 
     const L = geometry.length;
-    let s = rt.s + rt.dir * rt.v * dt;
+    const previous = rt.s;
+    const distance = rt.dir * rt.v * dt;
+    let s = previous + distance;
     if (geometry.closed) {
         rt.s = wrapDistance(s, geometry);
-        return;
+        return distance;
     }
 
     // Open route: the lead must keep the rest of the train on the track.
@@ -169,7 +174,8 @@ function advance(vehicle: THREE.Object3D, config: VehicleConfig, rt: Runtime, ge
             rt.dir = rt.dir === 1 ? -1 : 1;
         } else if (config.mode === 'loop') {
             // Open route "по кругу": reappear at the start end.
-            s = rt.dir === 1 ? min : max;
+            rt.s = rt.dir === 1 ? min : max;
+            return (s > max ? max : min) - previous;
         } else {
             s = THREE.MathUtils.clamp(s, min, max);
             rt.finished = true;
@@ -177,6 +183,7 @@ function advance(vehicle: THREE.Object3D, config: VehicleConfig, rt: Runtime, ge
         }
     }
     rt.s = THREE.MathUtils.clamp(s, min, max);
+    return rt.s - previous;
 }
 
 // ---------------------------------------------------------------- placement
@@ -217,6 +224,7 @@ function placeUnits(vehicle: THREE.Object3D, route: THREE.Object3D, geometry: Ro
         const local = toLocal ? position.clone().applyMatrix4(toLocal) : position;
         unit.position.copy(local);
         unit.rotation.set(0, 0, Math.atan2(front.y - back.y, front.x - back.x));
+        if (vehicle.userData.vehicle.kind === 'car') setCarWheelTravel(unit, rt.wheelTravel);
     });
 }
 
@@ -233,7 +241,7 @@ export function updateVehicles(dt: number) {
         const geometry = geometryOf(route);
         if (geometry.length < 0.5) continue;
         const rt = runtimeOf(vehicle, geometry);
-        advance(vehicle, config, rt, geometry, dt);
+        rt.wheelTravel += advance(vehicle, config, rt, geometry, dt) * rt.facing;
         placeUnits(vehicle, route, geometry, rt, dt);
         vehicle.userData.vehicleState = {
             distance: rt.s,
@@ -262,17 +270,17 @@ export function stopVehicleSession() {
 /** "Сброс": back to the start positions, all script overrides cleared. */
 export function resetVehicles() {
     sessionRunning = false;
-    for (const vehicle of listVehicles()) {
-        runtimes.delete(vehicle);
-        for (const unit of unitsOf(vehicle)) delete unit.userData.worldPosition;
-    }
+    for (const vehicle of listVehicles()) resetVehicle(vehicle);
     updateVehicles(0);
 }
 
 /** Settings changed (route, start, wagons...) - re-evaluate from the start. */
 export function resetVehicle(vehicle: THREE.Object3D) {
     runtimes.delete(vehicle);
-    for (const unit of unitsOf(vehicle)) delete unit.userData.worldPosition;
+    for (const unit of unitsOf(vehicle)) {
+        delete unit.userData.worldPosition;
+        if (vehicle.userData.vehicle.kind === 'car') setCarWheelTravel(unit, 0);
+    }
 }
 
 export function commandVehicle(vehicle: THREE.Object3D, command: { go?: boolean; speed?: number }) {

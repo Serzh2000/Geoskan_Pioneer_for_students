@@ -1,24 +1,81 @@
 import * as THREE from 'three';
-import { createMissionAsset } from '../obstacles/mission-assets.js';
-import { batchStaticMeshes, flatPolygon } from './world-surfaces.js';
+import { TRAIN_CARS, createTownAsset } from '../obstacles/town-ru.js';
+import { openBoxGeometry } from './world-surfaces.js';
+import { polygonsNear, quad } from './decal-geometry.js';
+import { addPaintedPolygon, type DecalPlan, type Decal } from './decal-plan.js';
 import { GROUND_LAYER_Z, type GroundLayer } from '../ground/layers.js';
-import { yardsOf } from './yards.js';
 import { distanceToWater, trainingHeightAt } from './world-plan.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { distanceToPath } from './geography.js';
-import { createLandscapeAsset } from './landscape-assets.js';
+import { distanceToPath, insidePolygon, type Point2 } from './geography.js';
+import { addYardBatches, addYardCollider, yardBounds, type YardPlacement } from '../obstacles/yard-ru.js';
 import type { TrainingLayout } from './layout.js';
 import { addOverpasses } from './overpass.js';
 import { planLineBreak, powerPylons, powerWirePoint, WIRE_ARMS } from '../../world/incidents.js';
+import { contourInLessonReserve } from './lesson-reserve.js';
 
-export function addWorldDetails(group: THREE.Group, layout: TrainingLayout): void {
+const PLAYGROUND_LARGE: YardPlacement[] = [
+    { asset: 'Swing', x: -3.25, y: -2, angle: 0 }, { asset: 'Slide', x: 0, y: 0, angle: 0 },
+    { asset: 'Sandbox', x: 3.35, y: 1.9, angle: 0 }, { asset: 'Carousel', x: 3.35, y: -1.8, angle: 0 },
+    { asset: 'HorizontalBar', x: -3.25, y: 2.15, angle: 0 }
+];
+const PLAYGROUND_SMALL: YardPlacement[] = [
+    { asset: 'Swing', x: -1.68, y: -.84, angle: 0 }, { asset: 'Sandbox', x: 1.93, y: -.55, angle: 0 },
+    { asset: 'Slide', x: -1.29, y: 1.4, angle: Math.PI / 2 }
+];
+
+type ActivityPoint = { kind: 'swing-seat' | 'slide-entry' | 'sandbox'; x: number; y: number; z: number };
+const PLAY_POINTS: Partial<Record<YardPlacement['asset'], Array<[ActivityPoint['kind'], number, number, number]>>> = {
+    Swing: [['swing-seat', -.77, 0, .565], ['swing-seat', .77, 0, .565]],
+    Slide: [['slide-entry', 0, 2.03, 0]],
+    Sandbox: [['sandbox', .55, 0, .16]],
+    PlaygroundSet: [['slide-entry', -.155, 1.98, .068]]
+};
+
+function modelPoint(item: Point2 & { angle: number }, x: number, y: number): Point2 {
+    const c = Math.cos(item.angle), s = Math.sin(item.angle);
+    return { x: item.x + c * x - s * y, y: item.y + s * x + c * y };
+}
+
+function modelFootprint(item: YardPlacement): Point2[] {
+    const [x0, y0, , x1, y1] = yardBounds(item.asset);
+    return quad(modelPoint(item, (x0 + x1) / 2, (y0 + y1) / 2), item.angle, (x1 - x0) / 2, (y1 - y0) / 2);
+}
+
+export function planWorldDetails(group: THREE.Group, layout: TrainingLayout, plan: DecalPlan): void {
     if (!layout.paths.length) return;
     const detail = new THREE.Group(); detail.name = 'Дворы и инфраструктура'; detail.userData.collidable = false;
+    const models = new THREE.Group(); models.name = 'Уличные модели'; models.userData.collidable = false;
+    const solids = new THREE.Group(); solids.name = 'Коллизии уличных моделей';
+    const props: YardPlacement[] = [], footprints: Point2[][] = [];
+    const place = (item: YardPlacement, ground?: Decal) => {
+        const points = modelFootprint(item), limit = layout.size / 2 - .5;
+        if (!plan.clear(points) || points.some(p => Math.abs(p.x) > limit || Math.abs(p.y) > limit)
+            || plan.decals.some(d => d !== ground && d.layer !== 'fill' && polygonsNear(points, d.points, .15))
+            || footprints.some(other => polygonsNear(points, other, .35))) return false;
+        const z = ground?.z ?? trainingHeightAt(layout, item.x, item.y) + GROUND_LAYER_Z.terrain;
+        const placed = { ...item, z };
+        footprints.push(points); props.push(placed); addYardCollider(solids, placed);
+        return true;
+    };
+    const playground = (centre: Point2, angle: number, ground: Decal, items: YardPlacement[]) => {
+        const marker = new THREE.Group(); marker.name = 'Playground';
+        marker.position.set(centre.x, centre.y, ground.z); marker.rotation.z = angle;
+        // Court-local points can be transformed with the marker's world matrix.
+        const activityPoints: ActivityPoint[] = [];
+        const frame = { ...centre, angle };
+        for (const item of items) {
+            const placed = { ...item, ...modelPoint(frame, item.x, item.y), angle: angle + item.angle, z: ground.z };
+            props.push(placed); footprints.push(modelFootprint(placed)); addYardCollider(solids, placed);
+            for (const [kind, x, y, z] of PLAY_POINTS[item.asset] ?? []) {
+                activityPoints.push({ kind, ...modelPoint(item, x, y), z });
+            }
+        }
+        marker.userData.activityPoints = activityPoints;
+        models.add(marker);
+    };
     const concrete = new THREE.MeshStandardMaterial({ color: 0xb9b5a5, roughness: .95 });
     const dark = new THREE.MeshStandardMaterial({ color: 0x535e62, roughness: .85 });
     const wood = new THREE.MeshStandardMaterial({ color: 0x817456, roughness: .95 });
-    const white = new THREE.MeshStandardMaterial({ color: 0xe0ddc8, roughness: .9 });
-    const foliage = new THREE.MeshStandardMaterial({ color: 0x657b48, roughness: 1 });
     const clear = (x:number,y:number,w:number,d:number) => {
         const radius=Math.hypot(w,d)/2;
         return distanceToWater(layout,{x,y})>radius+1
@@ -28,48 +85,40 @@ export function addWorldDetails(group: THREE.Group, layout: TrainingLayout): voi
     const findPlace = (district:TrainingLayout['districts'][number],w:number,d:number) => {
         for (let y=district.y-district.depth/2+d/2+1;y<district.y+district.depth/2-d/2;y+=2)
             for(let x=district.x-district.width/2+w/2+1;x<district.x+district.width/2-w/2;x+=2)
-                if(clear(x,y,w,d)) return {x,y};
+                if (plan.clear(quad({ x, y }, 0, w / 2, d / 2))) {
+                    const ground = rect(x, y, w, d, 0x917861, 'court');
+                    if (ground) return { x, y, ground };
+                }
         return undefined;
     };
     const box = (x: number, y: number, z: number, w: number, d: number, h: number, material: THREE.Material) => {
-        const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, d, h), material);
-        mesh.position.set(x, y, z + h / 2); detail.add(mesh); return mesh;
+        if (contourInLessonReserve(quad({ x, y }, 0, w / 2, d / 2))) return;
+        plan.drawLater(() => {
+            const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, d, h), material);
+            mesh.position.set(x, y, z + h / 2); detail.add(mesh);
+        });
     };
-    const rect = (x: number, y: number, width: number, depth: number, color: number, layer: GroundLayer = 'field') => {
-        const mesh = flatPolygon([{x:x-width/2,y:y-depth/2},{x:x+width/2,y:y-depth/2},{x:x+width/2,y:y+depth/2},{x:x-width/2,y:y+depth/2}],color,GROUND_LAYER_Z[layer],layer);
-        detail.add(mesh);
-    };
+    const rect = (x: number, y: number, width: number, depth: number, color: number, layer: GroundLayer, owner?: Decal) =>
+        plan.reserve(detail, { points: quad({ x, y }, 0, width / 2, depth / 2), color, layer, pass: 'world', owner, draped: layer === 'strip' });
     for (const district of layout.districts) {
         const { x, y, width, depth, kind } = district;
         if (kind === 'farmland') {
             for (let i = 0; i < 4; i++) {
                 const px = x - width * .36 + i * width * .24, py = y - depth * .22;
                 if (distanceToWater(layout, { x:px, y:py }) < width * .13 + 2) continue;
-                rect(px,py,width*.20,depth*.48,[0x9c9456,0x7e8c4f,0xaaa27c,0x777b46][i],'field');
-                for (let row = 0; row < 8; row++) rect(px-width*.09+row*width*.025,py,.10,depth*.47,0x62633d,'yard');
+                const field = rect(px,py,width*.20,depth*.48,[0x9c9456,0x7e8c4f,0xaaa27c,0x777b46][i],'field');
+                if (field) for (let row = 0; row < 8; row++) rect(px-width*.09+row*width*.025,py,.10,depth*.47,0x62633d,'yard',field);
             }
-        } else if (kind === 'neighborhood') {
+        } else if (kind === 'neighborhood' && !layout.town) {
             rect(x,y,width,depth,0x92988a,'fill');
             // Sidewalks, a shared playground and courtyard parking.
-            rect(x,y+3.2,width,1.1,0xbfbcae,'strip'); rect(x,y-3.2,width,1.1,0xbfbcae,'strip');
-            const court=findPlace(district,7,4);
-            if(court) {
-                const courtX=court.x,courtY=court.y;
-                rect(courtX,courtY,7,4,0x917861,'court');
-                box(courtX,courtY,.03,.9,.9,1.5,wood);
-                for (const dx of [-1.8,1.8]) box(courtX+dx,courtY,.03,.15,.15,1.7,dark);
-                box(courtX,courtY,1.65,3.7,.14,.14,dark);
-            }
-            for (let slot=0;slot<6;slot++) {
-                const px=x-width*.40+slot*2.3, py=y-depth*.43;
-                if(!clear(px,py,2,3.2)) continue;
-                rect(px,py,2,3.2,0x737b7c,'parking');
-                box(px+1,py,.028,.035,3.2,.003,white);
-                if (slot % 3 === 0) {
-                    const car = createMissionAsset('Car');
-                    car.position.set(px,py,.04); car.rotation.z = Math.PI/2; detail.add(car);
-                }
-            }
+            for (const side of [-1, 1]) plan.planStrip(() => {
+                const cy = y + side * 3.2, points = quad({ x, y: cy }, 0, width / 2, .55);
+                if (plan.clear(points)) rect(x, cy, width, 1.1, 0xbfbcae, 'strip');
+            });
+            const roomy = findPlace(district, 11, 8);
+            const court = roomy ?? findPlace(district, 7, 4);
+            if (court) playground(court, 0, court.ground, roomy ? PLAYGROUND_LARGE : PLAYGROUND_SMALL);
         } else if (kind === 'industry') {
             rect(x,y,width,depth,0x939489,'fill');
             for (let i=0;i<4;i++) {
@@ -80,67 +129,102 @@ export function addWorldDetails(group: THREE.Group, layout: TrainingLayout): voi
         } else if (kind === 'park') {
             for (let i=0;i<4;i++) {
                 const bx=x-width*.32+i*width*.21, by=y-4;
-                if (!clear(bx,by,1.6,.5)) continue;
-                box(bx,by,.3,1.6,.45,.08,wood);
-                for (const dx of [-.6,.6]) box(bx+dx,by,0,.08,.3,.3,dark);
-                box(bx,by+.2,.38,1.6,.06,.4,wood);
+                if (place({ asset: 'Bench', x: bx, y: by, angle: 0 })) place({ asset: 'Trash', x: bx + 1.55, y: by, angle: 0 });
             }
         }
     }
-    // A yard is drawn only where it fits (yards.ts): clear of roads, water, neighbours and the neighbours' yards. The fence and
-    // the hedge follow the yard's own size, so nothing sticks out onto the street any more.
-    for (const yard of yardsOf(layout)) {
-        const prop = yard.prop, { x, y } = prop, r = prop.rotation ?? 0, c = Math.cos(r), s = Math.sin(r), k = yard.scale, h = 4.4 * k;
-        const world = (lx: number, ly: number) => ({ x: x + lx * c - ly * s, y: y + lx * s + ly * c });
-        detail.add(flatPolygon(yard.poly, 0x8b966c, GROUND_LAYER_Z.yard, 'yard'));
-        const part = (lx: number, ly: number, z: number, w: number, d: number, hh: number, material: THREE.Material) => {
-            const p = world(lx, ly), mesh = box(p.x, p.y, z, w, d, hh, material); mesh.rotation.z = r;
-        };
-        part(-h, 0, .03, .08, 2 * h, .6, wood); part(h, 0, .03, .08, 2 * h, .6, wood);
-        part(0, h, .03, 2 * h, .08, .6, wood);
-        if (k > .7) part(3.4 * k, 2.2 * k, .02, .7, 2.8 * k, .5, foliage);
+    for (const court of layout.town?.parcels.filter(p => p.kind === 'court') ?? []) {
+        const ground = plan.reserve(detail, { points: court.points, color: 0x917861, layer: 'court', pass: 'world' });
+        if (!ground) continue;
+        const [a, b, c] = court.points, angle = Math.atan2(b.y - a.y, b.x - a.x);
+        const centre = { x: (a.x + c.x) / 2, y: (a.y + c.y) / 2 }, frame = { ...centre, angle };
+        const width = Math.hypot(b.x - a.x, b.y - a.y), depth = Math.hypot(c.x - b.x, c.y - b.y);
+        if (width > 10 && depth > 7.5) playground(centre, angle, ground, PLAYGROUND_LARGE);
+        else if (width >= 7 && depth >= 4) playground(centre, angle, ground, PLAYGROUND_SMALL);
+        else if (width > 4 && depth > 4) playground(centre, angle, ground, [{ asset: 'PlaygroundSet', x: 0, y: 0, angle: 0 }]);
+        const transformer: YardPlacement = { asset: 'Transformer', ...modelPoint(frame, 0, depth / 2 - 1.05), angle };
+        if (modelFootprint(transformer).every(p => insidePolygon(p, court.points))) place(transformer, ground);
     }
-    addOverpasses(detail, layout);
+    const kioskDistricts = new Set<string | undefined>();
+    for (const prop of layout.objects) {
+        if (prop.type !== 'bus-stop' && prop.type !== 'bench') continue;
+        const angle = prop.rotation ?? 0, frame = { x: prop.x, y: prop.y, angle };
+        const offsets = prop.type === 'bus-stop' ? [-2.8, 3.1, -3.5] : [-1.8, 1.8, -2.4];
+        offsets.some(x => place({ asset: 'Trash', ...modelPoint(frame, x * prop.scale, .25), angle }));
+        if (prop.type === 'bus-stop' && !kioskDistricts.has(prop.districtId)) {
+            if ([-5, 5, -6.5, 6.5].some(x => place({ asset: 'Kiosk', ...modelPoint(frame, x * prop.scale, .45), angle }))) kioskDistricts.add(prop.districtId);
+        }
+    }
+    for (const district of layout.districts) {
+        if (!['neighborhood', 'center', 'suburb', 'village', 'industry'].includes(district.kind)) continue;
+        const { x, y, width, depth } = district;
+        const count = width * depth >= 1400 && (layout.seed + Math.round(x + y)) % 3 === 0 ? 2 : 1;
+        let placed = 0;
+        // Prefer the sides of the courtyard and leave the central approach clear.
+        for (const side of [-1, 1]) for (let dy = -depth / 2 + 1.4; dy <= depth / 2 - 1.4 && placed < count; dy += 2.5) {
+            if (width >= 3 && place({ asset: 'Transformer', x: x + side * (width / 2 - 1.5), y: y + dy, angle: side < 0 ? Math.PI : 0 })) placed++;
+        }
+    }
+    // Участки частных домов (забор, огород, сарай) рисует town-details.ts по yards.ts.
+    plan.drawLater(() => addOverpasses(detail, layout));
+    plan.drawLater(() => {
     for (const bridge of layout.bridges.filter(b => b.kind !== 'overpass')) {
-        const deck = new THREE.Group(); deck.position.set(bridge.x,bridge.y,0); deck.rotation.z=bridge.rotation;
+        const deck = new THREE.Group(); deck.name = 'Речной мост'; deck.position.set(bridge.x,bridge.y,0); deck.rotation.z=bridge.rotation;
         const place = (y:number,z:number,w:number,d:number,h:number) => {
             const mesh = new THREE.Mesh(new THREE.BoxGeometry(w,d,h),concrete);
             mesh.position.set(0,y,z+h/2); deck.add(mesh);
         };
         place(0,.42,bridge.length,bridge.width,.20);
-        for (const side of [-1,1]) {
-            place(side*bridge.width/2,.62,bridge.length,.12,.64);
-            for (const x of [-bridge.length/2+.6,bridge.length/2-.6]) {
-                const pier = new THREE.Mesh(new THREE.BoxGeometry(.6,bridge.width,.45),dark);
-                pier.position.set(x,0,.23); deck.add(pier);
-            }
+        for (const side of [-1,1]) place(side*bridge.width/2,.62,bridge.length,.12,.64);
+        for (const x of [-bridge.length/2+.6,bridge.length/2-.6]) {
+            const pier = new THREE.Mesh(new THREE.BoxGeometry(.6,bridge.width,.45),dark);
+            pier.position.set(x,0,.23); deck.add(pier);
         }
         detail.add(deck);
     }
+    });
     const station = layout.objects.find(p=>p.type==='station');
     if (station) {
-        const y=layout.size*.365, x=station.x;
-        box(x,y,0,28,2.6,.09,concrete);
+        // Платформа между вокзалом и путями, состав на станционном пути; при отражённой карте (layout.flip) дорога на юге.
+        const sy=layout.flip ?? 1, railY=layout.paths.find(p=>p.id==='rail-main')?.points[0].y ?? sy*layout.size*.39;
+        const sidingY=layout.paths.find(p=>p.id==='rail-siding')?.points[1].y ?? railY+sy*layout.size*.04;
+        const y=railY-sy*layout.size*.025, x=station.x;
+        plan.drawLater(() => {
+            // The top is the painted surface below, so the concrete box contributes only sides and bottom.
+            const platform = new THREE.Mesh(openBoxGeometry(28, 2.6, .09, ['+z']), concrete);
+            platform.position.set(x, y, .045); detail.add(platform);
+            addPaintedPolygon(detail, quad({ x, y }, 0, 14, 1.3), 0xb9b5a5, 'court', .09, [quad({ x, y: y - 1.1 }, 0, 13.5, .035)]);
+        });
         for (const dx of [-7,-2,3,8]) box(x+dx,y,.09,.12,.12,2.3,dark);
         box(x+.5,y,2.35,18,2.9,.13,dark);
-        box(x,y-1.1,.10,27,.07,.003,white);
         // A stationary consist makes the siding's role readable; no invisible route AI.
-        for (let i=0;i<3;i++) {
-            const train = createMissionAsset(i===0?'Locomotive':'Wagon');
-            train.position.set((layout.mirror ?? 1)*(layout.size*.18+i*5.8),layout.size*.43,.19);
-            detail.add(train);
+        // A real-scale electric train on the straight of the siding (.17–.37 of the map): cab, motor car, cab; two cars on a small map.
+        const cars = layout.size*.2 >= 66 ? ['head','car','tail'] as const : ['head','tail'] as const, m=layout.mirror ?? 1;
+        plan.drawLater(() => {
+        let along=layout.size*.17+1.5;
+        for (const kind of cars) {
+            const { length } = kind==='car' ? TRAIN_CARS.EmuCar : TRAIN_CARS.EmuHead;
+            const train = kind==='car' ? createTownAsset('EmuCar') : createTownAsset('EmuHead');
+            // The cabs look out at both ends of the consist, whichever way the map is mirrored.
+            if ((kind==='head') === (m>0)) train.rotation.z=Math.PI;
+            train.position.set(m*(along+length/2),sidingY,.19);
+            detail.add(train); along+=length+.45;
         }
+        });
     }
-    addStreetLamps(detail, layout, clear);
-    addPowerWires(detail, layout);
-    batchStaticMeshes(detail); group.add(detail);
+    plan.drawLater(() => {
+        addStreetLamps(props, solids, layout, (x, y, w, d) => clear(x, y, w, d)
+            && !footprints.some(other => polygonsNear(quad({ x, y }, 0, w / 2, d / 2), other, .1)));
+        addYardBatches(models, props);
+        addPowerWires(detail, layout);
+    });
+    group.add(detail, models, solids);
 }
 
 /** Lamps line the avenue and the town streets; they are decor, so they never block the lesson corridor. */
 /** Lamps in the whole map: merged by material with the rest of the detail layer, so they cost vertices, not draw calls. */
 const LAMP_LIMIT = 140;
-function addStreetLamps(detail: THREE.Group, layout: TrainingLayout, clear: (x: number, y: number, w: number, d: number) => boolean): void {
-    const lamp = createLandscapeAsset('StreetLamp');
+function addStreetLamps(props: YardPlacement[], solids: THREE.Group, layout: TrainingLayout, clear: (x: number, y: number, w: number, d: number) => boolean): void {
     let count = 0;
     for (const route of layout.paths.filter(p => p.kind === 'road' && p.id !== 'station-road')) {
         for (let i = 1; i < route.points.length && count < LAMP_LIMIT; i++) {
@@ -152,11 +236,11 @@ function addStreetLamps(detail: THREE.Group, layout: TrainingLayout, clear: (x: 
                 const x = a.x + Math.cos(angle) * along - Math.sin(angle) * side * (route.width / 2 + 1.1);
                 const y = a.y + Math.sin(angle) * along + Math.cos(angle) * side * (route.width / 2 + 1.1);
                 if (Math.abs(x) < 9 || !clear(x, y, .5, .5) || Math.abs(x) > layout.size / 2 - 5 || Math.abs(y) > layout.size / 2 - 5) continue;
-                const post = lamp.clone(true);
-                post.position.set(x, y, trainingHeightAt(layout, x, y));
                 // The lamp head points to -Y in the model; turn it over the carriageway.
-                post.rotation.z = side > 0 ? angle : angle + Math.PI;
-                detail.add(post); count++;
+                const lamp: YardPlacement = { asset: 'StreetLamp', x, y, angle: side > 0 ? angle : angle + Math.PI, z: trainingHeightAt(layout, x, y) };
+                if (contourInLessonReserve(modelFootprint(lamp))) continue;
+                props.push(lamp); addYardCollider(solids, lamp);
+                count++;
             }
         }
     }

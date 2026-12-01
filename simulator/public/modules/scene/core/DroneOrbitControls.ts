@@ -86,6 +86,7 @@ export class DroneOrbitControls {
     radius: number = 10;
     minRadius: number = MIN_RADIUS;
     maxRadius: number = MAX_RADIUS;
+    maxTargetDistance = MAX_TARGET_DISTANCE;
     azimuth: number = 0;
     elevation: number = Math.PI / 4;
 
@@ -142,8 +143,8 @@ export class DroneOrbitControls {
     private clampTargetToSceneBounds() {
         this.target.z = Math.max(MIN_TARGET_Z, Math.min(MAX_TARGET_Z, this.target.z));
         const planarDistance = Math.hypot(this.target.x, this.target.y);
-        if (planarDistance > MAX_TARGET_DISTANCE) {
-            const scale = MAX_TARGET_DISTANCE / planarDistance;
+        if (planarDistance > this.maxTargetDistance) {
+            const scale = this.maxTargetDistance / planarDistance;
             this.target.x *= scale;
             this.target.y *= scale;
         }

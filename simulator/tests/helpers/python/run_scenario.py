@@ -21,13 +21,17 @@ import threading
 import time as _real_time
 import types
 
-SPEED = 25.0
 TRACKED_LEDS = 4
 
 script_path, config_path = sys.argv[1], sys.argv[2]
 with open(config_path, encoding='utf-8') as f:
     config = json.load(f)
 
+# Allow at least one second of wall time for OS thread scheduling in short
+# scenarios. Longer flights keep the original 25x acceleration.
+duration = float(config.get('seconds', 30))
+SPEED = min(25.0, max(1.0, duration))
+program_started = threading.Event()
 _start = _real_time.monotonic()
 _lock = threading.RLock()
 events = []
@@ -329,7 +333,8 @@ threading.excepthook = _thread_error
 
 
 def watchdog():
-    _real_time.sleep(float(config.get('seconds', 30)) / SPEED)
+    program_started.wait()
+    _real_time.sleep(max(0.0, duration - now()) / SPEED)
     dump_and_exit(0)
 
 
@@ -339,8 +344,9 @@ code = compile(source, script_path, 'exec')
 
 # Часы — с запуска программы, а не интерпретатора: импорт numpy занимает
 # настоящую секунду, то есть десятки виртуальных.
-_start = _real_time.monotonic()
 threading.Thread(target=watchdog, daemon=True).start()
+_start = _real_time.monotonic()
+program_started.set()
 try:
     exec(code, {'__name__': '__main__'})
 except SystemExit:

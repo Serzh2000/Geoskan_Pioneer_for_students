@@ -6,6 +6,8 @@
 // Отладочная страница: все роли x позы, камера задаётся из консоли/скриншотов. Не часть приложения.
 import * as THREE from 'three';
 import { createPerson, poseNow, placePerson, giveSack, giveCuffs } from './actors.ts';
+import { PersonAccessory } from './person-accessories.ts';
+import { STRIDES } from './person-gait.ts';
 
 const ROLES = ['civilian', 'firefighter', 'police', 'worker', 'thief', 'fighter'];
 const POSES = ['idle', 'walk', 'run', 'work', 'fight', 'handsUp', 'cuffed', 'sit', 'carry', 'crouch'];
@@ -27,20 +29,23 @@ function build(opts = {}) {
     group.clear(); people.length = 0;
     const roles = opts.roles || ROLES, poses = opts.poses || POSES, gap = opts.gap || 1.6;
     roles.forEach((role, r) => poses.forEach((pose, c) => {
-        const person = createPerson(role, opts.seed ?? (r * 10 + c + 1));
+        const person = createPerson(role, opts.seed ?? (r * 10 + c + 1), { profile: opts.profile, stride: opts.stride, scale: opts.scale });
+        const accessory = role === 'civilian' && opts.accessory ? new PersonAccessory(opts.accessory) : null;
         if (role === 'thief') giveSack(person);
         if (pose === 'cuffed') giveCuffs(person);
         placePerson(person, c * gap, -r * gap, 0, opts.heading ?? 0);
-        group.add(person.root); people.push({ person, pose, role });
+        if (accessory) group.add(accessory.root);
+        group.add(person.root); people.push({ person, pose, role, accessory });
     }));
     return people.length;
 }
 function step(seconds, dt = 1 / 60) {
     const V = { walk: 1.4, run: 3.6, carry: 1.2 };
     for (let t = 0; t < seconds; t += dt) people.forEach(e => {
-        const v = window.NOMOVE ? 0 : (V[e.pose] || 0), r = e.person.root;
+        const v = window.NOMOVE ? 0 : e.pose === 'walk' ? STRIDES[e.person.stride].speed : (V[e.pose] || 0), r = e.person.root;
         if (v) { e.x = (e.x ?? r.position.x) + v * dt; placePerson(e.person, e.x, r.position.y, 0, 0); }
-        poseNow(e.person, e.pose, dt, 1);
+        poseNow(e.person, e.pose, dt, 1, e.pose === 'sit' ? .489 : undefined);
+        e.accessory?.update(e.person, () => 0, undefined, e.pose === 'sit', 0, v > 0);
     });
 }
 function cam(pos, target, fov = 40) {

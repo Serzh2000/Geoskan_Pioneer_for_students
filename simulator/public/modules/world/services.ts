@@ -1,6 +1,6 @@
 import type { Point2 } from '../environment/training/geography.js';
 import { registerService, sendMessage, SERVICE_HULLS, type MailboxMessage } from './mailbox.js';
-import { routeLength, trimRoute } from './roads.js';
+import { routeLength, trimRoute, type RoutePoint } from './roads.js';
 
 /*
  * Emergency services as mailbox endpoints. A drone writes e.g. `mailbox.send(101, "fire 40 -12")`;
@@ -16,7 +16,7 @@ export type ResponderKind = 'fire' | 'repair' | 'police';
 export type ResponderState = 'idle' | 'driving' | 'working' | 'returning';
 export type Responder = {
     kind: ResponderKind; hull: number; home: Point2; homeHeading: number; x: number; y: number; heading: number;
-    state: ResponderState; route: Point2[]; leg: number; target: Point2 | null; replyTo: number; timer: number; speed: number;
+    state: ResponderState; route: RoutePoint[]; leg: number; target: Point2 | null; replyTo: number; timer: number; speed: number;
     /** Length of the work phase in seconds and the incident being worked on (null: searching, or helping another service). */
     workTotal: number; workIncident: Incident | null; assist: boolean;
     /** Police: a suspect is in the car, being taken to the station. Cleared at the next call. */
@@ -48,7 +48,7 @@ export function createWorldServices(options: {
     incidents: Incident[];
     /** Parking place of each crew; `heading` is the way the vehicle faces when parked (out of its bay). */
     homes: Partial<Record<ResponderKind, Point2 & { heading?: number }>>;
-    route: (from: Point2, to: Point2) => Point2[] | null;
+    route: (from: RoutePoint, to: RoutePoint) => RoutePoint[] | null;
     speed?: number;
     /** True while something (a person on the crossing ahead) keeps the vehicle from moving on. */
     hold?: (responder: Responder) => boolean;
@@ -57,7 +57,7 @@ export function createWorldServices(options: {
     const emit = (event: ServiceEvent) => listeners.forEach(listener => listener(event));
     const responders: Responder[] = [];
     const unregister: Array<() => void> = [];
-    const returnRoutes = new Map<Responder, Point2[]>();
+    const returnRoutes = new Map<Responder, RoutePoint[]>();
     const speed = options.speed ?? 11;
     if (!Number.isFinite(speed) || speed <= 0) throw new Error('Service speed must be a positive finite number');
     const hullOf: Record<ResponderKind, number> = { fire: SERVICE_HULLS.fire, repair: SERVICE_HULLS.repair, police: SERVICE_HULLS.police };
