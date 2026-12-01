@@ -21,6 +21,7 @@ export interface FacadeStyle {
 const CELL = 256,
     GRID = 8,
     BAY = 32;
+export const isClassroom = (style?: FacadeStyle) => style?.id === 'classroom' || style?.id === 'classroom-blue';
 const shade = (hex: string, by: number) => {
     const rgb = parseInt(hex.slice(1), 16);
     return 'rgb(' + [16, 8, 0].map((s) => Math.max(0, Math.min(255, ((rgb >> s) & 255) + by))).join(',') + ')';
@@ -33,6 +34,7 @@ function drawCell(ctx: CanvasRenderingContext2D, style: FacadeStyle) {
     }
     rect(0, 0, CELL, CELL, style.wall);
     const industrial = ['retail', 'warehouse', 'utility'].includes(style.family);
+    const classroom = isClassroom(style);
     for (let row = 0; row < 7; row++)
         for (let col = 0; col < 8; col++) {
             const ground = row === 0,
@@ -73,6 +75,7 @@ function drawCell(ctx: CanvasRenderingContext2D, style: FacadeStyle) {
                 }
             }
             if (ground) wall = style.base;
+            if (classroom) wall = ground ? style.base : (col === 3 || col === 4) ? style.secondary : style.wall;
             if (industrial && crown) wall = style.accent;
             rect(x, y, BAY, BAY, wall);
             if (style.surface === 'brick') {
@@ -84,6 +87,12 @@ function drawCell(ctx: CanvasRenderingContext2D, style: FacadeStyle) {
                 const pitch = style.surface === 'metal' ? 4 : 16;
                 for (let j = 0; j < 32; j += pitch) rect(x + j, y, 0.8, 32, shade(wall, -13));
                 rect(x, y + 31, 32, 0.8, shade(wall, -15));
+            }
+            if (classroom) {
+                // Narrow masonry piers join the storeys. The horizontal sill band spans the bays.
+                if (col === 0 || col === 5) rect(x, y, 3, BAY, style.accent);
+                rect(x, y + 28, BAY, 2.7, ground ? shade(style.base, -17) : style.accent);
+                rect(x, y + 28, BAY, .8, shade(wall, 17));
             }
             const church = style.family === 'church',
                 school = style.family === 'education';
@@ -101,7 +110,7 @@ function drawCell(ctx: CanvasRenderingContext2D, style: FacadeStyle) {
             if (industrial && !ground) continue;
             if (church && col % 2 === 1) continue;
             const width = church ? 12 : school ? 25 : balcony || shop ? 28 : 16;
-            const height = church ? 23 : ground ? 23 : balcony ? 25 : 17;
+            const height = church ? 23 : classroom ? (ground ? 21 : 22) : ground ? 23 : balcony ? 25 : 17;
             if (style.family === 'fire' && ground && col % 2 === 0) {
                 rect(x + 2, y + 5, 28, 27, shade(style.base, -28));
                 for (let i = 0; i < 6; i++) rect(x + 4, y + 7 + i * 4, 24, 3, style.accent);
@@ -110,11 +119,14 @@ function drawCell(ctx: CanvasRenderingContext2D, style: FacadeStyle) {
             }
             const left = x + Math.floor((32 - width) / 2),
                 top = y + (shop ? 4 : 5);
+            const apartment = style.family === 'home' && !ground && !shop;
+            const bayTone = (row * 13 + col * 7 + row * col * 3) % 17;
             const pane = (px: number, py: number, pw: number, ph: number) => {
                 const grad = ctx.createLinearGradient(px, py, px + pw * 0.4, py + ph);
-                grad.addColorStop(0, shade(style.glass, 28));
-                grad.addColorStop(0.48, style.glass);
-                grad.addColorStop(1, shade(style.glass, -21));
+                const tint = apartment ? (bayTone - 8) * 3 : classroom ? (bayTone - 8) * 1.4 : 0;
+                grad.addColorStop(0, shade(style.glass, (classroom ? 46 : 28) + tint));
+                grad.addColorStop(0.48, shade(style.glass, (classroom ? 6 : 0) + tint));
+                grad.addColorStop(1, shade(style.glass, (classroom ? -12 : -21) + tint));
                 ctx.fillStyle = grad;
                 ctx.fillRect(px, py, pw, ph);
             };
@@ -131,8 +143,17 @@ function drawCell(ctx: CanvasRenderingContext2D, style: FacadeStyle) {
             rect(left - 1, top - 1, width + 2, height + 2, shade(wall, -36));
             rect(left, top, width, height, balcony ? style.accent : style.frame);
             pane(left + 1.5, top + 1.5, width - 3, height - 3);
-            rect(left + width * 0.5, top + 1, 1.3, height - 2, style.frame);
-            if (balcony || shop || school) {
+            if (apartment) {
+                rect(left + 1.5, top + 1.5, width - 3, 1.8, 'rgba(48,53,52,.28)');
+                if (bayTone % 4 === 1) {
+                    rect(left + width * .51, top + 2, width * .37, height - 4, 'rgba(224,219,199,.58)');
+                }
+            }
+            if (classroom) {
+                rect(left + width / 3, top + 1, 1.1, height - 2, style.frame);
+                rect(left + width * 2 / 3, top + 1, 1.1, height - 2, style.frame);
+            } else rect(left + width * 0.5, top + 1, 1.3, height - 2, style.frame);
+            if (balcony || shop || (school && !classroom)) {
                 rect(left + width * 0.25, top + 1, 0.9, height - 2, style.frame);
                 rect(left + width * 0.75, top + 1, 0.9, height - 2, style.frame);
             }
@@ -144,9 +165,18 @@ function drawCell(ctx: CanvasRenderingContext2D, style: FacadeStyle) {
             if (church) ctx.restore();
             rect(left - 1, top + height, width + 2, 1.4, shade(wall, 24));
         }
-    // The eighth row is reserved for a single typeset name on the primary street elevation.
+    // Narrow classroom piers use the same atlas strip reserved for signs in other tiles.
     rect(0, 0, CELL, BAY, style.accent);
-    if (style.sign) {
+    if (classroom) {
+        for (let row = 0; row < 7; row++) {
+            const x = row * BAY, wall = row === 0 ? style.base : style.wall;
+            rect(x, 0, BAY, BAY, wall);
+            if (style.surface === 'brick')
+                for (let line = 0; line < 8; line++) rect(x, line * 4, BAY, .6, shade(wall, 12));
+            rect(x, 28, BAY, 2.7, row === 0 ? shade(style.base, -17) : style.accent);
+            rect(x, 28, BAY, .8, shade(wall, 17));
+        }
+    } else if (style.sign) {
         ctx.font = 'bold 23px Arial, sans-serif';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
@@ -198,11 +228,13 @@ export function facadeMaterial(styles: FacadeStyle[]) {
                 sub = vec2(clamp(coord.x,.005,.995), (7.0+clamp(coord.y,.025,.975))/8.0);
                 scale.x = 1.0/8.0;
             }
+            if (mode > 6.5)
+                sub = vec2(row + clamp(fract(coord.x),.025,.975), 7.0 + clamp(fract(coord.y),.025,.975))/8.0;
             vec2 cell = vec2(mod(vFacadeInfo.x,8.0),7.0-floor(vFacadeInfo.x/8.0));
             diffuseColor *= textureGrad(map,(cell+sub)/8.0,dFdx(coord)*scale,dFdy(coord)*scale);
         `
             );
     };
-    mat.customProgramCacheKey = () => 'kudrovo-facade-atlas-v2';
+    mat.customProgramCacheKey = () => 'kudrovo-facade-atlas-v3';
     return mat;
 }

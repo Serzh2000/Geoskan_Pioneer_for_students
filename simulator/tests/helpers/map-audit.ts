@@ -5,7 +5,7 @@
 import type { TrainingLayout, TrainingProp } from '../../public/modules/environment/training/layout.js';
 import { distanceToRect, footprintRect } from '../../public/modules/environment/training/settlement-policy.js';
 import { distanceToPath, insidePolygon, nearestOnPath, segmentCrossing, type Point2 } from '../../public/modules/environment/training/geography.js';
-import { distanceToWater, type WorldPath } from '../../public/modules/environment/training/world-plan.js';
+import { distanceToWater, trainingHeightAt, type WorldPath } from '../../public/modules/environment/training/world-plan.js';
 import { LESSON_BOX } from '../../public/modules/environment/training/road-network.js';
 import { yardsOf } from '../../public/modules/environment/training/yards.js';
 import { blockEntrancePoints } from '../../public/modules/environment/training/town-frontage.js';
@@ -291,9 +291,9 @@ export function all(layout: TrainingLayout): Violations {
  * разворотных кругов не выше 1.5 см над базовым уровнем, иначе склон перекрывает асфальт (разрыв/«ступенька» на стыке слоёв).
  */
 export function terrainViolations(layout: TrainingLayout): Violations {
-    const out: Violations = { terrainOverRoad: [], terrainEdge: [] };
+    const out: Violations = { terrainOverRoad: [], terrainEdge: [], groundContact: [] };
     const mesh = buildTerrain(layout), pos = mesh.geometry.attributes.position, res = Math.round(Math.sqrt(pos.count)) - 1, half = layout.size / 2, step = layout.size / res;
-    const z = (ix: number, iy: number) => pos.getZ(iy * (res + 1) + ix) - .006;
+    const z = (ix: number, iy: number) => pos.getZ(iy * (res + 1) + ix) - GROUND_LAYER_Z.terrain;
     const at = (x: number, y: number): number => {
         const ix = Math.max(0, Math.min(res - 1, Math.floor((x + half) / step))), iy = Math.max(0, Math.min(res - 1, Math.floor((half - y) / step)));
         const u = (x + half) / step - ix, v = (half - y) / step - iy;   // u to the east, v to the south; cell corners (ix,iy) NW .. (ix+1,iy+1) SE
@@ -312,6 +312,10 @@ export function terrainViolations(layout: TrainingLayout): Violations {
         }
     }
     for (let t = -half; t <= half; t += 10) for (const [x, y] of [[t, half], [t, -half], [half, t], [-half, t]]) if (Math.abs(at(x, y)) > 1e-6) { out.terrainEdge.push(`${x},${y}`); break; }
+    for (const prop of layout.objects) {
+        const gap = trainingHeightAt(layout, prop.x, prop.y) - at(prop.x, prop.y);
+        if (Math.abs(gap) > .001) out.groundContact.push(`${prop.type}@${prop.x.toFixed(1)},${prop.y.toFixed(1)} ${gap.toFixed(3)} m`);
+    }
     mesh.geometry.dispose();
     return out;
 }

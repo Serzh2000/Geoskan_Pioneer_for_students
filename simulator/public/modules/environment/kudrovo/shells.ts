@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { inside, TILE, type Bounds, type XY, type Rings, type SpatialGrid, type Solid } from './spatial.js';
-import type { FacadeStyle } from './facade-atlas.js';
+import { isClassroom, type FacadeStyle } from './facade-atlas.js';
 import { addRoofDetails } from './roof-details.js';
 import type { resolveHeights } from './plan.js';
 import { IndexedLandscape } from './tiles.js';
@@ -172,6 +172,8 @@ export function shells(
                 if (house.shop && style?.family === 'home') mode = 3;
                 if (style?.layout === 'accent-base') mode = 4;
                 if (style?.layout === 'paired-towers') mode = 5 + (seed % 2);
+                // Thin returns and low spandrels do not have room for a classroom window.
+                if (style && isClassroom(style) && (length < style.bay * .7 || height < 1.9)) mode = 7;
                 wall(batch, a, b, bottom, top, tint, bays, v0, v0 + floors, index, v0 + floors, seed % 5, mode);
             }
         }

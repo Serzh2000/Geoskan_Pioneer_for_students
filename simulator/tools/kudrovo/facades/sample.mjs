@@ -17,9 +17,30 @@ function inside([x, y], rings) {
         }
     return hit;
 }
+
+function schoolSiteFacade(b, t, centre, points, schoolSites, parts) {
+    if (b.kind !== 'yes') return;
+    if (t.amenity === 'school' || t['building:use'] === 'school') return 'default';
+    // School sites can contain substations, sheds and other independent structures.
+    if (['amenity', 'shop', 'office', 'power', 'man_made', 'industrial', 'leisure', 'sport', 'building:use'].some(k => t[k])) return;
+    const multiStorey = (part) => part && (part.levels >= 2 || part.height >= 6);
+    if (!multiStorey(b) && !b.sections?.some(s => multiStorey(parts.get(s.part)))) return;
+    let twiceArea = 0;
+    for (const ring of b.rings)
+        for (let i = 1; i < ring.length; i++) {
+            const [a, c] = ring[i-1], [x, y] = ring[i];
+            twiceArea += a * y - x * c;
+        }
+    if (Math.abs(twiceArea) / 2 < 600) return;
+    if (schoolSites.some(z => inside(centre, z.rings) &&
+        points.filter(p => inside(p, z.rings)).length >= points.length * .9)) return 'site';
+}
+
 export function stock(plan, raw) {
     const tags = new Map(raw.elements.map((e) => [e.type[0] + e.id, e.tags || {}]));
     const zones = plan.zones.filter((z) => z.kind === 'residential' && z.name);
+    const schoolSites = plan.zones.filter(z => z.kind === 'school');
+    const parts = new Map(plan.parts.map(p => [p.id, p]));
     return plan.buildings.map((b) => {
         const t = tags.get(b.id) || {},
             points = b.rings.flat(),
@@ -31,6 +52,7 @@ export function stock(plan, raw) {
         const residential =
             ['apartments', 'dormitory', 'residential', 'house'].includes(b.kind) ||
             (b.kind === 'yes' && Number(b.levels) >= 6 && !t.amenity && !t.office);
+        const classroomSource = schoolSiteFacade(b, t, centre, points, schoolSites, parts);
         const zone =
             residential &&
             zones.find(
@@ -45,6 +67,7 @@ export function stock(plan, raw) {
             number: t['addr:housenumber'],
             complex: zone?.name ?? t['building:name'] ?? null,
             residential,
+            ...(classroomSource && { classroomSource }),
             levels: b.levels,
             centre,
             width: w,

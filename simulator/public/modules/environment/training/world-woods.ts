@@ -2,7 +2,7 @@ import { distanceToPath, insidePolygon, pointAtLength, polylineLength } from './
 import type { Ctx } from './world-context.js';
 import { plotDepth } from './yards.js';
 import type { Settlement } from './world-env.js';
-import { trainingHeightAt, type Landform } from './world-plan.js';
+import { terrainDesignHeight, type Landform } from './world-plan.js';
 import { BLOCK_SPECS, HOUSE_SPECS } from '../obstacles/buildings/city-specs.js';
 import { TRAINING_TREE_BOUNDS, trainingTreeStretch } from '../obstacles/trees-ru.js';
 import { distanceToRect, footprintRect } from './settlement-policy.js';
@@ -30,7 +30,7 @@ export function plantWorld(ctx: Ctx, settlements: Settlement[], hills: Landform[
         if (!block && !house) return [];
         const angle = o.rotation ?? 0;
         const rect = block ?? { x: o.x, y: o.y, hw: house!.width / 2 + .4, hd: house!.depth / 2 + .7, c: Math.cos(angle), s: Math.sin(angle) };
-        const spec = BLOCK_SPECS[o.variant ?? 0], base = trainingHeightAt(layout, o.x, o.y);
+        const spec = BLOCK_SPECS[o.variant ?? 0], base = terrainDesignHeight(layout, o.x, o.y);
         const height = house ? house.floors * 3 + 1.5 : (o.floors ?? spec.minFloors) * spec.floorHeight + 2;
         return [{ rect, base, top: base + height, radius: Math.hypot(rect.hw, rect.hd) }];
     });
@@ -44,7 +44,7 @@ export function plantWorld(ctx: Ctx, settlements: Settlement[], hills: Landform[
             if (plant.x < facade.rect.x - limit || plant.x > facade.rect.x + limit
                 || plant.y < facade.rect.y - limit || plant.y > facade.rect.y + limit) continue;
             if (distanceToRect(facade.rect, plant) >= reach) continue;
-            base ??= trainingHeightAt(layout, plant.x, plant.y);
+            base ??= terrainDesignHeight(layout, plant.x, plant.y);
             if (base + bounds.low * stretch < facade.top && base + bounds.high * stretch > facade.base) return false;
         }
         return ctx.add(plant, gap);

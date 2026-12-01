@@ -1,0 +1,574 @@
+{
+  "date": "2026-12-01",
+  "baselineMaterials": "0b05a02",
+  "routeProtocol": {
+    "viewport": [
+      1100,
+      760
+    ],
+    "warmupFrames": 50,
+    "sampledIntervals": 250,
+    "cameraMode": "free/fly",
+    "order": [
+      "before",
+      "after",
+      "after",
+      "before"
+    ],
+    "routes": {
+      "street50m": {
+        "eye": [
+          1015,
+          1064,
+          50
+        ],
+        "lookAt": [
+          915,
+          960,
+          18
+        ],
+        "stepXY": [
+          -0.14,
+          -0.15
+        ]
+      },
+      "trees3.8m": {
+        "eye": [
+          717.8,
+          -400.1,
+          3.8
+        ],
+        "lookAt": [
+          728,
+          -422.3,
+          2.4
+        ],
+        "stepXY": [
+          0.012,
+          -0.026
+        ]
+      }
+    }
+  },
+  "runs": [
+    {
+      "route": "street50m",
+      "materials": "before",
+      "run": 1,
+      "capturedUTC": "2026-12-01T17:29:58.118Z",
+      "profiles": [
+        {
+          "mode": "medium",
+          "z": 50,
+          "frames": 250,
+          "fps": 58.10440198917275,
+          "p50": 16.700000047683716,
+          "p95": 19,
+          "calls": {
+            "median": 108,
+            "p95": 117
+          },
+          "triangles": {
+            "median": 189603,
+            "p95": 191964
+          },
+          "width": 1038,
+          "height": 712,
+          "textures": 217
+        },
+        {
+          "mode": "low",
+          "z": 50,
+          "frames": 250,
+          "fps": 59.9880023995201,
+          "p50": 16.700000047683716,
+          "p95": 19,
+          "calls": {
+            "median": 78,
+            "p95": 83
+          },
+          "triangles": {
+            "median": 184669,
+            "p95": 187961
+          },
+          "width": 882,
+          "height": 605,
+          "textures": 217
+        }
+      ]
+    },
+    {
+      "route": "street50m",
+      "materials": "after",
+      "run": 1,
+      "capturedUTC": "2026-12-01T17:30:19.733Z",
+      "profiles": [
+        {
+          "mode": "medium",
+          "z": 50,
+          "frames": 250,
+          "fps": 58.8359887972976,
+          "p50": 16.700000047683716,
+          "p95": 18.899999976158142,
+          "calls": {
+            "median": 107,
+            "p95": 113
+          },
+          "triangles": {
+            "median": 189603,
+            "p95": 196985
+          },
+          "width": 1038,
+          "height": 712,
+          "textures": 218
+        },
+        {
+          "mode": "low",
+          "z": 50,
+          "frames": 250,
+          "fps": 59.99088138671576,
+          "p50": 16.600000023841858,
+          "p95": 19.100000023841858,
+          "calls": {
+            "median": 78,
+            "p95": 85
+          },
+          "triangles": {
+            "median": 184671,
+            "p95": 195343
+          },
+          "width": 882,
+          "height": 605,
+          "textures": 218
+        }
+      ]
+    },
+    {
+      "route": "street50m",
+      "materials": "after",
+      "run": 2,
+      "capturedUTC": "2026-12-01T17:30:42.218Z",
+      "profiles": [
+        {
+          "mode": "medium",
+          "z": 50,
+          "frames": 250,
+          "fps": 58.386659814989926,
+          "p50": 16.699999928474426,
+          "p95": 19.199999928474426,
+          "calls": {
+            "median": 107,
+            "p95": 113
+          },
+          "triangles": {
+            "median": 189603,
+            "p95": 197004
+          },
+          "width": 1038,
+          "height": 712,
+          "textures": 218
+        },
+        {
+          "mode": "low",
+          "z": 50,
+          "frames": 250,
+          "fps": 59.953476102887215,
+          "p50": 16.700000047683716,
+          "p95": 19,
+          "calls": {
+            "median": 78,
+            "p95": 85
+          },
+          "triangles": {
+            "median": 184671,
+            "p95": 195343
+          },
+          "width": 882,
+          "height": 605,
+          "textures": 218
+        }
+      ]
+    },
+    {
+      "route": "street50m",
+      "materials": "before",
+      "run": 2,
+      "capturedUTC": "2026-12-01T17:31:01.696Z",
+      "profiles": [
+        {
+          "mode": "medium",
+          "z": 50,
+          "frames": 250,
+          "fps": 58.876171635154385,
+          "p50": 16.600000023841858,
+          "p95": 19.90000009536743,
+          "calls": {
+            "median": 107,
+            "p95": 113
+          },
+          "triangles": {
+            "median": 189603,
+            "p95": 196545
+          },
+          "width": 1038,
+          "height": 712,
+          "textures": 217
+        },
+        {
+          "mode": "low",
+          "z": 50,
+          "frames": 250,
+          "fps": 59.99952000486992,
+          "p50": 16.700000047683716,
+          "p95": 18.899999976158142,
+          "calls": {
+            "median": 78,
+            "p95": 82
+          },
+          "triangles": {
+            "median": 184671,
+            "p95": 188943
+          },
+          "width": 882,
+          "height": 605,
+          "textures": 217
+        }
+      ]
+    },
+    {
+      "route": "trees3.8m",
+      "materials": "before",
+      "run": 1,
+      "capturedUTC": "2026-12-01T17:31:56.592Z",
+      "profiles": [
+        {
+          "mode": "medium",
+          "z": 3.8,
+          "frames": 250,
+          "fps": 60.01536393282339,
+          "p50": 16.699999928474426,
+          "p95": 19,
+          "calls": {
+            "median": 96,
+            "p95": 97
+          },
+          "triangles": {
+            "median": 198351,
+            "p95": 204385
+          },
+          "width": 1038,
+          "height": 712,
+          "textures": 217
+        },
+        {
+          "mode": "low",
+          "z": 3.8,
+          "frames": 250,
+          "fps": 59.78715771852206,
+          "p50": 16.600000023841858,
+          "p95": 19.100000023841858,
+          "calls": {
+            "median": 71,
+            "p95": 72
+          },
+          "triangles": {
+            "median": 196960,
+            "p95": 202994
+          },
+          "width": 882,
+          "height": 605,
+          "textures": 217
+        }
+      ]
+    },
+    {
+      "route": "trees3.8m",
+      "materials": "after",
+      "run": 1,
+      "capturedUTC": "2026-12-01T17:32:19.275Z",
+      "profiles": [
+        {
+          "mode": "medium",
+          "z": 3.8,
+          "frames": 250,
+          "fps": 59.985123690354506,
+          "p50": 16.799999952316284,
+          "p95": 19.799999952316284,
+          "calls": {
+            "median": 96,
+            "p95": 96
+          },
+          "triangles": {
+            "median": 198599,
+            "p95": 198599
+          },
+          "width": 1038,
+          "height": 712,
+          "textures": 218
+        },
+        {
+          "mode": "low",
+          "z": 3.8,
+          "frames": 250,
+          "fps": 60.01248259534965,
+          "p50": 16.700000047683716,
+          "p95": 18.799999952316284,
+          "calls": {
+            "median": 71,
+            "p95": 72
+          },
+          "triangles": {
+            "median": 196960,
+            "p95": 202994
+          },
+          "width": 882,
+          "height": 605,
+          "textures": 218
+        }
+      ]
+    },
+    {
+      "route": "trees3.8m",
+      "materials": "after",
+      "run": 2,
+      "capturedUTC": "2026-12-01T17:32:39.215Z",
+      "profiles": [
+        {
+          "mode": "medium",
+          "z": 3.8,
+          "frames": 250,
+          "fps": 59.97073428269951,
+          "p50": 16.699999928474426,
+          "p95": 19.5,
+          "calls": {
+            "median": 96,
+            "p95": 97
+          },
+          "triangles": {
+            "median": 198351,
+            "p95": 204385
+          },
+          "width": 1038,
+          "height": 712,
+          "textures": 218
+        },
+        {
+          "mode": "low",
+          "z": 3.8,
+          "frames": 250,
+          "fps": 59.96354216567704,
+          "p50": 16.600000023841858,
+          "p95": 19.200000047683716,
+          "calls": {
+            "median": 71,
+            "p95": 71
+          },
+          "triangles": {
+            "median": 196960,
+            "p95": 196960
+          },
+          "width": 882,
+          "height": 605,
+          "textures": 218
+        }
+      ]
+    },
+    {
+      "route": "trees3.8m",
+      "materials": "before",
+      "run": 2,
+      "capturedUTC": "2026-12-01T17:33:34.892Z",
+      "profiles": [
+        {
+          "mode": "medium",
+          "z": 3.8,
+          "frames": 250,
+          "fps": 60.01536393282339,
+          "p50": 16.5,
+          "p95": 18.899999976158142,
+          "calls": {
+            "median": 96,
+            "p95": 97
+          },
+          "triangles": {
+            "median": 198351,
+            "p95": 204385
+          },
+          "width": 1038,
+          "height": 712,
+          "textures": 217
+        },
+        {
+          "mode": "low",
+          "z": 3.8,
+          "frames": 250,
+          "fps": 59.96498045107345,
+          "p50": 16.700000047683716,
+          "p95": 18.600000023841858,
+          "calls": {
+            "median": 71,
+            "p95": 72
+          },
+          "triangles": {
+            "median": 196960,
+            "p95": 202994
+          },
+          "width": 882,
+          "height": 605,
+          "textures": 217
+        }
+      ]
+    }
+  ],
+  "gpu": "ANGLE (Intel, Intel(R) UHD Graphics (0x000046A3) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+  "browserVersion": "159.0.8154.6",
+  "staticCaptures": [
+    {
+      "view": "street-1",
+      "eye": [
+        668.8896089858218,
+        623.2469377370876,
+        30
+      ],
+      "lookAt": [
+        671.3,
+        650.6,
+        0
+      ],
+      "before": {
+        "calls": 46,
+        "triangles": 108954
+      },
+      "after": {
+        "calls": 46,
+        "triangles": 108954
+      }
+    },
+    {
+      "view": "street-6",
+      "eye": [
+        830.1269894572608,
+        48.52307542347849,
+        30
+      ],
+      "lookAt": [
+        845.9,
+        71,
+        0
+      ],
+      "before": {
+        "calls": 36,
+        "triangles": 85333
+      },
+      "after": {
+        "calls": 36,
+        "triangles": 85333
+      }
+    },
+    {
+      "view": "paving_stones-0",
+      "eye": [
+        737.4,
+        93.89999999999998,
+        3.8
+      ],
+      "lookAt": [
+        734.3,
+        70.39999999999998,
+        2.4
+      ],
+      "before": {
+        "calls": 195,
+        "triangles": 178670
+      },
+      "after": {
+        "calls": 195,
+        "triangles": 178670
+      }
+    },
+    {
+      "view": "asphalt-1",
+      "eye": [
+        1027.9,
+        -440.79999999999995,
+        3.8
+      ],
+      "lookAt": [
+        998.3,
+        -437.6,
+        2.4
+      ],
+      "before": {
+        "calls": 188,
+        "triangles": 135699
+      },
+      "after": {
+        "calls": 188,
+        "triangles": 135699
+      }
+    },
+    {
+      "view": "asphalt-2",
+      "eye": [
+        717.8,
+        -400.1,
+        3.8
+      ],
+      "lookAt": [
+        728,
+        -422.29999999999995,
+        2.4
+      ],
+      "before": {
+        "calls": 111,
+        "triangles": 205483
+      },
+      "after": {
+        "calls": 111,
+        "triangles": 205483
+      }
+    },
+    {
+      "view": "bricks-3",
+      "eye": [
+        861.8,
+        -144.10000000000002,
+        3.8
+      ],
+      "lookAt": [
+        840.1,
+        -163.5,
+        2.4
+      ],
+      "before": {
+        "calls": 168,
+        "triangles": 148852
+      },
+      "after": {
+        "calls": 168,
+        "triangles": 148852
+      }
+    },
+    {
+      "view": "bricks-4",
+      "eye": [
+        839.5,
+        17.5,
+        3.8
+      ],
+      "lookAt": [
+        856.8,
+        -25.399999999999977,
+        2.4
+      ],
+      "before": {
+        "calls": 138,
+        "triangles": 117737
+      },
+      "after": {
+        "calls": 138,
+        "triangles": 117737
+      }
+    }
+  ]
+}

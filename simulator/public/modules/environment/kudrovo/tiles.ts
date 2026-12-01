@@ -3,6 +3,7 @@ import { SpatialGrid, TILE, type Bounds } from './spatial.js';
 
 /** Root raycast owns recursive dispatch so a downward sensor only reaches its current cell. */
 export class IndexedLandscape extends THREE.Group {
+    updateStreetWalkers?: (time: number, worldEye: THREE.Vector3, tier?: number) => void;
     private readonly targets = new SpatialGrid<THREE.Object3D>(TILE);
     addSurface(object: THREE.Object3D, bounds: Bounds) {
         this.add(object);

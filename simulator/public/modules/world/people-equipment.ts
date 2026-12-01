@@ -82,7 +82,7 @@ export class MobileEquipment {
         this.root.visible = false;
     }
 
-    update(person: Person, ped: Pedestrian, ground: Ground, lod: number) {
+    update(person: Person, ped: { pace: number; day?: Pick<NonNullable<Pedestrian['day']>, 'gearPose' | 'mounted' | 'rest'> }, ground: Ground, lod: number, idlePhase = 0) {
         const day = ped.day!, gear = day.gearPose!;
         const kind = this.kind, dog = isDog(kind);
         const z = ground(gear.x, gear.y);
@@ -102,12 +102,17 @@ export class MobileEquipment {
                 paw.position.z = peoplePivots[name].position[2];
                 if (lod === 0) {
                     paw.localToWorld(pose.fromArray(contact));
+                    this.root.parent?.worldToLocal(pose);
                     paw.position.z += ground(pose.x, pose.y) - pose.z +
                         (moving && phase > .6 ? .045 * Math.sin((phase - .60) / .4 * Math.PI) : 0);
                 }
             }
-            this.parts.get(kind + '_Head')!.rotation.y = day.rest && day.rest > 0 ? .34 : 0;
-            this.parts.get(kind + '_Tail')!.rotation.z = .29 * Math.sin(gear.distance * 10);
+            const sniffing = THREE.MathUtils.clamp(day.rest ?? 0, 0, 1);
+            const head = this.parts.get(kind + '_Head')!;
+            head.rotation.y = sniffing * (.34 + .045 * Math.sin(idlePhase * 3.8));
+            head.rotation.z = sniffing * .11 * Math.sin(idlePhase * 1.8);
+            this.parts.get(kind + '_Tail')!.rotation.z = .29 * Math.sin(gear.distance * 10) +
+                sniffing * .12 * Math.sin(idlePhase * 4.2);
             this.updateLeash(person, spec.leashLength, lod === 0);
             return;
         }
@@ -127,7 +132,7 @@ export class MobileEquipment {
         if (lod !== 0) return;
         for (const [i, side] of ['R', 'L'].entries()) {
             if (!day.mounted && i > 0) continue;
-            const hand = peopleGrips[kind][side];
+            const hand = peopleGrips[kind][day.mounted ? side : 'L'];
             reach(person, i, steering.localToWorld(pose.fromArray(hand.position)));
         }
         if (!day.mounted) return;

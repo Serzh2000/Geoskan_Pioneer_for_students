@@ -1,11 +1,10 @@
 import * as THREE from 'three';
-import kit from '../../../assets/models/props/trees-ru-v2.mesh.json';
-import {propGeometry} from './street-props.js';
+import { cityTint } from './season.js';
+import { treeGeometry, treeMaterial, type Species } from './foliage.js';
 import type {IndexedLandscape} from './tiles.js';
 import {distanceSquared,extent,inside,SpatialGrid,TILE,type Solid,type XY,type Rings} from './spatial.js';
 import type {Plan} from './plan.js';
 
-type Species='Birch'|'Maple'|'Pine'|'Spruce';
 type Source='mapped'|'row'|'avenue'|'park'|'forest'|'lawn';
 type Tree={x:number;y:number;scale:number;angle:number;species:Species};
 function noise(x:number,y:number,salt:number){
@@ -66,7 +65,7 @@ export function addTrees(root:IndexedLandscape,plan:Plan,grid:SpatialGrid<Solid>
             place(x,y,src,seed);num+=counts[src]-before;
         }
     }
-    const geo=new Map<Species,THREE.BufferGeometry>(),mat=new THREE.MeshLambertMaterial({vertexColors:true});
+    const geo=new Map<Species,THREE.BufferGeometry>(),mat=treeMaterial();
     // A single low-poly crown batch per tile replaces leaf and bark geometries at a distance.
     const crown=new THREE.BufferGeometry(),verts:number[]=[],faces:number[]=[];
     for(const rot of [0,Math.PI/2]){
@@ -75,6 +74,14 @@ export function addTrees(root:IndexedLandscape,plan:Plan,grid:SpatialGrid<Solid>
     }
     crown.setAttribute('position',new THREE.Float32BufferAttribute(verts,3));crown.setIndex(faces);crown.computeBoundingSphere();
     const farMat=new THREE.MeshBasicMaterial({side:THREE.DoubleSide});
+    farMat.onBeforeCompile = shader => {
+        shader.uniforms.leafTint = cityTint('crown');
+        shader.uniforms.needleTint = cityTint('conifer');
+        shader.fragmentShader = 'uniform vec4 leafTint, needleTint;\n' + shader.fragmentShader.replace('#include <color_fragment>',
+            `#include <color_fragment>
+            vec4 crownTint = diffuseColor.r - diffuseColor.b > .04 ? leafTint : needleTint;
+            diffuseColor.rgb = mix(diffuseColor.rgb, crownTint.rgb, .83 * crownTint.a);`);
+    };
     const colors={Birch:'#879e68',Maple:'#728b54',Pine:'#687f67',Spruce:'#576f62'};
     const matrix=new THREE.Matrix4(),size=new THREE.Vector3(),color=new THREE.Color();
     for(const tile of byTile.values()){
@@ -83,7 +90,7 @@ export function addTrees(root:IndexedLandscape,plan:Plan,grid:SpatialGrid<Solid>
         crowns.computeBoundingSphere();far.add(crowns);
         for(const species of Object.keys(colors) as Species[]){
             const trees=tile.trees.filter(t=>t.species===species);if(!trees.length)continue;
-            let g=geo.get(species);if(!g){g=propGeometry(kit,species);geo.set(species,g);}
+            let g=geo.get(species);if(!g){g=treeGeometry(species);geo.set(species,g);}
             const mesh=new THREE.InstancedMesh(g,mat,trees.length);
             trees.forEach((t,i)=>{
                 matrix.makeRotationZ(t.angle).scale(size.setScalar(t.scale)).setPosition(t.x-tile.x,t.y-tile.y,0);mesh.setMatrixAt(i,matrix);

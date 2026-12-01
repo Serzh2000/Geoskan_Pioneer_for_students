@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { clipPolygon, polygonBounds } from './decal-geometry.js';
 import { grassTexture, TILE_GRASS } from '../ground/surface-textures.js';
 import { GROUND_LAYER_Z, applyGroundLayer } from '../ground/layers.js';
-import { trainingHeightAt } from './world-plan.js';
+import { trainingHeightGrid } from './world-plan.js';
 import type { TrainingLayout } from './layout.js';
 import { WaterProbe, type Box, type Point2 } from './geography.js';
 
@@ -105,12 +105,12 @@ export function* terrainTriangles(terrain: TerrainMesh, points: Point2[]): Gener
 }
 
 export function buildTerrain(layout: TrainingLayout): THREE.Mesh<THREE.PlaneGeometry> {
-    const resolution = Math.ceil(layout.size / (layout.landforms.length ? 4 : 12)), probe = new WaterProbe(layout.water, layout.size);
-    const geometry = new THREE.PlaneGeometry(layout.size, layout.size, resolution, resolution);
+    const { segments, heights } = trainingHeightGrid(layout), probe = new WaterProbe(layout.water, layout.size);
+    const geometry = new THREE.PlaneGeometry(layout.size, layout.size, segments, segments);
     const position = geometry.attributes.position, uv = geometry.attributes.uv, colors = new Float32Array(position.count * 3), c = new THREE.Color();
     const repeat = layout.size / TILE_GRASS;
     for (let i = 0; i < position.count; i++) {
-        const x = position.getX(i), y = position.getY(i), height = trainingHeightAt(layout, x, y);
+        const x = position.getX(i), y = position.getY(i), height = heights[i];
         position.setZ(i, height + GROUND_LAYER_Z.terrain);
         groundColor(layout, x, y, height, probe.distance({ x, y }, 3.5), c); colors[i * 3] = c.r; colors[i * 3 + 1] = c.g; colors[i * 3 + 2] = c.b;
         uv.setXY(i, uv.getX(i) * repeat, uv.getY(i) * repeat);

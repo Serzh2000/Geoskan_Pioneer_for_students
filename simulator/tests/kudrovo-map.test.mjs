@@ -1,12 +1,61 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
-import { convert } from '../tools/kudrovo/convert.mjs';
+import { convert, noFootTraffic, permitsTwoWayCars } from '../tools/kudrovo/convert.mjs';
 import { origin, project, surface } from '../tools/kudrovo/geometry.mjs';
+import { applyPublicPlaces } from '../tools/kudrovo/shopfronts.mjs';
+import { residentialEntranceCounts } from '../tools/kudrovo/entrances.mjs';
+import { assignFacades } from '../tools/kudrovo/facades/assign.mjs';
 
 const read = (name) => readFileSync(new URL(name, import.meta.url));
 const dir = '../public/assets/maps/kudrovo/';
 const json = read(dir + 'kudrovo-plan.json');
 const plan = JSON.parse(json);
+
+test('a substantial multi-storey school-site shell uses classroom windows without reclassifying ancillary buildings', () => {
+    const rect = (x, y, w, h) => [[[x,y],[x+w,y],[x+w,y+h],[x,y+h],[x,y]]];
+    const shell = { kind: 'yes', rings: rect(4,4,36,24), sections:[{part:'w1'}] };
+    const buildings = [
+        { ...shell, id:'w2' }, { ...shell, id:'w3' }, { ...shell, id:'w4', kind:'service' },
+        { ...shell, id:'w5', sections:[], levels:1 }, { ...shell, id:'w6', rings:rect(4,4,5,5) },
+        { ...shell, id:'w7', rings:rect(94,94,36,24) }, { ...shell, id:'w8', rings:rect(120,4,36,24) }
+    ];
+    const synthetic = { buildings, parts:[{id:'w1',levels:3}], roads:[], water:[],
+        zones:[{kind:'school',rings:rect(0,0,100,100)}] };
+    assignFacades(synthetic, { elements:[{type:'way',id:3,tags:{power:'substation'}},
+        {type:'way',id:8,tags:{'building:use':'school'}}] });
+    expect(buildings.map(b => b.style)).toEqual(['classroom','utility','utility','utility','utility','utility','classroom']);
+    expect(buildings[0].styleFrom).toBe('site');
+    expect(buildings[0].kind).toBe('yes');
+});
+
+test('residential counts require explicit home or staircase tags and aggregate individual tags only once', () => {
+    const data = {
+        buildings: [{ id: 'a', kind: 'apartments', entrances: 4 }, { id: 'b', kind: 'yes', style: 'homes', entrances: 2 },
+            { id: 'c', kind: 'house', entrances: 1 }, { id: 'd', kind: 'office', entrances: 1 }],
+        facadeStyles: [{ id: 'homes', family: 'home' }]
+    };
+    const nodes = new Map([['a', new Set([1, 2, 3, 4])], ['b', new Set([4, 5])], ['c', new Set([6])], ['d', new Set([7])]]);
+    const kinds = new Map([[1, 'shop'], [2, 'main'], [3, 'staircase'], [4, 'service'], [5, 'home'], [6, 'yes'], [7, 'home']]);
+    expect(residentialEntranceCounts(data, nodes, kinds)).toEqual({
+        total: 6, tags: { shop: 1, main: 1, staircase: 1, service: 1, home: 1, yes: 1 }
+    });
+    expect(data.buildings.map(b => b.residentialEntrances)).toEqual([1, 1, undefined, undefined]);
+    expect(data.buildings.map(b => b.entrances)).toEqual([4, 2, 1, 1]);
+});
+
+test('ordinary traffic requires public motor access in both directions; foot access has its own override', () => {
+    const street = { highway: 'residential' };
+    expect(permitsTwoWayCars(street)).toBe(true);
+    for (const restriction of [
+        { highway: 'footway' }, { highway: 'service' }, { oneway: '-1' }, { junction: 'roundabout' },
+        { motor_vehicle: 'no' }, { indoor: 'yes' }, { access: 'customers' }, { 'motorcar:forward': 'no' },
+        { 'access:conditional': 'no @ (something)' }
+    ]) expect(permitsTwoWayCars({ ...street, ...restriction })).toBe(false);
+    expect(permitsTwoWayCars({ ...street, access: 'no', motorcar: 'yes' })).toBe(true);
+    expect(noFootTraffic({ access: 'private', foot: 'yes' })).toBe(false);
+    expect(noFootTraffic({ access: 'yes', foot: 'permit' })).toBe(true);
+    expect(noFootTraffic({ indoor: 'yes', foot: 'yes' })).toBe(true);
+});
 
 test('facade assignments use the offline palette and only direct matches count as photographed', () => {
     const references = JSON.parse(read('../tools/kudrovo/facades/references.json'));
@@ -68,7 +117,7 @@ test('a relation joins reversed ways and preserves the courtyard', () => {
 test('offline rebuild reproduces the distributed plan and compressed asset', () => {
     const rawDir = new URL('../tools/kudrovo/raw/', import.meta.url);
     const source = readdirSync(rawDir)
-        .filter((n) => n.endsWith('.json'))
+        .filter((n) => /^kudrovo-osm-\d{4}-\d\d-\d\d\.json$/.test(n))
         .sort()
         .at(-1);
     const raw = JSON.parse(readFileSync(new URL(source, rawDir)));
@@ -76,6 +125,54 @@ test('offline rebuild reproduces the distributed plan and compressed asset', () 
     const gz = read(dir + 'kudrovo-plan.json.gz');
     expect(gunzipSync(gz).equals(json)).toBe(true);
     expect(gz.length).toBeLessThan(3_000_000);
+});
+
+test('named places preserve their source, ground-floor eligibility and address-only placement', () => {
+    const points = new Map(plan.places.map(p => [p.osm,p]));
+    const fronts = new Map(plan.shops.map(p => [p.osm,p]));
+    expect(points.size).toBe(plan.places.length);
+    expect([...points.values()].every(p => p.name?.trim() && p.point.every(Number.isFinite))).toBe(true);
+    expect(new Set(plan.places.map(p => p.category))).toEqual(new Set(['retail','food','pickup','services','pharmacy','transport','sport','culture','park','civic']));
+    expect(points.get('n7141605874')).toMatchObject({ brand: 'pyaterochka', category: 'retail', streetSource: 'place' });
+    expect(points.get('n9843966885')).toMatchObject({ brand: 'wildberries', category: 'pickup', origin: 'osm' });
+    expect(points.get('operator:ozon:2596714')).toMatchObject({ brand: 'ozon', origin: 'operator', source: 'https://www.ozon.ru/geo/kudrovo/2596714/' });
+    expect(fronts.get('operator:ozon:2596714')).toMatchObject({ building: 'r6124871', display: 'plaque' });
+    for (const id of ['n1614530593','n13362662278','n13874694922','n13995593795']) {
+        expect(points.has(id)).toBe(false);
+        expect(fronts.has(id)).toBe(false);
+    }
+    const snapshot = JSON.parse(read('../tools/kudrovo/raw/kudrovo-public-places-2026-06-01.json'));
+    const upstairs = snapshot.elements.filter(e => e.tags.level && !e.tags.level.split(';').some(level => level.trim() === '0'))
+        .map(e => e.type[0] + e.id).filter(k => points.has(k));
+    expect(upstairs.length).toBeGreaterThan(10);
+    expect(upstairs.every(k => !fronts.has(k))).toBe(true);
+    expect(plan.placeCoverage.retailSnapshot).toBe(snapshot.timestamp);
+});
+
+test('the mall directory locates confirmed tenants at the venue and only signs the mall exterior', () => {
+    const mall = plan.places.find(p => p.osm === 'w27601418');
+    const tenants = plan.places.filter(p => p.venue);
+    expect(tenants.length).toBe(plan.placeCoverage.confirmedTenants);
+    expect(tenants).toEqual(expect.arrayContaining([
+        expect.objectContaining({ name: 'Ашан', kind: 'supermarket' }),
+        expect.objectContaining({ name: 'ALBIONE' }),
+        expect.objectContaining({ name: 'Синема Парк', category: 'culture' }),
+    ]));
+    for (const p of tenants) {
+        expect(p).toMatchObject({ venue: 'МЕГА Дыбенко', point: mall.point, origin: 'operator' });
+        expect(p.source).toMatch(/^https:\/\//u);
+    }
+    expect(plan.places.some(p => p.osm === 'n1610998356')).toBe(false); // Superseded Massimo Dutti point.
+    expect(plan.shops.filter(s => s.building === mall.osm).map(s => s.osm)).toEqual([mall.osm]);
+});
+
+test('a later complete city snapshot does not bring back deleted places from the older supplement', () => {
+    const updated = { snapshot: '2027-01-02T00:00:00Z', buildings: [], zones: [] };
+    const raw = { elements: [], pioneerQuery: { filters: ['shop','office','craft','tourism'] } };
+    applyPublicPlaces(updated, raw, []);
+    expect(updated.places).toEqual([]);
+    expect(updated.placeCoverage.retailSnapshot).toBe(updated.snapshot);
+    expect(updated.placeCoverage.outside).toBe(0);
 });
 
 test('streets, footprints, town boundary and snapshot extents are plausible', () => {

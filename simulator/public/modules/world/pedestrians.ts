@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import { seededRandom, type Point2 } from '../environment/training/geography.js';
 import type { TrainingLayout } from '../environment/training/layout.js';
-import { createPerson, dressPerson, placePerson, type Person, type PoseMode } from './actors.js';
-import { civilianOutfit, personSize, type BodyProfile, type PersonSize } from './person-model.js';
-import { stepLength, STRIDES, type Stride } from './person-gait.js';
+import { createPerson, dressPerson, placePerson, promoteCivilian, type PoseMode } from './actors.js';
+import { civilianOutfit, civilianSex, personSize, type BodyProfile, type PersonSize } from './person-model.js';
+import type { CivilianSex } from './person-appearance.js';
+import { briskWalk, stepLength, STRIDES, type Stride } from './person-gait.js';
 import {
     PersonAccessory, reach, STROLLER_HALF_LENGTH, STROLLER_HALF_WIDTH, STROLLER_OFFSET, strollerAhead, strollerHitsCircle,
     type Accessory, type Ground, type WheeledPose
@@ -780,12 +781,15 @@ export function createCrowdView(crowd: Crowd, ground: (x: number, y: number) => 
     const near: Array<{ i: number; distance: number }> = [];
     const owed: number[] = crowd.peds.map(() => 0);
     let season = crowd.city?.climate.season;
-    const outfitFor = (ped: Pedestrian, seed: number) =>
-        civilianOutfit(ped.profile, seed, season, ped.day?.routine === 'school', !!ped.stroller);
+    const outfitFor = (ped: Pedestrian, seed: number, sex: CivilianSex) =>
+        civilianOutfit(ped.profile, seed, season, ped.day?.routine === 'school', !!ped.stroller, sex);
     const people = crowd.peds.map(ped => {
         const seed = ped.id + 11;
-        const person: Person = createPerson('civilian', seed, { profile: ped.profile, stride: ped.stride, scale: 1, outfit: outfitFor(ped, seed) });
-        const accessory = ped.accessory ? new PersonAccessory(ped.accessory) : undefined;
+        const sex = ped.stroller && ped.profile === 'Adult' ? 'female' : civilianSex(ped.profile, seed);
+        const person = createPerson('civilian', seed, {
+            profile: ped.profile, stride: ped.stride, scale: 1, outfit: outfitFor(ped, seed, sex), sex, silhouetteOnly: true,
+        });
+        const accessory = ped.accessory ? new PersonAccessory(ped.accessory, seed) : undefined;
         if (accessory) group.add(accessory.root);
         const gear = ped.day?.gear ? new MobileEquipment(ped.day.gear) : undefined;
         if (gear) group.add(gear.root);
@@ -845,10 +849,13 @@ export function createCrowdView(crowd: Crowd, ground: (x: number, y: number) => 
             if (nextSeason !== season) {
                 season = nextSeason;
                 for (let i = 0; i < people.length; i++) {
-                    const view = people[i], outfit = outfitFor(crowd.peds[i], view.seed);
+                    const view = people[i], outfit = outfitFor(crowd.peds[i], view.seed, view.person.appearance!.sex);
                     if (outfit === view.person.outfit) continue;
+                    // Rebuild detailed seasonal clothing only when this resident is seen up close.
+                    view.person.silhouetteOnly = true;
                     dressPerson(view.person, outfit);
                     view.frames = prepareSilhouettes(view.person, view.seed);
+                    view.batch = null;
                     view.level = -1;
                 }
             }
@@ -860,6 +867,7 @@ export function createCrowdView(crowd: Crowd, ground: (x: number, y: number) => 
             }
             if (near.length > 12) near.sort((a, b) => a.distance - b.distance);
             for (let i = 0; i < Math.min(12, near.length); i++) full.add(near[i].i);
+            let promotions = 2;
             for (let i = 0; i < crowd.peds.length; i++) {
                 const ped = crowd.peds[i], view = people[i], { person, gait, accessory } = view;
                 const show = ped.visible && !ped.asleep;
@@ -873,7 +881,11 @@ export function createCrowdView(crowd: Crowd, ground: (x: number, y: number) => 
                     continue;
                 }
                 const d2 = focus ? (ped.x - focus.x) ** 2 + (ped.y - focus.y) ** 2 : 0;
-                const level = !focus || full.has(i) ? 0 : d2 < MIDDLE * MIDDLE ? 1 : d2 < FAR_POSE * FAR_POSE ? 2 : 3;
+                let level: 0 | 1 | 2 | 3 = !focus || full.has(i) ? 0 : d2 < MIDDLE * MIDDLE ? 1 : d2 < FAR_POSE * FAR_POSE ? 2 : 3;
+                if (level === 0 && person.silhouetteOnly) {
+                    if (promotions > 0) { promoteCivilian(person); promotions--; }
+                    else level = 1; // Keep the resident's coloured pose until the detailed mesh is ready.
+                }
                 const changed = view.level !== level;
                 const interval = level === 0 ? 0 : level === 1 ? 1 / 30 : level === 2 ? 1 / 15 : 1 / 8;
                 const bench = ped.state === 'dwell' && ped.goal?.kind === 'bench' ? ped.goal : null;
@@ -899,7 +911,7 @@ export function createCrowdView(crowd: Crowd, ground: (x: number, y: number) => 
                 if (level !== 0) {
                     if (changed || !view.batch || owed[i] + 1e-8 >= interval) {
                         placePerson(person, ped.x, ped.y, courtZ ?? ground(ped.x, ped.y), ped.heading);
-                        view.batch = instances.select(view.frames, level, phase, !riding && ped.pace > .08, seated);
+                        view.batch = instances.select(view.frames, level, phase, !riding && ped.pace > .08, seated, briskWalk(person.stride, ped.pace));
                         person.phase = phase;
                         if (accessory || ped.day) updateEquipment(ped, view, level, parked);
                         owed[i] = 0;

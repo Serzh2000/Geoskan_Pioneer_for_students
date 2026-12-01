@@ -1,0 +1,46 @@
+{
+  "observations": [
+    {
+      "osm": "n7141605874", "name": "Пятёрочка", "street": "Европейский проспект", "house": "8",
+      "source": "https://posuda.5ka.ru/shops.pdf",
+      "note": "The chain's store list identifies branch 11793. The shop node falls on the building with the same OSM street and house number."
+    },
+    {
+      "osm": "n9843966885", "name": "Wildberries", "street": "Венская улица", "house": "4 к1",
+      "source": "https://www.openstreetmap.org/node/9843966885",
+      "note": "The contributors mapped an attended shop=outpost and its address together. No operator catalogue confirmation."
+    },
+    {
+      "operatorId": "operator:ozon:2596714", "brand": "ozon", "name": "Ozon",
+      "building": "r6124871", "street": "Европейский проспект", "house": "9 к1",
+      "source": "https://www.ozon.ru/geo/kudrovo/2596714/",
+      "note": "The operator confirms the branch address. Match to the building only."
+    },
+    {
+      "osm": "n1614530593", "name": "ИКЕА", "closed": true,
+      "source": "https://assets.ctfassets.net/vy8x7x5kxmef/5fRJtGPV0zjJ5GvPuj4E2O/facca54c62e975856dc5daca317314e9/INGKA_CENTRES_SELLS_ITS_RUSSIAN_PORTFOLIO_OF_SHOPPING_CENTRES_press-release.pdf",
+      "note": "The store operator confirmed closure of all Russian IKEA stores. Suppress the old IKEA fast-food label while its source name still matches."
+    }
+  ],
+  "venues": [
+    {
+      "building": "w27601418", "name": "МЕГА Дыбенко", "reviewed": "2026-12-01",
+      "note": "The venue and retailers confirm these tenants. Coordinates denote the mall building. Other names inside this footprint in the older OSM retail layer have not been independently confirmed.",
+      "lists": [
+        { "source": "https://www.auchan.ru/storage/infopage_VDPc19bp/rules.pdf#page=14", "kind": "supermarket", "names": ["Ашан"] },
+        { "source": "https://www.sportmaster.ru/store/708/", "kind": "sports", "names": ["Спортмастер"] },
+        { "source": "https://larvij.com/shops/", "kind": "doityourself", "names": ["Дом Лента"] },
+        { "source": "https://kinoteatr.ru/raspisanie-kinoteatrov/sankt-peterburg/dybenko/", "category": "culture", "kind": "cinema", "names": ["Синема Парк"] },
+        { "source": "https://www.sela.ru/shops/saint-petersburg/000002949-sela-myega-dybenko/", "kind": "clothes", "names": ["SELA"] },
+        { "source": "https://t.me/megadybenko/3023", "names": ["MOVE", "Puma", "Incanto", "Women'secret", "Intimissimi", "Tezenis", "Лэтуаль", "Zielinski & Rozen", "Munz Store", "Rendez-Vous", "Salamander", "VIA VITTORIO", "VERY NEAT", "Снежная Королева", "Детский мир", "Acoola"] },
+        { "source": "https://t.me/megadybenko/3024", "category": "food", "kind": "fast_food", "names": ["Крошка Картошка"] },
+        { "source": "https://t.me/megadybenko/3029", "names": ["Crockid", "Gulliver", "Gustavo Gano", "OLDOS!kids", "Котофей", "Стокманн", "LC Waikiki", "ECCO", "BAON", "Colin's", "CR", "D&F", "LADY & GENTLEMAN CITY", "Lichi", "LOFT", "Marione", "Mustang", "New Yorker", "Savage", "Tom Tailor", "U.S. Polo ASSN", "Zarina", "Arny Praht", "Rieker", "Amazing Red", "BAASPLOA", "Boardriders", "Sneakerbox", "Street Beat", "SuperStep", "Calzedonia", "Defile", "Milavitsa", "TALANT jewelry", "L'Occitane", "Yves Rocher", "Gamepark", "Буквоед"] },
+        { "source": "https://t.me/megadybenko/3030", "names": ["O'STIN kids", "MAAG", "5 karmaNov", "DUB", "ECRU", "HENDERSON", "LOVE REPUBLIC", "O'STIN", "VILET", "Charuel", "Империя сумок"] },
+        { "source": "https://t.me/megadybenko/3033", "names": ["Calliope", "FunDay", "Gloria Jeans", "RE", "Armani Exchange", "befree", "Lime", "Nice&Easy", "Respect", "Mascotte", "TJ Collection", "Haier"] },
+        { "source": "https://t.me/megadybenko/3038", "category": "food", "kind": "cafe", "names": ["JOLY WOO"] },
+        { "source": "https://t.me/megadybenko/3042", "kind": "clothes", "names": ["ALBIONE"] },
+        { "source": "https://t.me/megadybenko/3274", "category": "sport", "kind": "sports_centre", "names": ["Центр развития настольного тенниса ФНТР"] }
+      ]
+    }
+  ]
+}

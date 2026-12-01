@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { fixedMapView } from './ground-overview.js';
+import { IndexedLandscape } from '../../environment/kudrovo/tiles.js';
+import { simClock } from '../../physics/sim-clock.js';
 
 /**
  * Graphics quality governor: tiers, the pure step-up/step-down decision, and the runtime that applies a tier
@@ -397,9 +399,9 @@ const mapEye = new THREE.Vector3();
 export function updateLandscapeRange(camera: THREE.Camera, scene: THREE.Scene, tier = getQualityTier()) {
     const lens = camera as THREE.PerspectiveCamera;
     if (!lens.isPerspectiveCamera) return;
-    const bounds = fixedMapView(scene)?.bounds;
+    const map = fixedMapView(scene);
     const original = previousMapFar.get(lens);
-    if (!bounds) {
+    if (!map) {
         if (original !== undefined) {
             lens.far = original;
             lens.updateProjectionMatrix();
@@ -409,6 +411,8 @@ export function updateLandscapeRange(camera: THREE.Camera, scene: THREE.Scene, t
     }
     if (original === undefined) previousMapFar.set(lens,lens.far);
     lens.getWorldPosition(mapEye);
+    if (map.root instanceof IndexedLandscape) map.root.updateStreetWalkers?.(simClock(), mapEye, tier);
+    const bounds = map.bounds;
     const dx = Math.max(0, bounds.min.x - mapEye.x, mapEye.x - bounds.max.x);
     const dy = Math.max(0, bounds.min.y - mapEye.y, mapEye.y - bounds.max.y);
     const dz = Math.max(0, bounds.min.z - mapEye.z, mapEye.z - bounds.max.z);

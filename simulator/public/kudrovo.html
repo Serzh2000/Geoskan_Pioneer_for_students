@@ -10,7 +10,11 @@
     <header><h1>Кудрово</h1><span>Ленинградская область</span></header>
     <main>
         <canvas id="map" tabindex="0" aria-label="Карта Кудрова. Стрелки перемещают карту, плюс и минус меняют масштаб, Home возвращает весь город."></canvas>
-        <div class="tools" aria-label="Масштаб карты" role="group">
+        <div id="place-finder" role="search">
+            <input id="place-search" type="search" aria-label="Найти место в Кудрово" placeholder="Найти место в Кудрово" autocomplete="off" disabled>
+            <div id="place-results" aria-live="polite" hidden></div>
+        </div>
+        <div class="tools" id="map-tools" aria-label="Масштаб карты" role="group">
             <button type="button" id="volumes" aria-pressed="false" title="Высота из OSM или по 3 м на размеченный этаж">Объём</button>
             <button type="button" id="out" aria-label="Отдалить">−</button>
             <button type="button" id="home">Весь город</button>

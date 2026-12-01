@@ -1,9 +1,11 @@
-import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
 import { trimRoadSurfaces } from './roads.mjs';
 import { assignSections } from './sections.mjs';
+import { residentialEntranceCounts } from './entrances.mjs';
 import { assignFacades } from './facades/assign.mjs';
 import {horizon} from './horizon.mjs';
-import {shopfronts} from './shopfronts.mjs';
+import { applyPublicPlaces } from './shopfronts.mjs';
 import {streetItems} from './street-items.mjs';
 import { pavement } from './pavement.mjs';
 import { preview } from './preview.mjs';
@@ -13,6 +15,18 @@ import path from 'node:path';
 import { bufferedBoundary, clip, inside, metres, origin, project, surface } from './geometry.mjs';
 
 const footways = new Set(['footway', 'path', 'steps', 'pedestrian', 'bridleway', 'cycleway']);
+const publicStreets = new Set(['secondary','tertiary','unclassified','residential','living_street']);
+const motorAccess = new Set([undefined,'yes','permissive','designated']);
+const twoWay = new Set([undefined,'no','0','false']);
+const restrictedFoot = new Set(['private','no','permit','customers','destination']);
+const vehicleBarriers = new Set(['bollard','block','gate','lift_gate','swing_gate','chain','cycle_barrier','jersey_barrier','bus_trap']);
+export function permitsTwoWayCars(tags) {
+    const access = tags.motorcar ?? tags.motor_vehicle ?? tags.vehicle ?? tags.access;
+    return publicStreets.has(tags.highway) && motorAccess.has(access) && twoWay.has(tags.oneway) &&
+        tags.junction !== 'roundabout' && tags.junction !== 'circular' && !tags.service && tags.indoor !== 'yes' &&
+        !Object.keys(tags).some(k => k.startsWith('oneway:') || k.endsWith(':conditional') || /^(motorcar|motor_vehicle|vehicle|access):(lanes|forward|backward)/.test(k));
+}
+export const noFootTraffic = (tags) => tags.indoor === 'yes' || restrictedFoot.has(tags.foot ?? tags.access);
 const widths = {
     motorway: 15,
     trunk: 15,
@@ -75,8 +89,10 @@ export function convert(raw) {
     const entrances = new Map(
         raw.elements
             .filter((e) => e.type === 'node' && e.tags?.entrance && e.tags.entrance !== 'no')
-            .map((e) => [e.id, project(e)])
+            .map((e) => [e.id, e.tags.entrance])
     );
+    const entrancesByBuilding = new Map();
+    const vehicleBlocks = new Set(raw.elements.filter(e => e.type === 'node' && vehicleBarriers.has(e.tags?.barrier)).map(e => e.id));
     const outlines = new Map(raw.elements.filter((e) => e.type === 'way').map((e) => [e.id, e]));
     // Suppress duplicate outlines only for members of a relation carrying the same feature.
     const parents = new Set();
@@ -113,6 +129,8 @@ export function convert(raw) {
                     id,
                     kind: t.highway,
                     path: footways.has(t.highway),
+                    carTraffic: permitsTwoWayCars(t) && !e.nodes?.some(n => vehicleBlocks.has(n)) || undefined,
+                    noFootTraffic: noFootTraffic(t) || undefined,
                     width,
                     surface: t.surface,
                     crossing: t.footway==='crossing' || undefined,
@@ -142,7 +160,8 @@ export function convert(raw) {
         if (!rings.length) continue;
         if (t.building || t['building:part']) {
             const memberNodes = e.nodes ?? e.members?.flatMap((m) => outlines.get(m.ref)?.nodes ?? []) ?? [];
-            const count = new Set(memberNodes.filter((n) => entrances.has(n))).size;
+            const marked = new Set(memberNodes.filter((n) => entrances.has(n)));
+            if (t.building && marked.size) entrancesByBuilding.set(id, marked);
             const record = {
                 id,
                 rings,
@@ -150,7 +169,7 @@ export function convert(raw) {
                 name: t.name,
                 levels: quantity(t['building:levels']),
                 height: quantity(t.height),
-                entrances: count || undefined,
+                entrances: marked.size || undefined,
                 minHeight:
                     quantity(t.min_height) ??
                     (quantity(t['building:min_level']) ? 3 * quantity(t['building:min_level']) : undefined),
@@ -165,11 +184,23 @@ export function convert(raw) {
     assignSections(plan);
     trimRoadSurfaces(plan);
     assignFacades(plan, raw);
+    plan.residentialEntranceSummary = residentialEntranceCounts(plan, entrancesByBuilding, entrances);
     pavement(plan,raw,mask);
     plan.streetItems=streetItems(raw,mask);
-    plan.shops=shopfronts(plan,raw);
+    applyPublicPlaces(plan,raw,mask);
     plan.horizon=horizon(raw,city,mask);
     return plan;
+}
+
+// A dev server may serve the existing map while a new one is being generated.
+async function writeAsset(dir, name, data) {
+    const staged = new URL('.' + name + '.' + randomUUID() + '.tmp', dir);
+    try {
+        await writeFile(staged, data);
+        await rename(staged, new URL(name, dir));
+    } finally {
+        await rm(staged, { force: true });
+    }
 }
 
 export async function build() {
@@ -183,10 +214,10 @@ export async function build() {
     const dir = new URL('../../public/assets/maps/kudrovo/', import.meta.url);
     const json = JSON.stringify(plan);
     await mkdir(dir, { recursive: true });
-    await writeFile(new URL('kudrovo-plan.json', dir), json);
-    await writeFile(new URL('preview.svg', dir), preview(plan));
     const gz = gzipSync(json, { level: 9 });
-    await writeFile(new URL('kudrovo-plan.json.gz', dir), gz);
+    await writeAsset(dir, 'kudrovo-plan.json', json);
+    await writeAsset(dir, 'preview.svg', preview(plan));
+    await writeAsset(dir, 'kudrovo-plan.json.gz', gz);
     console.log(
         plan.snapshot,
         'buildings',

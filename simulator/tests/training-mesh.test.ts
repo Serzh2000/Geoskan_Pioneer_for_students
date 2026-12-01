@@ -7,6 +7,7 @@ import { createStyledLandingPad } from '../public/modules/environment/obstacles/
 import { createDecalPlan } from '../public/modules/environment/training/decal-plan.js';
 import { terrainSurface } from '../public/modules/environment/training/terrain-mesh.js';
 import { planTownDetails } from '../public/modules/environment/training/town-details.js';
+import { GROUND_LAYER_Z } from '../public/modules/environment/ground/layers.js';
 
 function stats(root: THREE.Object3D) {
     let meshes = 0, triangles = 0;
@@ -25,6 +26,29 @@ beforeAll(() => {
 });
 
 describe('Training terrain meshes', () => {
+    test('rigid props, instanced trees and their collision data rest on the rendered hill triangles', () => {
+        const layout = generateTrainingLayout({ profile: 'field', size: 120, seed: 7 });
+        layout.landforms = [{ x: 36, y: 8, radius: 14, height: 12 }];
+        layout.objects = [
+            { type: 'rocks', x: 37, y: 7, scale: 1, radius: 4.59 },
+            { type: 'tree', x: 43.5, y: 5, scale: 2, radius: 1, variant: 1 }
+        ];
+        const world = createTrainingTerrain('field', 7, 120, layout);
+        const ground = world.getObjectByName('Рельеф местности')!;
+        const rocks = world.children.find(obj => obj.userData.presetSlot === 0)!;
+        const bark = world.children.find(obj => obj.userData.trainingTrees) as THREE.InstancedMesh;
+        const matrix = new THREE.Matrix4();
+        bark.getMatrixAt(0, matrix);
+        const tree = new THREE.Vector3().setFromMatrixPosition(matrix);
+        const collision = bark.userData.trainingTrees[0];
+        for (const point of [rocks.position, tree, collision]) {
+            const down = new THREE.Raycaster(new THREE.Vector3(point.x, point.y, 100), new THREE.Vector3(0, 0, -1));
+            const surface = down.intersectObject(ground, false)[0].point.z;
+            expect(point.z + GROUND_LAYER_Z.terrain).toBeCloseTo(surface, 5);
+            expect(trainingHeightAt(layout, point.x, point.y) + GROUND_LAYER_Z.terrain).toBeCloseTo(surface, 5);
+        }
+    });
+
     test('town details use seeded full-size parking and open goal frames', () => {
         const make = (seed: number) => {
             const layout = generateTrainingLayout({ profile: 'city', seed });

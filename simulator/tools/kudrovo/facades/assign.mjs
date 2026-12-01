@@ -42,6 +42,7 @@ export function assignFacades(plan, raw) {
                 style: verified.get(b.id),
                 source: photographed.has(b.id) ? 'photo' : 'default'
             };
+        if (b.classroomSource) return { style: 'classroom', source: b.classroomSource };
         const id = estates.get(normalize(b.complex));
         return id ? { style: id, source: 'complex' } : { style: typology(b), source: 'default' };
     });

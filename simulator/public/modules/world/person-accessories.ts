@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { Point2 } from '../environment/training/geography.js';
 import type { Person } from './actors.js';
 import { box, ell, material, peopleGeometry, peopleGrips, peoplePivots, strollerMount } from './person-model.js';
+import { strollerBody, strollerWheel } from './stroller-detail.js';
 
 export type Accessory = 'Stroller' | 'Cane' | 'Ball' | 'ShoppingBag' | 'ShoppingTrolley' | 'Umbrella' | 'Phone';
 export type Ground = (x: number, y: number) => number;
@@ -71,6 +72,24 @@ export function reach(person: Person, hand: number, point: THREE.Vector3) {
 }
 
 const point = V(), nextPos = V();
+
+/** Place the carried box and solve its two grips in both the detailed rig and cached silhouettes. */
+export function positionParcel(person: Person, parcel: THREE.Object3D, grip: boolean) {
+    const root = person.root, heading = root.rotation.z;
+    const bob = .014 * Math.sin(person.phase * 2);
+    parcel.scale.copy(root.scale).multiplyScalar(person.scale);
+    const forward = .32 * parcel.scale.x;
+    parcel.position.set(root.position.x + Math.cos(heading) * forward, root.position.y + Math.sin(heading) * forward,
+        root.position.z + person.size.shoulderZ + (bob - .33) * parcel.scale.z);
+    parcel.rotation.set(0, -.035, heading, 'ZYX');
+    if (grip) {
+        for (let side = 0; side < 2; side++) {
+            point.set(-.02, side ? .22 : -.22, -.125);
+            reach(person, side, parcel.localToWorld(point));
+        }
+    }
+}
+
 export class PersonAccessory {
     readonly root = new THREE.Group();
     private readonly wheels: THREE.Mesh[] = [];
@@ -82,14 +101,17 @@ export class PersonAccessory {
     private lastCycle = -1;
     planted = false;
 
-    constructor(readonly kind: Accessory) {
+    constructor(readonly kind: Accessory, seed = 0) {
         const { root, detail } = this;
         root.name = kind;
         root.userData.collidable = false;
         root.add(detail);
-        detail.add(accessoryMesh(kind));
+        const body = accessoryMesh(kind);
+        if (kind === 'Stroller') body.geometry = strollerBody(seed);
+        detail.add(body);
         for (const name of parts[kind] ?? []) {
             const part = accessoryMesh(name), pivot = peoplePivots[name];
+            if (kind === 'Stroller') part.geometry = strollerWheel(pivot.position[2]);
             part.position.fromArray(pivot.position);
             (pivot.parent === kind ? detail : detail.getObjectByName(pivot.parent!)!).add(part);
             if (!name.endsWith('Handle')) this.wheels.push(part);
@@ -100,7 +122,7 @@ export class PersonAccessory {
         root.visible = false;
     }
 
-    update(person: Person, ground: Ground, cart?: WheeledPose, parked = false, lod = 0, moving = true, wheelTravel?: number) {
+    update(person: Person, ground: Ground, cart?: WheeledPose, parked = false, lod = 0, moving = true, wheelTravel?: number, engagement = 1) {
         const { root, kind } = this, pos = person.root.position, heading = person.root.rotation.z;
         const c = Math.cos(heading), s = Math.sin(heading);
         const showGrip = lod === 0;
@@ -157,8 +179,9 @@ export class PersonAccessory {
             root.position.set(cart.x, cart.y, ground(cart.x, cart.y) + .10);
             root.rotation.set(0, person.phase, cart.heading);
         } else if (kind === 'Umbrella' || kind === 'Phone') {
-            const dx = kind === 'Umbrella' ? .19 : .29, dy = kind === 'Umbrella' ? -.18 : .12;
-            const z = kind === 'Umbrella' ? person.size.height - .28 : person.size.height - .34;
+            const dx = kind === 'Umbrella' ? .19 : .12 + .17 * engagement, dy = kind === 'Umbrella' ? -.18 : .23 - .11 * engagement;
+            const z = kind === 'Umbrella' ? person.size.height - .28 :
+                person.size.hipZ + (person.size.height - .34 - person.size.hipZ) * engagement;
             root.position.set(pos.x + dx * c - dy * s, pos.y + dx * s + dy * c, pos.z + z);
             root.rotation.set(0, kind === 'Phone' ? -.4 : 0, heading);
             if (showGrip) reach(person, kind === 'Umbrella' ? 0 : 1, root.localToWorld(point.fromArray(
@@ -181,6 +204,7 @@ export class PersonAccessory {
             if (showGrip) {
                 point.fromArray(mark.position).multiplyScalar(person.scale);
                 person.elbows[0].localToWorld(point);
+                root.parent?.worldToLocal(point);
             } else {
                 const { shoulderY, hipZ } = person.size, swing = .07 * Math.sin(person.phase);
                 point.set(pos.x + c * swing + s * shoulderY, pos.y + s * swing - c * shoulderY, pos.z + hipZ + .06);

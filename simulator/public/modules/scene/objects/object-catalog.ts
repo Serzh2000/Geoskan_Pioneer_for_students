@@ -3,6 +3,8 @@ import { droneMeshes, multiSelectedObjects, selectedObject } from '../core/scene
 import { envGroup } from '../../environment/index.js';
 import { type ScenePathPoint } from '../../environment/obstacles.js';
 import { OBJECT_TYPE } from '../../shared/object-types.js';
+import { drones } from '../../core/state.js';
+import { droneModelProfile } from '../../core/drone-models.js';
 
 export function formatPoints(points: ScenePathPoint[]) {
     return points.map((point) => `${point.x.toFixed(2)}, ${point.y.toFixed(2)}, ${point.z.toFixed(2)}`).join('\n');
@@ -102,10 +104,11 @@ function buildSceneEntry(obj: THREE.Object3D, depth: number, parentId: string, c
     // once that's active, membership in the set is what "selected" means,
     // not just the single last-clicked one that selectedObject tracks.
     const isMultiSelected = multiSelectedObjects.length > 1 && multiSelectedObjects.some((o) => o.uuid === obj.uuid);
-    let isDrone = false;
+    let droneId: string | undefined;
     for (const id in droneMeshes) {
-        if (obj === droneMeshes[id]) isDrone = true;
+        if (obj === droneMeshes[id]) { droneId = id; break; }
     }
+    const drone = droneId === undefined ? undefined : drones[droneId];
     const metaLines: string[] = [];
     if (obj.userData?.value !== undefined) metaLines.push(`Значение: ${obj.userData.value}`);
     if (obj.userData?.markerDictionaryLabel && !obj.userData?.isMarkerMap) {
@@ -131,7 +134,7 @@ function buildSceneEntry(obj: THREE.Object3D, depth: number, parentId: string, c
     return {
         id: obj.uuid,
         name: obj.name || (obj.userData?.type || obj.type),
-        label: obj.userData?.label ? String(obj.userData.label) : '',
+        label: drone?.name || (obj.userData?.label ? String(obj.userData.label) : ''),
         presetName: obj.userData?.presetName ? String(obj.userData.presetName) : '',
         depth,
         parentId,
@@ -142,7 +145,8 @@ function buildSceneEntry(obj: THREE.Object3D, depth: number, parentId: string, c
         sceneType: obj.userData?.type || obj.type,
         objectType: obj.type,
         draggable: !!obj.userData?.draggable,
-        isDrone,
+        isDrone: droneId !== undefined,
+        droneModelTitle: drone ? droneModelProfile(drone.model).title : undefined,
         selected: isMultiSelected || obj.uuid === selectedId,
         position: { x: obj.position.x, y: obj.position.y, z: obj.position.z },
         rotation: { x: obj.rotation.x, y: obj.rotation.y, z: obj.rotation.z },

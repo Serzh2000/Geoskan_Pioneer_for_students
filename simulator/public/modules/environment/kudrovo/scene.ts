@@ -14,12 +14,15 @@ import { addCourtyards } from './courtyards.js';
 import { addTrees } from './trees.js';
 import { Batches, vertex, shells } from './shells.js';
 import { extent, SpatialGrid, solidMaps, type Rings, type XY, type Solid } from './spatial.js';
+import { createStreetWalkers } from './pedestrians.js';
+import { createStreetTraffic } from './traffic.js';
+import { pedestrianNetwork } from './footpaths.js';
 import { IndexedLandscape } from './tiles.js';
 import { START, MAP_TYPE, resolveHeights, type Plan } from './plan.js';
 
 const local = ([x, y]: XY): XY => [x - START[0], y - START[1]];
 const shift = (p: Rings) => p.map((r) => r.map(local));
-function relativePlan(p: Plan): Plan {
+export function relativePlan(p: Plan): Plan {
     return {
         ...p,
         extent: shift(p.extent),
@@ -27,6 +30,7 @@ function relativePlan(p: Plan): Plan {
         trees: p.trees.map(local),
         horizon:p.horizon && {polygons:p.horizon.polygons.map(h=>({...h,rings:shift(h.rings)})),roads:p.horizon.roads.map(r=>({...r,line:r.line.map(local)}))},
         shops:p.shops?.map(s=>({...s,point:local(s.point)})),
+        places:p.places?.map(p=>({...p,point:local(p.point)})),
         treeRows:p.treeRows && shift(p.treeRows),
         streetItems:p.streetItems?.map(s=>({...s,point:local(s.point)})),
         kerbs:p.kerbs && shift(p.kerbs),
@@ -177,7 +181,8 @@ export function createKudrovo(source: Plan) {
     const styles = plan.facadeStyles ?? [];
     shells(root, sections, facadeMaterial(styles), partTops, styles, grid);
     root.userData.sectionCount = sections.length;
-    addEntrances(root, houses);
+    root.userData.housingEntrances = addEntrances(root, houses, plan.shops ?? [], sections, grid,
+        new Set(styles.filter(style => style.family === 'home').map(style => style.id)));
     root.userData.vegetation=addTrees(root,plan,grid);
     root.userData.courtyards = addCourtyards(root, plan, grid);
     const palette = new Map(styles.map((s) => [s.id, s]));
@@ -192,6 +197,15 @@ export function createKudrovo(source: Plan) {
     addShopfronts(root,plan.shops??[]);
     addLandmarks(root, landmarkStyles);
     bridgeDecks(root, plan, grid);
+    const { households, pavements } = pedestrianNetwork(plan, grid);
+    root.userData.pedestrianPaths = { park: households.filter(w => w.park).length, total: households.length,
+        pavements: pavements.length, metres: Math.round(pavements.reduce((sum, p) => sum + p.length, 0)) };
+    const updateWalkers = createStreetWalkers(root, households, undefined, pavements);
+    const updateTraffic = createStreetTraffic(root, plan.roads);
+    root.updateStreetWalkers = (time, eye, tier) => {
+        updateWalkers(time, eye, tier);
+        updateTraffic(time, eye, tier);
+    };
     const pad = createStyledLandingPad('S', '#2563eb');
     pad.position.z = 0.025;
     pad.userData.draggable = false;

@@ -19,6 +19,8 @@ export interface Building extends Area {
     levels: number | null;
     height: number | null;
     entrances?: number;
+    /** Confirmed staircase/home tags attached to this residential building. Other entrance tags are counted only in entrances. */
+    residentialEntrances?: number;
     minHeight?: number;
     roofShape?: string;
     roofHeight?: number;
@@ -32,6 +34,10 @@ export interface Road {
     id: string;
     kind: string;
     path: boolean;
+    /** Ground-level public streets on which the snapshot permits ordinary two-way car traffic. */
+    carTraffic?: boolean;
+    noFootTraffic?: boolean;
+    covered?: boolean;
     width: number;
     lines: Rings;
     surfaceLines?: Rings;
@@ -39,9 +45,23 @@ export interface Road {
     layer?: number;
     bridge?: boolean;
 }
+export interface ShopFront {
+    osm: string; building: string; point: XY; kind: string; name?: string; angle: number; width: number;
+    brand?: string; source?: string; address?: string; display?: 'plaque';
+}
+export interface PublicPlace {
+    osm: string; name: string; kind: string; point: XY;
+    category: 'retail' | 'pickup' | 'food' | 'pharmacy' | 'services' | 'sport' | 'culture' | 'park' | 'transport' | 'civic';
+    origin: 'osm' | 'operator';
+    venue?: string;
+    brand?: 'pyaterochka' | 'wildberries' | 'ozon';
+    street?: string; streetSource?: 'place' | 'building' | 'operator'; address?: string; source?: string;
+}
 export interface Plan {
+    residentialEntranceSummary?: { total: number; tags: Record<string, number> };
     horizon?:{polygons:{kind:'building'|'wood'|'field';height:number;rings:Rings}[];roads:{line:XY[];width:number}[]};
-    shops?:{osm:string;building:string;point:XY;kind:string;name?:string;angle:number;width:number}[];
+    shops?: ShopFront[];
+    places?: PublicPlace[];
     streetItems?:{point:XY;kind:'lamp'|'signal'|'stop'|'bench'|'bin'|'bike'|'bollard'}[];
     kerbs?:Rings;
     roadMarks?:{point:XY;kind:string;angle:number;width:number}[];

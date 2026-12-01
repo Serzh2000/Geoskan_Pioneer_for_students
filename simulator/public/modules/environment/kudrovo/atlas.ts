@@ -1,33 +1,9 @@
-import { buildVolumes, groundScale, paintVolumes, type Footprint } from './volumes.js';
+import { buildVolumes, groundScale, paintVolumes } from './volumes.js';
+import type { Plan } from './plan.js';
+import { atlasPlaces, findPlaces, type AtlasPlace } from './atlas-places.js';
 
 type Point = [number, number];
 type Paths = Point[][];
-interface Area {
-    kind: string;
-    rings: Paths;
-    name?: string;
-}
-interface Road {
-    kind: string;
-    width: number;
-    lines: Paths;
-    path: boolean;
-    street?: number;
-    layer?: number;
-    bridge?: boolean;
-}
-interface Plan {
-    version: number;
-    snapshot: string;
-    boundary: Paths;
-    extent: Paths;
-    streets: string[];
-    trees: Point[];
-    buildings: (Area & Footprint)[];
-    zones: Area[];
-    roads: Road[];
-    water: { rings?: Paths; lines?: Paths; width?: number }[];
-}
 type Bounds = [number, number, number, number];
 type Feature = { path: Path2D; bounds: Bounds; fill?: string; stroke?: string; width: number };
 const canvas = document.querySelector<HTMLCanvasElement>('#map')!;
@@ -40,6 +16,9 @@ const zoomIn = button('in'),
     home = button('home'),
     retry = button('retry');
 const volumeButton = button('volumes');
+const search = document.querySelector<HTMLInputElement>('#place-search')!;
+const results = document.querySelector<HTMLElement>('#place-results')!;
+let places: AtlasPlace[] = [], selected: AtlasPlace | undefined;
 let oblique = false,
     volumes: ReturnType<typeof buildVolumes> | undefined;
 const verticalScale = () => (oblique ? groundScale : 1);
@@ -90,6 +69,7 @@ function feature(lines: Paths, fill?: string, stroke?: string, width = 1): Featu
 }
 
 function prepare(p: Plan) {
+    places = atlasPlaces(p);
     const ground = feature(p.extent, '#eeeede');
     extent = ground.bounds;
     features = [ground];
@@ -181,6 +161,30 @@ function draw() {
     ctx.fillStyle = '#39483e';
     const used = new Set<string>(),
         taken: Bounds[] = [];
+    const mapBox = canvas.getBoundingClientRect();
+    for (const id of ['map-tools', 'place-finder']) {
+        const box = document.getElementById(id)!.getBoundingClientRect();
+        taken.push([box.left - mapBox.left - 4, box.top - mapBox.top - 4, box.right - mapBox.left + 4, box.bottom - mapBox.top + 4]);
+    }
+    for (const place of selected ? [selected, ...places] : places) {
+        if (place !== selected && zoom < place.zoom) continue;
+        const lx = w / 2 + (place.point[0] - x) * s, ly = h / 2 - (place.point[1] - y) * sy;
+        if (lx < 4 || lx > w - 4 || ly < 16 || ly > h - 15) continue;
+        ctx.font = (place === selected ? 'bold ' : '') + '12px "Segoe UI", sans-serif';
+        const width = Math.min(w - 18, ctx.measureText(place.label).width);
+        const tx = Math.min(w - width - 5, Math.max(5, lx + 7));
+        const box: Bounds = [Math.min(lx - 4, tx) - 2, ly - 11, Math.max(lx + 4, tx + width) + 4, ly + 8];
+        if (taken.some(([a,b,c,d]) => box[2] >= a && box[0] <= c && box[3] >= b && box[1] <= d)) continue;
+        taken.push(box);
+        ctx.fillStyle = place.colour;
+        ctx.beginPath(); ctx.arc(lx, ly, place === selected ? 4.7 : 3.2, 0, Math.PI * 2);
+        ctx.strokeStyle = '#fffdf5'; ctx.lineWidth = 2.5; ctx.stroke(); ctx.fill();
+        ctx.textAlign = 'left'; ctx.lineWidth = 4;
+        ctx.strokeText(place.label, tx, ly + 4, width);
+        ctx.fillText(place.label, tx, ly + 4, width);
+    }
+    ctx.font = '12px "Segoe UI", sans-serif'; ctx.textAlign = 'center';
+    ctx.fillStyle = '#39483e'; ctx.strokeStyle = '#f5f4e9'; ctx.lineWidth = 3;
     for (const label of labels) {
         if (used.has(label.name) || label.length * s < 60) continue;
         const lx = w / 2 + (label.point[0] - x) * s,
@@ -205,6 +209,8 @@ const redraw = () => {
 };
 function reset() {
     if (!plan) return;
+    selected = undefined;
+    search.value = ''; results.hidden = true;
     zoom = 1;
     x = (extent[0] + extent[2]) / 2;
     y = (extent[1] + extent[3]) / 2;
@@ -231,6 +237,32 @@ function magnify(factor: number, dx = 0, dy = 0) {
 zoomIn.onclick = () => magnify(2);
 zoomOut.onclick = () => magnify(0.5);
 home.onclick = reset;
+function showMatches() {
+    const query = search.value.trim();
+    results.replaceChildren();
+    results.hidden = !query;
+    if (!query) { selected = undefined; redraw(); return; }
+    for (const place of findPlaces(places, query).slice(0, 10)) {
+        const option = document.createElement('button');
+        option.type = 'button';
+        option.textContent = place.name + (place.detail ? ' · ' + place.detail : '');
+        option.onclick = () => {
+            selected = place; x = place.point[0]; y = place.point[1]; zoom = Math.max(8, zoom);
+            search.value = place.name; results.hidden = true; canvas.focus(); redraw();
+        };
+        results.append(option);
+    }
+    if (!results.childElementCount) results.textContent = 'Совпадений в снимке карты нет';
+    redraw();
+}
+search.addEventListener('input', showMatches);
+search.addEventListener('keydown', e => {
+    if (e.key === 'Enter' && !results.hidden) results.querySelector('button')?.click();
+    if (e.key === 'ArrowDown') { e.preventDefault(); results.querySelector('button')?.focus(); }
+});
+document.querySelector('#place-finder')!.addEventListener('keydown', e => {
+    if ((e as KeyboardEvent).key === 'Escape') { results.hidden = true; search.focus(); redraw(); }
+});
 volumeButton.onclick = () => {
     if (!plan) return;
     oblique = !oblique;
@@ -319,7 +351,7 @@ async function load() {
         draw();
         document.querySelector('#date')!.textContent =
             'Снимок ' + new Intl.DateTimeFormat('ru', { timeZone: 'UTC' }).format(new Date(next.snapshot));
-        home.disabled = volumeButton.disabled = false;
+        home.disabled = volumeButton.disabled = search.disabled = false;
         status.hidden = true;
     } catch {
         plan = undefined;

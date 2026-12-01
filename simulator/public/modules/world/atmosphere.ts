@@ -1,8 +1,10 @@
 import * as THREE from 'three';
 import { camera, scene } from '../scene/core/scene-init.js';
-import { activeTrainingTerrain } from '../environment/index.js';
+import { activeSceneLandscape } from '../environment/index.js';
+import { fixedMapView } from '../scene/core/ground-overview.js';
+import { atmosphereState as state, persistAtmosphere as save, replaceAtmosphere } from './atmosphere-settings.js';
 import {
-    DEFAULT_ATMOSPHERE, landscapeFogDensity, mixColor, normalizeHour, sanitizeAtmosphere, seasonLook, sunAt, weatherLook,
+    landscapeFogDensity, mixColor, normalizeHour, sanitizeAtmosphere, seasonLook, sunAt, weatherLook,
     type AtmosphereState, type Season, type Weather
 } from './atmosphere-model.js';
 
@@ -12,11 +14,9 @@ import {
  * the scene; the plain laboratory keeps the look of the chosen theme. State is shared through get/set/subscribe so
  * the viewport control and any script can drive it.
  */
-const STORAGE_KEY = 'geoskan_atmosphere_v1';
 const DAY_SECONDS = 240;                      // one full day while the clock runs by itself
 const GLOW_MATERIALS = /^(Окно|DarkGlass|Glass|GreenGlass|LampLens)$/;
 
-let state: AtmosphereState = load();
 const listeners = new Set<(state: AtmosphereState) => void>();
 let started = false;
 let appliedTerrain: THREE.Object3D | null = null;
@@ -26,12 +26,6 @@ type LightBase = { intensity: number; color: number };
 const lightBase = new WeakMap<THREE.Light, LightBase>();
 const sceneBase = { background: null as THREE.Color | null, fog: null as number | null, fogDensity: 0 };
 
-function load(): AtmosphereState {
-    try { const raw = localStorage.getItem(STORAGE_KEY); if (raw) return sanitizeAtmosphere(JSON.parse(raw)); } catch { /* private mode */ }
-    return { ...DEFAULT_ATMOSPHERE };
-}
-function save() { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch { /* ignore */ } }
-
 export function getAtmosphere(): AtmosphereState { return { ...state }; }
 export function subscribeAtmosphere(listener: (state: AtmosphereState) => void): () => void {
     listeners.add(listener);
@@ -40,7 +34,7 @@ export function subscribeAtmosphere(listener: (state: AtmosphereState) => void):
 export function setAtmosphere(patch: Partial<AtmosphereState>): void {
     const next = sanitizeAtmosphere({ ...state, ...patch });
     const seasonChanged = next.season !== state.season;
-    state = next;
+    replaceAtmosphere(next);
     save();
     if (seasonChanged) appliedTerrain = null;     // re-colour the ground and trees
     apply();
@@ -49,15 +43,19 @@ export function setAtmosphere(patch: Partial<AtmosphereState>): void {
 
 // ------------------------------------------------------------------ lights, sky, fog
 
-function sceneLights(): { sun: THREE.DirectionalLight | null; others: THREE.Light[] } {
+function sceneLights(wholeScene: boolean): { sun: THREE.DirectionalLight | null; others: THREE.Light[] } {
     let sun: THREE.DirectionalLight | null = null;
     const others: THREE.Light[] = [];
-    scene.traverse(node => {
+    const collect = (node: THREE.Object3D) => {
         const light = node as THREE.Light;
         if (!light.isLight) return;
         if ((light as THREE.DirectionalLight).isDirectionalLight && light.castShadow) sun = light as THREE.DirectionalLight;
         else others.push(light);
-    });
+    };
+    // City illumination is supplied by the top-level lights in setupLights.
+    // A clock tick should not visit the geometry of every apartment block.
+    if (wholeScene) scene.traverse(collect);
+    else scene.children.forEach(collect);
     return { sun, others };
 }
 
@@ -67,8 +65,8 @@ function remember(light: THREE.Light) {
 
 let moon: THREE.DirectionalLight | null = null;
 
-function applySky(active: boolean) {
-    const { sun, others } = sceneLights();
+function applySky(active: boolean, cityReach = 0) {
+    const { sun, others } = sceneLights(!cityReach);
     if (!sceneBase.background && scene.background instanceof THREE.Color) {
         sceneBase.background = scene.background.clone();
     }
@@ -80,7 +78,7 @@ function applySky(active: boolean) {
 
     if (!active) {
         // Back to the laboratory: original intensities, theme background and fog.
-        if (sun) { const b = lightBase.get(sun)!; sun.intensity = b.intensity; sun.color.setHex(b.color); sun.position.set(-6, -4, 12); }
+        if (sun) { const b = lightBase.get(sun)!; sun.intensity = b.intensity; sun.color.setHex(b.color); sun.position.set(-6, -4, 12).multiplyScalar(Math.max(1, cityReach / 30)); }
         others.forEach(light => { const b = lightBase.get(light)!; light.intensity = b.intensity; light.color.setHex(b.color); });
         if (moon) moon.visible = false;
         return;
@@ -90,13 +88,14 @@ function applySky(active: boolean) {
     const weather = weatherLook(state.weather, state.season);
     const winter = state.season === 'winter';
     if (sun) {
-        const distance = 120;
+        const distance = Math.max(120, cityReach);
         sun.position.set(sky.direction[0] * distance, sky.direction[1] * distance, sky.direction[2] * distance);
         sun.color.setHex(sky.sunColor);
         sun.intensity = sky.sunIntensity * weather.sunScale * (winter ? .85 : 1);
         // The training map is far wider than the lab arena: let the shadow follow it.
-        sun.shadow.camera.left = -70; sun.shadow.camera.right = 70; sun.shadow.camera.top = 70; sun.shadow.camera.bottom = -70;
-        sun.shadow.camera.far = 400; sun.shadow.camera.updateProjectionMatrix();
+        const spread = Math.max(70, cityReach * .75);
+        Object.assign(sun.shadow.camera, { left: -spread, right: spread, top: spread, bottom: -spread, far: Math.max(400, cityReach * 3) });
+        sun.shadow.camera.updateProjectionMatrix();
     }
     if (!moon) {
         moon = new THREE.DirectionalLight(0x9db4ff, 0);
@@ -157,7 +156,7 @@ const trunkOrLeaf = new WeakMap<THREE.Material, { base: number; kind: 'leaf' | '
 
 function greenish(color: THREE.Color) { return color.g > color.r * 1.05 && color.g > color.b * 1.05; }
 
-function applySeason(group: THREE.Group) {
+function applySeason(group: THREE.Object3D) {
     const look = seasonLook(state.season);
     group.traverse(node => {
         if (node.userData?.trainingGround) {
@@ -293,24 +292,28 @@ function animateWeather(dt: number) {
 // ------------------------------------------------------------------ orchestration
 
 export function apply(): void {
-    const ground = activeTrainingTerrain();
-    const active = Boolean(ground);
+    const ground = activeSceneLandscape();
     const clock = state.mode === 'clock';
-    if (!active) {
+    if (!ground) {
         applySky(false); restoreSky();
         if (weatherGroup) weatherGroup.visible = false;
         appliedTerrain = null;
         return;
     }
-    if (clock) applySky(true); else { applySky(false); restoreSky(); }
+    const cityReach = ground.userData.worldBounds ? fixedMapView(scene)?.reach ?? 0 : 0;
+    if (clock) applySky(true, cityReach); else { applySky(false, cityReach); restoreSky(); }
     const look = weatherLook(state.weather, state.season);
     // Use the same extent-aware haze as the environment; a fixed density hides a distant overview.
     if (scene.fog instanceof THREE.FogExp2) {
-        scene.fog.density = landscapeFogDensity(Number(ground!.userData.trainingLayout?.size)) * (clock ? look.fogScale : 1);
+        scene.fog.density = landscapeFogDensity(cityReach || Number(ground.userData.trainingLayout?.size)) * (clock ? look.fogScale : 1);
     }
     if (camera.far < 1800) { camera.far = 1800; camera.updateProjectionMatrix(); }
-    applyNightGlow(ground!, clock ? sunAt(state.hour).night : 0, look.greyAmount);
-    if (appliedTerrain !== ground) { applySeason(ground!); appliedTerrain = ground; }
+    // The fixed city has baked ground tiles and facades. They use their own materials.
+    if (!ground.userData.worldBounds || ground.userData.trainingLayout) {
+        applyNightGlow(ground, clock ? sunAt(state.hour).night : 0, look.greyAmount);
+        if (appliedTerrain !== ground) applySeason(ground);
+    }
+    appliedTerrain = ground;
     applyWeather(true);
 }
 
@@ -318,10 +321,10 @@ function frame(now: number) {
     requestAnimationFrame(frame);
     const dt = Math.min(.1, (now - (lastFrame || now)) / 1000);
     lastFrame = now;
-    const ground = activeTrainingTerrain();
+    const ground = activeSceneLandscape();
     if (ground !== appliedTerrain) apply();          // a new map was built: colour it for the current season
     if (state.auto && ground && state.mode === 'clock') {
-        state = { ...state, hour: normalizeHour(state.hour + dt * 24 / DAY_SECONDS) };
+        replaceAtmosphere({ ...state, hour: normalizeHour(state.hour + dt * 24 / DAY_SECONDS) });
         // Re-lighting walks the whole scene (glowing windows), so do it a few times a second, not every frame.
         pendingSince += dt;
         if (pendingSince >= .2) {

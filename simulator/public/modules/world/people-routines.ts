@@ -5,6 +5,7 @@ import type { Transit } from './transit.js';
 import type { PointOfInterest, WalkNet } from './walknet.js';
 import { SWING_TOP } from './people-places.js';
 import { clipWalkStep } from './pedestrian-obstacles.js';
+import { angleDiff, turnToward, TURN_RATE } from './walkers.js';
 
 export type CityClimate = Pick<AtmosphereState, 'hour' | 'mode' | 'season' | 'weather'>;
 export type Routine = 'school' | 'shop' | 'gas' | 'play' | 'stroller' | 'visit' | 'dog' | 'social' | 'jog' | 'bus' | 'resident';
@@ -15,7 +16,7 @@ type Venue = Extract<PointOfInterest, { owner?: number }>;
 type Activity = { key: string; site: Play; target: Point2; elapsed: number; duration: number; index: number; started?: boolean;
     descending?: boolean; kick?: { from: Point2; to: Point2; at: number } };
 type Door = { goal: Venue; phase: 'enter' | 'inside' | 'leave'; time: number; cancelled?: boolean };
-type Party = { members: Pedestrian[]; goal?: PointOfInterest };
+type Party = { members: Pedestrian[]; goal?: PointOfInterest; waitUntil?: number };
 type CrossingUse = { zone: number; members: Pedestrian[]; entered: Set<number> };
 export type Resident = {
     routine: Routine;
@@ -122,10 +123,10 @@ export class CityPeople {
             const from = this.net.nodes[p.path[0]], members = [p];
             for (const other of available) {
                 if (other === p || other.day!.party || other.day!.routine !== day.routine ||
-                    this.net.nodes[other.path[0]].component !== from.component || dist(other, p) > 35 ||
+                    this.net.nodes[other.path[0]].component !== from.component || dist(other, p) > (day.routine === 'social' ? 100 : 35) ||
                     (day.routine === 'school' && other.day!.venue?.node !== day.venue?.node)) continue;
                 members.push(other);
-                if (members.length >= (day.routine === 'visit' || day.routine === 'stroller' ? 2 : 3)) break;
+                if (members.length >= (day.routine === 'school' ? 3 : 2)) break;
             }
             if (members.length >= 2) {
                 const party: Party = { members };
@@ -167,6 +168,25 @@ export class CityPeople {
                 goal.node !== from && this.transit!.stops.has(goal.stop));
         }
         const pool = this.places.get(this.net.nodes[from].component) ?? [];
+        if (routine === 'social' && party && this.climate.mode === 'clock') {
+            if (this.climate.hour < 17 || this.climate.hour >= 22) {
+                party.goal = undefined;
+                party.waitUntil = undefined;
+                day.loop = undefined;
+                return home;
+            }
+            const companion = party.members.find(member => member !== p)!;
+            if (party.goal?.node === from) {
+                party.waitUntil ??= this.time + 50;
+                if (dist(companion, p) > 2.4 && this.time < party.waitUntil) return party.goal;
+                party.waitUntil = undefined;
+            }
+            if (!party.goal) {
+                const scenic = pool.filter(place => place.kind === 'park' && place.scenic && place.node !== from);
+                party.goal = scenic.sort((a, b) => dist(a, p) + dist(a, companion) - dist(b, p) - dist(b, companion))[0];
+                if (party.goal) return party.goal;
+            }
+        }
         if ((routine === 'stroller' || routine === 'visit') &&
             (routine === 'visit' || day.loop && p.distance - day.loop.distance >= day.loop.target)) {
             const where = routine === 'visit' ? home ?? p : p;
@@ -204,6 +224,10 @@ export class CityPeople {
     arrive(p: Pedestrian, goal: PointOfInterest | null): boolean {
         const day = p.day!;
         if (!goal) return false;
+        if (goal.kind === 'park' && day.routine === 'social' && day.party && this.climate.mode === 'clock') {
+            p.timer = 1.8;
+            return true;
+        }
         if (goal.kind === 'play') {
             const { playground } = goal;
             const choice = [p.id % (playground.activities.length + 1), ...playground.activities.keys()];
@@ -267,12 +291,17 @@ export class CityPeople {
     }
 
     private moveTo(p: Pedestrian, goal: Point2, dt: number, speed = .85): boolean {
-        const d = dist(p, goal);
-        if (d <= speed * dt) { p.x = goal.x; p.y = goal.y; p.pace = 0; return true; }
-        p.heading = Math.atan2(goal.y - p.y, goal.x - p.x);
-        p.x += (goal.x - p.x) * speed * dt / d; p.y += (goal.y - p.y) * speed * dt / d;
-        p.pace = speed; p.pose = 'idle';
-        return false;
+        const dx = goal.x - p.x, dy = goal.y - p.y, distance = Math.hypot(dx, dy);
+        if (distance === 0) { p.pace = 0; return true; }
+        // Keep to the short approach between the pavement and the door or queue. A resident
+        // facing away turns on the spot and walks only for the time left in this frame.
+        const heading = Math.atan2(dy, dx);
+        const turnTime = Math.abs(angleDiff(p.heading, heading)) / TURN_RATE;
+        p.heading = turnToward(p.heading, heading, dt);
+        const step = Math.min(distance, speed * Math.max(0, dt - turnTime));
+        p.x += dx * (step / distance); p.y += dy * (step / distance);
+        p.pace = step / dt; p.pose = 'idle';
+        return step === distance;
     }
 
     /** Local activities replace route integration, leaving navigation to the shared crowd graph on return. */
@@ -340,7 +369,9 @@ export class CityPeople {
         use.time -= dt;
         const returnWindow = goal.kind !== 'school' || this.climate.mode === 'theme' || this.schoolHour(false);
         const schoolDeparture = goal.kind !== 'home' || day.routine !== 'school' || day.leg !== 'home' || day.schoolStart === this.day;
-        if (use.time <= 0 && returnWindow && schoolDeparture) use.phase = 'leave';
+        const eveningWalk = day.routine !== 'social' || !day.party || goal.kind !== 'home' ||
+            this.climate.mode === 'theme' || (this.climate.hour >= 17 && this.climate.hour < 22);
+        if (use.time <= 0 && returnWindow && schoolDeparture && eveningWalk) use.phase = 'leave';
         return true;
     }
 

@@ -1,6 +1,13 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import kit from '../../assets/models/props/people-ru-v2.mesh.json';
+import { bakedPersonSegment } from './person-lod-geometry.js';
+import { closeFace } from './person-close-face.js';
+import { closeClothing } from './person-close-clothes.js';
+import { civilianBodyForm } from './person-body-form.js';
+import { attachSkirt } from './person-skirt.js';
+import type { CivilianAppearance, CivilianSex } from './person-appearance.js';
+import { recolourCivilian, wardrobePalette } from './person-wardrobe-variation.js';
 import type { Season } from './atmosphere-model.js';
 
 /* Размеры, наряды и сборка геометрии людей (цвета запечены в вершины, материал общий). Подробности — в actors.ts. */
@@ -24,22 +31,27 @@ const baseOutfits: Record<BodyProfile, readonly CivilianOutfit[]> = {
     Child: ['Child_SnowsuitBeanie', 'Child_TeeShorts'],
     Elder: ['Elder_CoatScarf', 'Elder_JacketHat'],
     Schoolkid: ['Schoolkid_UniformTrouser', 'Schoolkid_UniformSkirt'],
-    Teen: ['Teen_Tracksuit', 'Teen_SchoolBlazer'],
+    Teen: ['Teen_Tracksuit', 'Teen_SchoolBlazer', 'Teen_TrenchKerchief'],
 };
 export type CivilianOutfit = keyof typeof kit.meta.outfits;
 const seasonalOutfits = new Map<string, CivilianOutfit[]>();
 for (const outfit of Object.keys(kit.meta.outfits) as CivilianOutfit[]) {
-    const { profile, season } = kit.meta.outfits[outfit];
-    const key = profile + ':' + season;
+    const { profile, season, silhouette } = kit.meta.outfits[outfit];
+    const key = [profile, silhouette, season].join(':');
     const list = seasonalOutfits.get(key) ?? [];
     list.push(outfit); seasonalOutfits.set(key, list);
 }
-export function civilianOutfit(profile: BodyProfile, seed: number, season?: Season, school = false, stroller = false): CivilianOutfit {
-    if ((!season || season === 'spring' || season === 'autumn') && stroller) return 'Adult_TrenchScarf';
+export function civilianSex(profile: BodyProfile, seed: number): CivilianSex {
+    return hashSeed(seed + profile.charCodeAt(0) * 257) % 2 ? 'female' : 'male';
+}
+export function civilianOutfit(profile: BodyProfile, seed: number, season?: Season, school = false, stroller = false,
+    sex: CivilianSex = stroller && profile === 'Adult' ? 'female' : civilianSex(profile, seed)): CivilianOutfit {
+    if (profile === 'Adult' && sex === 'female' && stroller && (!season || season === 'spring' || season === 'autumn')) return 'Adult_TrenchScarf';
     const group = season === 'winter' || season === 'summer' ? season : 'midseason';
-    const schoolList = school && season !== 'winter' && season !== 'summer' ? seasonalOutfits.get(profile + ':school') : undefined;
-    const choices = schoolList ?? (season ? seasonalOutfits.get(profile + ':' + group) ?? seasonalOutfits.get(profile + ':midseason') : undefined)
-        ?? baseOutfits[profile];
+    const key = profile + ':' + sex + ':';
+    const schoolList = school && group === 'midseason' ? seasonalOutfits.get(key + 'school') : undefined;
+    const choices = schoolList ?? (season ? seasonalOutfits.get(key + group) : undefined)
+        ?? baseOutfits[profile].filter(outfit => kit.meta.outfits[outfit].silhouette === sex);
     return choices[hashSeed(seed) % choices.length];
 }
 export const peoplePivots: Record<string, { parent?: string; position: number[]; axis: number[] }> = kit.meta.pivots;
@@ -65,15 +77,66 @@ export function personSize(profile: BodyProfile, scale = 1, girth = 1): PersonSi
 }
 
 const geometryCache = new Map<string, THREE.BufferGeometry>();
-export function peopleGeometry(name: string): THREE.BufferGeometry {
+const portraits = new Map<string, THREE.BufferGeometry>();
+function sourceGeometry(name: string) {
+    const [part] = assets[name], g=new THREE.BufferGeometry();
+    g.setAttribute('position',new THREE.Float32BufferAttribute(part.position,3));
+    g.setAttribute('normal',new THREE.Float32BufferAttribute(part.normal,3));
+    g.setAttribute('color',new THREE.Float32BufferAttribute(part.color,3));
+    g.setIndex(part.index);
+    return g;
+}
+
+function dressedGeometry(name: string, look: CivilianAppearance) {
+    const outfit=name.split('_',2).join('_') as CivilianOutfit;
+    const key=name+':'+look.id, head=name.endsWith('_head');
+    const cache=head ? portraits : geometryCache;
+    const cached=cache.get(key);
+    if (cached) {
+        if (head) { cache.delete(key); cache.set(key,cached); }
+        return cached;
+    }
+    let geometry: THREE.BufferGeometry;
+    if (head) {
+        const source=sourceGeometry(name);
+        geometry=closeFace(outfit,source,assets[name][0].zone,look);
+        source.dispose();
+        // Only a handful of detailed people are visible at once. Rebuild an
+        // evicted portrait on demand. A live mesh still owns its typed arrays.
+        if (portraits.size>=64) {
+            const oldest=portraits.keys().next().value!;
+            portraits.get(oldest)!.dispose();
+            portraits.delete(oldest);
+        }
+    } else {
+        const palette=wardrobePalette(outfit,look.wardrobe,look.skin,look.hair);
+        const neutral=peopleGeometry(name);
+        geometry=recolourCivilian(name,neutral,palette);
+        geometry.morphAttributes=neutral.morphAttributes;
+        geometry.morphTargetsRelative=neutral.morphTargetsRelative;
+    }
+    geometry.computeBoundingBox();
+    cache.set(key,geometry);
+    return geometry;
+}
+
+export function peopleGeometry(name: string, appearance?: CivilianAppearance): THREE.BufferGeometry {
+    if (appearance && Object.hasOwn(kit.meta.outfits,name.split('_',2).join('_'))) return dressedGeometry(name,appearance);
     let geometry = geometryCache.get(name);
     if (!geometry) {
         const [part] = assets[name];
-        geometry = new THREE.BufferGeometry();
-        geometry.setAttribute('position', new THREE.Float32BufferAttribute(part.position, 3));
-        geometry.setAttribute('normal', new THREE.Float32BufferAttribute(part.normal, 3));
-        geometry.setAttribute('color', new THREE.Float32BufferAttribute(part.color, 3));
-        geometry.setIndex(part.index);
+        geometry = sourceGeometry(name);
+        const original = geometry;
+        const outfit = name.slice(0, -5) as CivilianOutfit;
+        if (name.endsWith('_head') && Object.hasOwn(kit.meta.outfits, outfit)) {
+            geometry = closeFace(outfit, original, part.zone);
+        } else {
+            const shaped = civilianBodyForm(name, original);
+            geometry = closeClothing(name, shaped);
+            if (shaped !== original && shaped !== geometry) shaped.dispose();
+            if (name.endsWith('_torso')) attachSkirt(name.slice(0,-6), geometry);
+        }
+        if (geometry !== original) original.dispose();
         geometry.computeBoundingBox();
         geometryCache.set(name, geometry);
     }
@@ -84,10 +147,14 @@ const simplifiedCache = new Map<string, THREE.BufferGeometry>();
 export function simplifiedSegment(outfit: CivilianOutfit, segment: string, level: 1 | 2 | 3): THREE.BufferGeometry {
     const name = outfit + '_' + segment, key = name + ':' + level;
     let geometry = simplifiedCache.get(key);
+    if (!geometry && level !== 3) {
+        geometry = bakedPersonSegment(name, level);
+        simplifiedCache.set(key, geometry);
+    }
     if (!geometry) {
-        const bounds = peopleGeometry(name).boundingBox!;
-        const size = bounds.getSize(new THREE.Vector3()), center = bounds.getCenter(new THREE.Vector3());
         const [part] = assets[name];
+        const bounds = new THREE.Box3().setFromArray(part.position);
+        const size = bounds.getSize(new THREE.Vector3()), center = bounds.getCenter(new THREE.Vector3());
         const palette = new Map<number, { sum: THREE.Color; count: number }>();
         part.zone.forEach((zone, i) => {
             const entry = palette.get(zone) ?? { sum: new THREE.Color(0, 0, 0), count: 0 };
@@ -100,8 +167,7 @@ export function simplifiedSegment(outfit: CivilianOutfit, segment: string, level
         if (segment.startsWith('foot')) {
             geometry = box(size.x, size.y, size.z * .72, center.x, center.y, bounds.min.z + size.z * .36, color);
         } else {
-            const [w, h] = level === 1 ? [9, 6] : level === 2 ? [7, 3] : [4, 2];
-            geometry = ell(size.x * .5, size.y * .5, size.z * .5, center.x, center.y, center.z, color, w, h);
+            geometry = ell(size.x * .5, size.y * .5, size.z * .5, center.x, center.y, center.z, color, 4, 2);
         }
         simplifiedCache.set(key, geometry);
     }
@@ -122,7 +188,7 @@ export const ell = (rx: number, ry: number, rz: number, x: number, y: number, z:
 const cap = (r: number, len: number, x: number, y: number, z: number, hex: number, sx = 1, sy = 1) =>
     tint(new THREE.CapsuleGeometry(r, Math.max(0, len - 2 * r), 2, 8).rotateX(Math.PI / 2).scale(sx, sy, 1).translate(x, y, z), hex);
 /** Эллиптический цилиндр с осью Z. */
-const cyl = (rx: number, ry: number, h: number, x: number, y: number, z: number, hex: number, seg = 12) =>
+export const cyl = (rx: number, ry: number, h: number, x: number, y: number, z: number, hex: number, seg = 12) =>
     tint(new THREE.CylinderGeometry(1, 1, h, seg).rotateX(Math.PI / 2).scale(rx, ry, 1).translate(x, y, z), hex);
 export const box = (sx: number, sy: number, sz: number, x: number, y: number, z: number, hex: number) =>
     tint(new THREE.BoxGeometry(sx, sy, sz).translate(x, y, z), hex);

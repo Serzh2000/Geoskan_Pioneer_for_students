@@ -1,15 +1,15 @@
 import * as THREE from 'three';
 import { extent, TILE, type Bounds, type Rings } from './spatial.js';
 import { floorTiles, IndexedLandscape } from './tiles.js';
-import {addKerbs,groundPattern,shiftedLine,softenTiles} from './pavement.js';
+import { addKerbs, groundPattern, roadFinish, shiftedLine, softenTiles, type GroundCover } from './pavement.js';
 import type { Plan } from './plan.js';
 
 const land: Record<string, string> = {
-    residential: '#c6c6ac',
-    grass: '#91a56b',
-    grassland: '#9ca875',
-    meadow: '#a5b77e',
-    park: '#8ca775',
+    residential: '#b2b4a1',
+    grass: '#7d9564',
+    grassland: '#8b9b6b',
+    meadow: '#96a673',
+    park: '#799567',
     forest: '#748f68',
     wood: '#748f68',
     scrub: '#8b9f74',
@@ -43,7 +43,7 @@ function vector(lines: Rings, close: boolean) {
 }
 /** A single baked surface per tile avoids coplanar road polygons at intersections. */
 export function addGround(root: IndexedLandscape, plan: Plan, bounds: Bounds) {
-    const fallback = new THREE.MeshLambertMaterial({ color: 0xb1b891 });
+    const fallback = new THREE.MeshLambertMaterial({ color: 0xa6ae90 });
     const canPaint = typeof document !== 'undefined' && typeof Path2D !== 'undefined';
     const cells = new Map<string, Paint[]>();
     const key = (x: number, y: number) => x + ',' + y;
@@ -62,7 +62,11 @@ export function addGround(root: IndexedLandscape, plan: Plan, bounds: Bounds) {
         const zones = plan.zones.map((z) => ({ z, b: extent(z.rings) }));
         const area = (b: Bounds) => (b[2] - b[0]) * (b[3] - b[1]);
         const inks=new Map<string,string|CanvasPattern>();
-        const ink=(k:string,c:string)=>{const id=k+c;if(!inks.has(id))inks.set(id,groundPattern(k,c));return inks.get(id)!;};
+        const ink = (kind: GroundCover, color: string) => {
+            const id = kind + color;
+            if (!inks.has(id)) inks.set(id, groundPattern(kind, color));
+            return inks.get(id)!;
+        };
         for(const {z} of zones.sort((a,b)=>area(b.b)-area(a.b))){
             const c=z.surface==='sand'?'#c8b390':z.surface==='rubber'?'#aa9687':land[z.kind]??'#b4ba9d';
             const k=z.kind==='parking'?'asphalt':['grass','meadow','park','wood','forest','grassland'].includes(z.kind)?'grass':'soil';
@@ -83,13 +87,14 @@ export function addGround(root: IndexedLandscape, plan: Plan, bounds: Bounds) {
             if (w.rings) add(w.rings, '#789eab');
             if (w.lines) add(w.lines, undefined, '#789eab', w.width ?? 2);
         }
-        for(const r of plan.roads.filter(r=>r.path)){
-            const dirt=['dirt','earth','ground','sand','unpaved'].includes(r.surface??'');
-            add(r.lines,undefined,ink(dirt?'soil':'paving',dirt?'#b2a184':'#bab4a5'),r.width);
+        for (const road of plan.roads.filter(r => r.path)) {
+            add(road.lines, undefined, ink(...roadFinish(road.surface, road.kind, true)), road.width);
         }
         const roads = plan.roads.filter((r) => !r.path && !r.bridge && (r.layer ?? 0) <= 0);
-        for (const r of roads) add(r.lines, undefined, '#b2afa0', r.width + 1);
-        for(const r of roads){const c=r.kind==='track'?'#a29981':['trunk','motorway','primary'].includes(r.kind)?'#53595b':r.kind==='service'?'#777878':'#63676a';add(r.lines,undefined,ink(r.kind==='track'?'soil':'asphalt',c),r.width);}
+        for (const r of roads) add(r.lines, undefined, '#aaa9a1', r.width + 0.6);
+        for (const road of roads) {
+            add(road.lines, undefined, ink(...roadFinish(road.surface, road.kind, false)), road.width);
+        }
         for(const r of roads){const n=Math.min(8,r.lanes??1);for(let i=1;i<n;i++)add(r.lines.map(l=>shiftedLine(l,r.width*(i/n-.5))),undefined,'#dbd6c4',.22,[3.6,5]);}
         for(const m of plan.roadMarks??[]){
             const [x,y]=m.point,co=Math.cos(m.angle),si=Math.sin(m.angle),half=m.width*.48;
@@ -108,7 +113,7 @@ export function addGround(root: IndexedLandscape, plan: Plan, bounds: Bounds) {
         canvas.height = Math.max(1, Math.ceil((y1 - y) * resolution));
         const ctx = canvas.getContext('2d');
         if (!ctx) return null;
-        ctx.fillStyle = '#bac19e';
+        ctx.fillStyle = '#a6ae90';
         ctx.fillRect(0, 0, canvas.width, canvas.height);
         const sx = canvas.width / (x1 - x),
             sy = canvas.height / (y1 - y);

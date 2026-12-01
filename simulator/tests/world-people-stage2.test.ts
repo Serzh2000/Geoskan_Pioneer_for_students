@@ -110,6 +110,33 @@ describe('Astra v2 · the city routines', () => {
         expect(seated[0].goal).toBeNull();
     });
 
+    it('turns towards a doorway before walking the last steps, even when it is behind the resident', () => {
+        const net = fixtureNet();
+        const home = { kind: 'home', node: 10, x: 40, y: 0, owner: 53, door: doorAccess({ x: 40, y: 0 }, 0) } as const;
+        const crowd = createCrowd(dummy, { net, count: 10, city: { climate } });
+        const resident = crowd.peds.find(p => p.profile === 'Adult' && !p.stroller && !p.day?.gear)!;
+        crowd.peds.splice(0, crowd.peds.length, resident);
+        Object.assign(resident, { x: home.x, y: home.y, heading: 0, visible: true, speed: 0,
+            path: [home.node], edges: [], i: 0, u: 0, ox: 0, oy: 0, state: 'dwell', goal: home });
+        expect(crowd.city!.arrive(resident, home)).toBe(true);
+
+        let walkingFrames = 0;
+        for (let frame = 0; frame < 60 && resident.visible; frame++) {
+            const { x, y, heading } = resident;
+            crowd.update(dt);
+            const change = resident.heading - heading;
+            expect(Math.abs(Math.atan2(Math.sin(change), Math.cos(change)))).toBeLessThanOrEqual(5 * dt + 1e-8);
+            if (!resident.visible) break;
+            const dx = resident.x - x, dy = resident.y - y, moved = Math.hypot(dx, dy);
+            if (moved > 1e-6) {
+                expect(dx * Math.cos(resident.heading) + dy * Math.sin(resident.heading)).toBeCloseTo(moved, 6);
+                walkingFrames++;
+            }
+        }
+        expect(walkingFrames).toBeGreaterThan(0);
+        expect(resident.state).toBe('inside');
+    });
+
     it('latches the school departure window and takes the same pupil home after a clock jump', () => {
         const net = fixtureNet();
         const home = { kind: 'home', node: 10, x: 40, y: 0, owner: 53, door: doorAccess({ x: 40, y: 0 }, Math.PI) } as const;

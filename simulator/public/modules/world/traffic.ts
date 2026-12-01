@@ -74,6 +74,8 @@ export interface Traffic {
     transit?: Transit;
     /** `walkers`: people on a crossing; cars stop for them. */
     update(dt: number, emergency?: ReadonlyArray<EmergencyVehicle>, walkers?: ReadonlyArray<Point2>): void;
+    /** Park or release an ambient car on a free stretch. An occupied lane or a reserved junction defers the change. */
+    setActive(agent: TrafficAgent, active: boolean): boolean;
 }
 
 const dist = (a: Point2, b: Point2) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -378,8 +380,13 @@ function conflicts(a: Seg, b: Seg, cache: Map<number, boolean>): boolean {
 
 const angleDiff = (a: number, b: number) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
 
-export function createTraffic(paths: RoadLike[], options: { seed?: number; count?: number; signals?: boolean; transitStops?: readonly TransitStop[] } = {}): Traffic {
-    const plan = analyzeRoads(paths);
+type TrafficOptions = { seed?: number; count?: number; signals?: boolean; transitStops?: readonly TransitStop[]; passengerOnly?: boolean };
+
+export function createTraffic(paths: RoadLike[], options: TrafficOptions = {}): Traffic {
+    return createTrafficOnRoadPlan(analyzeRoads(paths),options);
+}
+
+export function createTrafficOnRoadPlan(plan: RoadPlan, options: TrafficOptions = {}): Traffic {
     const net = buildTrafficNetwork(plan);
     const signals = createSignals(options.signals === false ? [] : net.nodes);
     const conflictCache = new Map<number, boolean>();
@@ -423,7 +430,8 @@ export function createTraffic(paths: RoadLike[], options: { seed?: number; count
         for (const l of spawnLanes) { pick -= l.length; if (pick <= 0) { lane = l; break; } }
         const s = lane.length * (.15 + .7 * random());
         if (lane.occ.some(o => Math.abs(o.s - s) < 14)) continue;
-        const kind = vehicleKindFor(agents.length, lane.width, candidate => lanesFor(candidate).has(lane));
+        const kind = vehicleKindFor(agents.length, lane.width, candidate =>
+            (!options.passengerOnly || !VEHICLES[candidate].heavy) && lanesFor(candidate).has(lane));
         if (!kind) continue;
         const spec = VEHICLES[kind], route = planRoute(net, lane, random, lanesFor(kind));
         const agent: TrafficAgent = { id: agents.length, x: 0, y: 0, heading: 0, scale: 1, speed: lane.vmax * .5, roadId: lane.roadId, length: spec.length, kind, modelWidth: spec.width,
@@ -702,8 +710,27 @@ export function createTraffic(paths: RoadLike[], options: { seed?: number; count
         a.heading += angleDiff(a.heading, a.targetHeading) * Math.min(1, dt * 14);
     };
 
+    const inactive = new Set<TrafficAgent>();
     return {
         agents, network: net, signals, transit,
+        setActive(agent, active) {
+            const index = agents.indexOf(agent);
+            if (index < 0 && !inactive.has(agent)) return false;
+            if ((index >= 0) === active) return true;
+            if (agent.seg.isConn || agent.requested || agent.permits.length) return false;
+            if (active) {
+                if (agents.some(other => Math.hypot(other.x-agent.x,other.y-agent.y) < 14)) return false;
+                inactive.delete(agent);
+                agents.push(agent);
+                agent.seg.occ.push(agent);
+            } else {
+                inactive.add(agent);
+                agents.splice(index,1);
+                const slot = agent.seg.occ.indexOf(agent);
+                if (slot >= 0) agent.seg.occ.splice(slot,1);
+            }
+            return true;
+        },
         update(dt, emergency = [], walkers = []) {
             dt = Math.min(dt, .1);
             if (dt <= 0) return;

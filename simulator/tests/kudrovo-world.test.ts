@@ -6,6 +6,15 @@ import { extent, inside, distanceSquared, solidMaps } from '../public/modules/en
 import { parseSceneImport } from '../public/modules/ui/scene-manager/scene-io.js';
 import { SpatialGrid, mapCollision, type Solid } from '../public/modules/environment/kudrovo/spatial.js';
 import { IndexedLandscape, floorTiles } from '../public/modules/environment/kudrovo/tiles.js';
+import { roadFinish } from '../public/modules/environment/kudrovo/pavement.js';
+
+test('footways keep their mapped surfaces and vehicular asphalt keeps its road class', () => {
+    expect(roadFinish('asphalt', 'footway', true)[0]).toBe('asphalt');
+    expect(roadFinish('compacted', 'footway', true)[0]).toBe('soil');
+    expect(roadFinish('concrete:plates', 'footway', true)[0]).toBe('slabs');
+    expect(roadFinish('paving_stones', 'footway', true)).not.toEqual(roadFinish('bricks', 'footway', true));
+    expect(roadFinish('asphalt', 'primary', false)).not.toEqual(roadFinish('asphalt', 'service', false));
+});
 
 test('empty road surfaces do not expand the grid, and near-vertical rays respect its bounds', () => {
     const grid = new SpatialGrid<string>(10);
@@ -72,7 +81,10 @@ test('the full fixed map builds at the origin with four real marker objects and 
     const previous = globalThis.document;
     Object.defineProperty(globalThis, 'document', {
         configurable: true,
-        value: { createElement: () => ({ getContext: () => null }) }
+        value: {
+            createElement: () => ({ getContext: () => null }),
+            createElementNS: () => new EventTarget(), // TextureLoader adds events to its image.
+        }
     });
     try {
         const root = createKudrovo(plan);
@@ -85,7 +97,47 @@ test('the full fixed map builds at the origin with four real marker objects and 
         expect(root.userData.courtyards.cars).toBeGreaterThan(0);
         expect(root.userData.courtyards.playEquipment).toBeGreaterThan(0);
         expect(root.userData.sectionCount).toBeGreaterThan(plan.buildings.length);
+        const portals = root.userData.housingEntrances;
+        expect(portals.housing).toBeGreaterThan(100);
+        expect(portals.withDoors).toBe(portals.housing);
+        expect(portals.matchedCounts).toBe(portals.withMappedCounts);
+        expect(portals.placedForMappedCounts).toBe(portals.mappedCount);
+        const classroomModes = new Set<number>();
+        root.traverse(node => {
+            if (!(node instanceof THREE.Mesh)) return;
+            const mesh = node.geometry, info = mesh.getAttribute('facadeInfo');
+            if (!info) return;
+            const pos = mesh.getAttribute('position');
+            for (let i = 0; i < info.count; i += 4) {
+                const style = plan.facadeStyles![info.getX(i)];
+                if (!['classroom', 'classroom-blue'].includes(style.id)) continue;
+                const width = Math.hypot(pos.getX(i+1) - pos.getX(i), pos.getY(i+1) - pos.getY(i));
+                const height = pos.getZ(i+2) - pos.getZ(i);
+                const mode = info.getW(i);
+                classroomModes.add(mode);
+                expect(mode).toBe(width < style.bay * .7 || height < 1.9 ? 7 : 0);
+            }
+        });
+        expect(classroomModes).toEqual(new Set([0,7]));
         const grid = solidMaps.get(root)!;
+        const footways = plan.roads.filter(road => road.path && ['footway','pedestrian','path'].includes(road.kind) && !road.crossing && !road.bridge);
+        const eye = new THREE.Vector3(0, 0, 3);
+        const populated = footways.some(road => {
+            const start = (road.surfaceLines ?? road.lines)[0]?.[0];
+            if (!start) return false;
+            root.updateStreetWalkers!(0, eye.set(start[0] - START[0], start[1] - START[1], 3));
+            return root.children.some(child => child.userData.person && child.visible);
+        });
+        expect(populated).toBe(true);
+        for (let time = 0; time <= 100; time += 2) {
+            root.updateStreetWalkers!(time, eye);
+            for (const person of root.children.filter(child => child.userData.person && child.visible)) {
+                const { x, y } = person.position;
+                // Both companions' bodies must fit on the actual pavement, including around bends.
+                expect(footways.some(road => distanceSquared(road.surfaceLines ?? road.lines, x + START[0], y + START[1]) <= (road.width / 2 - .3) ** 2)).toBe(true);
+                expect(mapCollision(root, grid, [new THREE.Vector3(x, y, .9)], .3, null)).toBe(false);
+            }
+        }
         const site = plan.zones.find((z) => z.id === 'w1368679289')!;
         for (let y = 0; y <= 42; y++)
             for (const x of [-5, 0, 5]) {

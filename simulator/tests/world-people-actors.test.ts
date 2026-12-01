@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { createPerson, giveCuffs, giveSack, placePerson, poseNow, POSES, ROLES, type Person, type PoseMode, type Role } from '../public/modules/world/actors.js';
+import { createPerson, dressPerson, giveCuffs, giveSack, placePerson, poseNow, POSES, ROLES, type Person, type PoseMode, type Role } from '../public/modules/world/actors.js';
+import { STRIDES } from '../public/modules/world/person-gait.js';
 
 const SPEED: Partial<Record<PoseMode, number>> = { walk: 1.4, run: 3.6, carry: 1.2 };
 
@@ -75,6 +76,83 @@ describe('people: feet on the ground in every role and pose (A3)', () => {
 });
 
 describe('people: gait (A3)', () => {
+    it('uses the civilian rig for every age and sex when a scene has no season', () => {
+        for (const profile of ['Child', 'Schoolkid', 'Teen', 'Adult', 'Elder'] as const) {
+            for (const sex of ['male','female'] as const) {
+                const person = createPerson('civilian', 11, { profile, sex, silhouetteOnly: true });
+                expect(person.outfit).toBeDefined();
+                expect(person.appearance).toMatchObject({ profile, sex });
+            }
+        }
+    });
+    it.each(['Child', 'Schoolkid', 'Teen', 'Adult', 'Elder'] as const)('%s extends the load-bearing knee over the planted foot', profile => {
+        const person = createPerson('civilian', 11, { profile, scale: 1 });
+        const contact: number[] = [], middle: number[] = [], swing: number[] = [];
+        for (let frame = 0; frame < 120; frame++) {
+            const stance = frame < 60 ? 0 : 1, interval = frame % 60;
+            person.phase = (1.5 + frame / 60) * Math.PI;
+            person.motion.vs = STRIDES[person.stride].speed;
+            poseNow(person, 'walk', 0);
+            const degrees = person.knees[stance].rotation.y * 180 / Math.PI;
+            if (interval >= 5 && interval <= 12) contact.push(degrees);
+            if (interval >= 26 && interval <= 34) middle.push(degrees);
+            swing.push(person.knees[1 - stance].rotation.y * 180 / Math.PI);
+            const ankle = person.ankles[stance].getWorldPosition(new THREE.Vector3());
+            expect(ankle.z).toBeCloseTo(person.size.sole, 3);
+        }
+        expect(Math.max(...middle)).toBeLessThan(24);
+        expect(Math.min(...middle)).toBeGreaterThan(profile === 'Child' || profile === 'Elder' ? 14 : 6);
+        expect(Math.max(...contact)).toBeGreaterThan(Math.max(...middle) + 4);
+        expect(Math.max(...swing)).toBeGreaterThan(55);
+    });
+
+    it.each(['Child', 'Schoolkid', 'Teen', 'Adult', 'Elder'] as const)('%s swings its arms through the full step and flexes the forward elbow', profile => {
+        const person = createPerson('civilian', 11, { profile });
+        const shoulders: number[] = [];
+        for (let frame = 0; frame < 120; frame++) {
+            person.phase = frame * Math.PI / 60;
+            person.motion.vs = STRIDES[person.stride].speed;
+            poseNow(person, 'walk', 0);
+            const forward = -person.arms[0].rotation.y;
+            shoulders.push(forward);
+            const rightFoot = person.ankles[0].getWorldPosition(new THREE.Vector3()).x;
+            const leftFoot = person.ankles[1].getWorldPosition(new THREE.Vector3()).x;
+            if (Math.abs(rightFoot - leftFoot) > .02) expect(forward * (rightFoot - leftFoot)).toBeLessThan(0);
+            if (Math.abs(forward) > .1) expect(forward * (person.elbows[1].rotation.y - person.elbows[0].rotation.y)).toBeGreaterThan(0);
+        }
+        const still = shoulders.filter((angle, i) => Math.abs(angle - shoulders[(i + 119) % 120]) < 1e-6);
+        expect(still.length).toBeLessThan(4);
+    });
+
+    it.each(['Child', 'Schoolkid', 'Teen', 'Adult', 'Elder'] as const)('%s rolls its airborne foot and opens its stride as walking speed increases', profile => {
+        const p = createPerson('civilian', 11, { profile, scale: 1 });
+        const sample = (pace: number) => {
+            let arm = 0, lean = 0, lifted = 0, toeDown = 0, toeUp = 0, supportError = 0;
+            const point = new THREE.Vector3();
+            for (let frame = 0; frame < 120; frame++) {
+                const support = frame < 60 ? 0 : 1, swing = 1 - support;
+                p.phase = (1.5 + frame / 60) * Math.PI;
+                p.motion.vs = STRIDES[p.stride].speed * pace;
+                poseNow(p, 'walk', 0);
+                const pitch = (leg: number) => p.legs[leg].rotation.y + p.knees[leg].rotation.y + p.ankles[leg].rotation.y;
+                supportError = Math.max(supportError, Math.abs(pitch(support)),
+                    Math.abs(p.ankles[support].getWorldPosition(point).z - p.size.sole));
+                if (frame % 60 < 30) toeDown = Math.max(toeDown, pitch(swing));
+                else toeUp = Math.max(toeUp, -pitch(swing));
+                lifted = Math.max(lifted, p.ankles[swing].getWorldPosition(point).z - p.size.sole);
+                arm = Math.max(arm, Math.abs(p.arms[0].rotation.y));
+                lean = Math.max(lean, p.upper.rotation.y);
+            }
+            expect(supportError).toBeLessThan(.0005);
+            expect(Math.min(toeUp, toeDown)).toBeGreaterThan(.17);
+            return { arm, lean, lifted };
+        };
+        const easy = sample(.72), brisk = sample(1.30);
+        expect(brisk.arm).toBeGreaterThan(easy.arm * 1.35);
+        expect(brisk.lean).toBeGreaterThan(easy.lean + .025);
+        expect(brisk.lifted).toBeGreaterThan(easy.lifted + .006);
+    });
+
     /** Дрейф голеностопа по земле, пока стопа стоит плоско и нога идёт назад (фаза опоры), относительно скорости тела. */
     const stanceSlip = (mode: PoseMode) => {
         const p = createPerson('civilian', 4), v = SPEED[mode]!, dt = 1 / 60, v3 = new THREE.Vector3();
@@ -111,7 +189,8 @@ describe('people: gait (A3)', () => {
         drive(p, 'walk', 4, i => {
             if (i < 120) return;
             frames++;
-            const legSwing = p.legs[0].rotation.y - p.legs[1].rotation.y;        // + : правая нога сзади
+            // The swing knee bends: the ankle, rather than the thigh angle, locates the foot.
+            const legSwing = p.ankles[1].getWorldPosition(new THREE.Vector3()).x - p.ankles[0].getWorldPosition(new THREE.Vector3()).x;
             const armSwing = p.arms[0].rotation.y - p.arms[1].rotation.y;
             if (legSwing * armSwing < 0 === false) agree++;                      // рука той же стороны идёт вместе с ногой того же знака = плохо
             if (legSwing < 0) rightAhead++;
@@ -155,6 +234,59 @@ describe('people: gait (A3)', () => {
                 worst = Math.max(worst, Math.abs(p.body.position.z - lastBody)); lastBody = p.body.position.z;
             });
         expect([where, worst < .2]).toEqual([where, true]);
+    });
+});
+
+describe('people: close-up expression', () => {
+    const record = (seed: number) => {
+        const person = createPerson('civilian', seed);
+        const head = person.head.children[0] as THREE.Mesh;
+        const blinks: number[] = [], looks: number[] = [];
+        for (let i = 0; i < 30 * 120; i++) {
+            poseNow(person, 'idle', 1 / 120);
+            const [blink, look] = head.morphTargetInfluences!;
+            blinks.push(blink);
+            looks.push(look);
+        }
+        return { blinks, looks };
+    };
+
+    it('blinks briefly at varied intervals and looks aside occasionally, reproducibly for each resident', () => {
+        const { blinks, looks } = record(3);
+        expect(record(3)).toEqual({ blinks, looks });
+        expect(record(4).blinks).not.toEqual(blinks);
+        const starts = blinks.flatMap((v, i) => v > 0 && i > 0 && blinks[i - 1] === 0 ? [i] : []);
+        expect(starts.length).toBeGreaterThan(4);
+        for (const [i, start] of starts.slice(0, -1).entries()) {
+            const seconds = (starts[i + 1] - start) / 120;
+            expect(seconds).toBeGreaterThan(3);
+            expect(seconds).toBeLessThan(6);
+            const pulse = blinks.slice(start, starts[i + 1]).filter(x => x > 0);
+            expect(pulse.length / 120).toBeGreaterThan(.15);
+            expect(pulse.length / 120).toBeLessThan(.22);
+            expect(Math.max(...pulse)).toBeGreaterThan(.98);
+        }
+        expect(Math.max(...looks.map(Math.abs))).toBeLessThan(.5);
+        expect(Math.max(...looks.map(Math.abs))).toBeGreaterThan(.25);
+        const looking = looks.filter(x => Math.abs(x) > .05).length / looks.length;
+        expect(looking).toBeGreaterThan(.05);
+        expect(looking).toBeLessThan(.15);
+    });
+
+    it('keeps the active expression when changing outfits and applies it only to portrait meshes', () => {
+        const person = createPerson('civilian', 4, { outfit: 'Adult_JacketCap' });
+        const head = person.head.children[0] as THREE.Mesh;
+        for (let i = 0; i < 6 * 120; i++) {
+            poseNow(person, 'walk', 1 / 120);
+            if (head.morphTargetInfluences![0] > .8) break;
+        }
+        const before = [...head.morphTargetInfluences!];
+        expect(before[0]).toBeGreaterThan(.8);
+        dressPerson(person, 'Adult_TrenchScarf');
+        expect(head.morphTargetInfluences).toEqual(before);
+        const police = createPerson('police', 4);
+        poseNow(police, 'walk', .1);
+        expect((police.head.children[0] as THREE.Mesh).morphTargetInfluences).toBeUndefined();
     });
 });
 

@@ -44,6 +44,21 @@ WARDROBE = {
     "Teen_BlouseFlaredSkirt": ("Блуза и клёш", "D8AC91 59362F E5BF8D 735366 493E41 9B6957", "female", "summer", "blouse", "flared", "bob", "loafers", None),
     "Teen_SchoolBlazer": ("Школьный пиджак", "B48870 564239 495169 505660 38353D D4DCE3", "male", "school", "blazer", "trousers", "short", "loafers", "BackpackLarge"),
     "Teen_TrenchKerchief": ("Плащ и косынка", "C38C72 48352D 687957 4C5265 413D38 CE9160", "female", "midseason", "trench", "longCoat", "kerchief", "boots", None),
+    "Adult_LinenShirt": ("Льняная рубашка и брюки", "C79575 47382D B2C2B0 596772 554435 86927A", "male", "summer", "shirt", "trousers", "short", "loafers", None),
+    "Adult_WinterCoat": ("Стёганое пальто и сапоги", "C99777 5A443B 596A78 434650 4D3E39 AAB5B9", "female", "winter", "puffer", "longPuffer", "knit", "boots", None),
+    "Elder_SummerShirt": ("Летняя сорочка и слаксы", "BF927A A59E91 BCC4C0 776D5E 594A3E 818F8B", "male", "summer", "shirt", "trousers", "short", "loafers", None),
+    "Elder_WinterCoat": ("Длинное зимнее пальто", "C49A82 B3A99F 756473 504B52 554946 B8A4AA", "female", "winter", "puffer", "longPuffer", "knit", "boots", None),
+    "Child_SummerDress": ("Летнее платье с коротким рукавом", "CFA48A 695044 8990B1 707997 D5BA9D A8ADB9", "female", "summer", "dress", "dress", "bob", "sneakers", None),
+    "Child_WinterPuffer": ("Тёплая куртка и утеплённые брюки", "CEA280 63462F 6487A3 526473 4A4D4E C3AE86", "male", "winter", "puffer", "trousers", "knit", "boots", None),
+    "Child_SpringJacket": ("Ветровка и брюки", "C99C80 644733 79978F 4F6170 4D5554 BDA362", "male", "midseason", "windbreaker", "trousers", "cap", "sneakers", None),
+    "Schoolkid_SpringParka": ("Ветровка и джинсы", "C99B80 624C39 82977A 50657E 54554D BCA670", "male", "midseason", "windbreaker", "trousers", "cap", "sneakers", None),
+    "Schoolkid_SpringCoat": ("Плащ со штанами", "CDA087 5B4439 A9857D 556C78 61534B BEA99B", "female", "midseason", "trench", "trousers", "bob", "sneakers", None),
+    "Schoolkid_SummerBlouse": ("Блуза и летняя юбка", "CDA388 614738 C8C4B4 708FA0 B49C82 B0B2A6", "female", "summer", "blouse", "flared", "bob", "sneakers", None),
+    "Schoolkid_WinterPuffer": ("Пуховик и ботинки", "C3977A 5D4536 697F95 465664 544F49 BDA887", "male", "winter", "puffer", "trousers", "knit", "boots", None),
+    "Teen_SummerShirt": ("Рубашка с коротким рукавом и шорты", "BD9278 45352E 99B2AE 657582 A09281 BED0C2", "male", "summer", "shirt", "shorts", "short", "sneakers", None),
+    "Teen_WinterParka": ("Утеплённая парка и ботинки", "BF9277 4B392F 566C63 475365 51473F C0AB7B", "male", "winter", "puffer", "trousers", "knit", "boots", None),
+    "Teen_WinterPuffer": ("Длинный пуховик и сапоги", "CFA085 5C4137 8A7286 4A5162 524545 B6A8B1", "female", "winter", "puffer", "longPuffer", "knit", "boots", None),
+    "Teen_SchoolUniform": ("Школьный жакет и юбка", "C69B83 503D34 C8C3B8 535767 4B4545 987C80", "female", "school", "uniform", "pleated", "bob", "loafers", "BackpackLarge"),
 }
 
 LEGACY_LOOKS = {
@@ -520,11 +535,17 @@ def backpack(size):
     return g
 
 
-def wardrobe_torso(spec, cut, female, pack):
+SKIRT_HEMS = {"dress": (.91,.247), "straight": (.91,.203), "pleated": (.65,.219), "flared": (.75,.257),
+              "longCoat": (.91,.218), "longPuffer": (.95,.213)}
+
+
+def wardrobe_torso(spec, cut, female, pack, lower):
     g = Geometry()
     h,w,lean = spec["lengths"]["torso"],spec["width"],spec["lean"]
     padded = cut in ("puffer","quilt")
     zlevels = (-.052,0,.15,.30,.44,.54,.64,.73,.83,.91,.98)
+    if cut == "dress":
+        zlevels = (-.052,0,.15,.352,.398,.54,.64,.73,.83,.91,.98)
     widths = [.155,.173,.174,.150,.146,.157,.173,.180,.179,.164,.081]
     depths = [.106,.116,.122,.114,.103,.111,.130,.138,.126,.110,.071]
     rings = []
@@ -553,7 +574,24 @@ def wardrobe_torso(spec, cut, female, pack):
             shade *= .92
         return "top",shade
 
-    g.loft(rings,12,"top",bands=finish)
+    if lower in SKIRT_HEMS:
+        # A continuous sewn skirt follows the hips. At runtime the lower rings follow both
+        # hips with blended displacements, so there is no seam between independently rotating legs.
+        hem, span = SKIRT_HEMS[lower]
+        drop = spec["lengths"]["thigh"]*hem
+        rings[0] = (*rings[0][:4], max(rings[0][4], .184*w))
+        skirt = [(-drop, 0, 0, .155*w, span*w), (-drop+.018*w, 0, 0, .157*w, span*w),
+                 (-.58*drop, 0, 0, .151*w, (span*.55+.186*.45)*w),
+                 (-.22*drop, -.003*w, 0, .139*w, (.185+.11*(span-.185))*w)]
+        zone = "top" if lower in ("dress","longCoat","longPuffer") else "bottom"
+        def finish_skirt(row, sector):
+            if row >= len(skirt):
+                return finish(row-len(skirt),sector)
+            shade = .91 if row == 0 else .96 if lower == "pleated" and sector%2 == 0 else 1
+            return zone,shade
+        g.loft(skirt+rings, 16 if lower == "pleated" else 12, "top", bands=finish_skirt)
+    else:
+        g.loft(rings,12,"top",bands=finish)
     surface = BVHTree.FromPolygons(g.vertices,g.faces,all_triangles=True)
 
     def at(y,z,offset=.003):
@@ -639,26 +677,24 @@ def wardrobe_head(spec, style):
 
 def wardrobe_legs(spec, style, boots, side):
     base = "TeeShorts" if style in ("shorts","dress","straight","pleated","flared") else "JacketCap"
-    panels = style in ("dress","straight","pleated","flared","longCoat","longPuffer")
+    panels = style in SKIRT_HEMS
     thigh,shin = trousers(spec,base,side,pockets=not panels)
     w,k = spec["width"],spec["legScale"]
     t,s = spec["lengths"]["thigh"],spec["lengths"]["shin"]
     sign = dict(SIDES)[side]
     if panels:
-        hem_width = {"dress":.258,"straight":.199,"pleated":.222,"flared":.264,"longCoat":.223,"longPuffer":.215}[style]
-        hem = {"dress":.91,"straight":.91,"pleated":.65,"flared":.75,"longCoat":.91,"longPuffer":.95}[style]
-        zone = "top" if style in ("dress","longCoat","longPuffer") else "bottom"
+        # Cloth already encloses these rings. Taper the hidden hip volume so that rotating the
+        # rigid thigh never sends its cap through the moving skirt in a long stride or on a bench.
+        covered = SKIRT_HEMS[style][0] * t
+        def inner_thigh(v):
+            x,y,z = v
+            u = min(1,max(0,(-z/covered-.45)/.45))
+            girth = .29+.71*u*u*(3-2*u)
+            return x*girth,y*girth,z
+        thigh.vertices = [inner_thigh(point) for point in thigh.vertices]
         if base=="TeeShorts":
             thigh.zones = ["skin" if z=="bottom" else z for z in thigh.zones]
             shin.zones = ["shoes" if z=="accent" else z for z in shin.zones]
-        shift = .0025*w*sign
-        seam = -.0035*w*sign-spec["jointPositions"][f"thigh_{side}"][1]
-        angles = tuple((0 if sign>0 else math.pi)+math.pi*i/6 for i in range(7))
-        thigh.loft([(-t*hem,shift,seam,.103*w,hem_width*w),
-                    (-t*(hem-.06),shift,seam,.112*w,(hem_width-.004)*w),
-                    (-t*(hem*.55),shift,seam,.121*w,(.202+(hem_width-.20)*.52)*w),
-                    (-t*.12,shift,seam,.132*w,.200*w),(.017*k,shift,seam,.132*w,.200*w)],7,zone,
-                   bands=lambda j,i: (zone,.85 if j==0 or (style=="pleated" and i%2==0) else 1),angles=angles)
     elif style == "track":
         for g,end,a,b in ((thigh,t,.10,.85),(shin,s,.09,.84)):
             g.rod((.005*w,sign*.060*w,-end*a),(.005*w,sign*.054*w,-end*b),.006*w,"accent",5,.91)
@@ -672,14 +708,12 @@ def wardrobe_legs(spec, style, boots, side):
 def wardrobe_character(key):
     spec = PROFILES_V2[key.split("_")[0]]
     _,_,sex,_,top,bottom,hat,shoes,pack = WARDROBE[key]
-    parts = {"torso":wardrobe_torso(spec,top,sex=="female",pack),"head":wardrobe_head(spec,hat)}
+    parts = {"torso":wardrobe_torso(spec,top,sex=="female",pack,bottom),"head":wardrobe_head(spec,hat)}
     hands = {}
     for side,sign in SIDES:
         sleeve_style = "TeeShorts" if top in ("dress","shirt","blouse") else (
             "SnowsuitBeanie" if top=="puffer" else "JacketCap")
         upper,fore,hand = sleeves(spec,sleeve_style,side)
-        if top=="dress":
-            upper.zones = ["skin"]*len(upper.faces)
         if top in ("track","windbreaker"):
             a,f,w = spec["lengths"]["upperArm"],spec["lengths"]["foreArm"],spec["width"]
             upper.rod((-.008*w,sign*.051*w,-a*.13),(-.008*w,sign*.047*w,-a*.86),.006*w,"accent",5)
