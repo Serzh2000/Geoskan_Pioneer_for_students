@@ -53,7 +53,8 @@ jobs:
 
       # One worker: several suites run Python programs on a sped-up real-time
       # clock, and parallel workers on a 2-core runner make them miss their timing.
+      # Recycle the worker between suites to release accumulated VM contexts.
       - name: Test
         env:
           PYTHON: python
-        run: npm test -- --runInBand
+        run: npm test -- --maxWorkers=1 --workerIdleMemoryLimit=1000MB
