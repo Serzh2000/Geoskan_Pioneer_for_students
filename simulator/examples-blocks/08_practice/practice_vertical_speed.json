@@ -1,0 +1,230 @@
+{
+  "blocks": {
+    "languageVersion": 0,
+    "blocks": [
+      {
+        "type": "pioneer_start",
+        "x": 24,
+        "y": 24,
+        "next": {
+          "block": {
+            "type": "variables_set",
+            "fields": {
+              "VAR": {
+                "id": "var_0_movingUp"
+              }
+            },
+            "inputs": {
+              "VALUE": {
+                "block": {
+                  "type": "logic_boolean",
+                  "fields": {
+                    "BOOL": "FALSE"
+                  }
+                }
+              }
+            },
+            "next": {
+              "block": {
+                "type": "pioneer_preflight",
+                "next": {
+                  "block": {
+                    "type": "pioneer_takeoff",
+                    "next": {
+                      "block": {
+                        "type": "pioneer_go_to",
+                        "inputs": {
+                          "X": {
+                            "block": {
+                              "type": "math_number",
+                              "fields": {
+                                "NUM": 0
+                              }
+                            }
+                          },
+                          "Y": {
+                            "block": {
+                              "type": "math_number",
+                              "fields": {
+                                "NUM": 0
+                              }
+                            }
+                          },
+                          "Z": {
+                            "block": {
+                              "type": "math_number",
+                              "fields": {
+                                "NUM": 1.3
+                              }
+                            }
+                          }
+                        },
+                        "next": {
+                          "block": {
+                            "type": "pioneer_land",
+                            "next": {
+                              "block": {
+                                "type": "pioneer_every_stop",
+                                "fields": {
+                                  "NAME": "vertical"
+                                },
+                                "next": {
+                                  "block": {
+                                    "type": "controls_if",
+                                    "extraState": {
+                                      "elseIfCount": 0,
+                                      "hasElse": false
+                                    },
+                                    "inputs": {
+                                      "IF0": {
+                                        "block": {
+                                          "type": "logic_compare",
+                                          "fields": {
+                                            "OP": "EQ"
+                                          },
+                                          "inputs": {
+                                            "A": {
+                                              "block": {
+                                                "type": "variables_get",
+                                                "fields": {
+                                                  "VAR": {
+                                                    "id": "var_0_movingUp"
+                                                  }
+                                                }
+                                              }
+                                            },
+                                            "B": {
+                                              "block": {
+                                                "type": "logic_boolean",
+                                                "fields": {
+                                                  "BOOL": "TRUE"
+                                                }
+                                              }
+                                            }
+                                          }
+                                        }
+                                      },
+                                      "DO0": {
+                                        "block": {
+                                          "type": "text_print",
+                                          "inputs": {
+                                            "TEXT": {
+                                              "block": {
+                                                "type": "text",
+                                                "fields": {
+                                                  "TEXT": "Подъём зафиксирован"
+                                                }
+                                              }
+                                            }
+                                          }
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      {
+        "type": "pioneer_every",
+        "x": 820,
+        "y": 24,
+        "fields": {
+          "NAME": "vertical"
+        },
+        "inputs": {
+          "SECONDS": {
+            "block": {
+              "type": "math_number",
+              "fields": {
+                "NUM": 0.1
+              }
+            }
+          },
+          "DO": {
+            "block": {
+              "type": "controls_if",
+              "extraState": {
+                "elseIfCount": 0,
+                "hasElse": false
+              },
+              "inputs": {
+                "IF0": {
+                  "block": {
+                    "type": "logic_compare",
+                    "fields": {
+                      "OP": "GT"
+                    },
+                    "inputs": {
+                      "A": {
+                        "block": {
+                          "type": "pioneer_velocity",
+                          "fields": {
+                            "AXIS": "Z"
+                          }
+                        }
+                      },
+                      "B": {
+                        "block": {
+                          "type": "math_number",
+                          "fields": {
+                            "NUM": 0.05
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "DO0": {
+                  "block": {
+                    "type": "variables_set",
+                    "fields": {
+                      "VAR": {
+                        "id": "var_0_movingUp"
+                      }
+                    },
+                    "inputs": {
+                      "VALUE": {
+                        "block": {
+                          "type": "logic_boolean",
+                          "fields": {
+                            "BOOL": "TRUE"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    ]
+  },
+  "variables": [
+    {
+      "name": "movingUp",
+      "id": "var_0_movingUp"
+    }
+  ],
+  "workspaceComments": [
+    {
+      "text": "Периодически замеряет скорость по Z во время подъёма. Выберите Blockly → Lua.",
+      "x": 480,
+      "y": 24,
+      "width": 300,
+      "height": 150
+    }
+  ]
+}

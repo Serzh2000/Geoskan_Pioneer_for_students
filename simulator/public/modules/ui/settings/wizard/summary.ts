@@ -94,7 +94,7 @@ function formatModeRanges(modeResult?: AuxDetectionResult): string {
     const loiter = preparedRanges[0];
     const althold = preparedRanges[Math.min(1, preparedRanges.length - 1)];
     const stabilize = preparedRanges[Math.min(2, preparedRanges.length - 1)];
-    return `Loiter ${formatAuxRange(loiter)} | AltHold ${formatAuxRange(althold)} | Stabilize ${formatAuxRange(stabilize)}`;
+    return `CH5/0 ${formatAuxRange(loiter)} | CH5/1 ${formatAuxRange(althold)} | CH5/2 ${formatAuxRange(stabilize)}`;
 }
 
 function formatAuxRange(range: AuxChannelRange | null): string {

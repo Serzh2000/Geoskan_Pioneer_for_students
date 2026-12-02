@@ -11,6 +11,8 @@ import { envGroup } from '../environment/index.js';
 import { createDroneModel, updateLEDs, animateRotors, updateCameraTilt } from '../drone-model/index.js';
 import { setEsp32Attached, updateEsp32Module } from '../drone-model/esp32-module.js';
 import { syncRadxaModule } from '../drone-model/radxa-module.js';
+import { syncGnssModule } from '../drone-model/gnss-module.js';
+import { isTeachingGnssConnected } from '../sensors/teaching-navigation.js';
 import { usesRadxaModule } from '../core/drone-models.js';
 import { DRONE_DIMENSIONS } from '../core/drone-dimensions.js';
 import { updateCamera } from '../scene/core/camera.js';
@@ -262,6 +264,7 @@ export function updateDrone3D(dt: number, render = true) {
         // Базовый с pioneer_sdk2 несёт модуль Radxa Zero 3W на центральных разъёмах платы; Python идёт на нём, ESP32 не нужен.
         const radxaOn = syncRadxaModule(mesh, usesRadxaModule(drone, currentScriptLanguage));
         updateEsp32Module(mesh, dt, radxaOn);
+        void syncGnssModule(mesh, drone.model, isTeachingGnssConnected(drone));
 
         const arrow = mesh.userData.orientationArrow as THREE.Object3D | null | undefined;
         if (arrow) {

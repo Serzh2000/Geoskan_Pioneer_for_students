@@ -48,7 +48,9 @@ export type NoticeAction =
     /** Opens learning mode; `lesson` (an academy lesson number) opens the mission that explains the matter. */
     | { kind: 'open-guide'; label: string; lesson?: number }
     /** Removes every object the student placed in the scene (the drone stays). */
-    | { kind: 'clear-scene'; label: string };
+    | { kind: 'clear-scene'; label: string }
+    | { kind: 'open-autopilot-parameter'; label: string; parameter: string }
+    | { kind: 'open-altitude-example'; label: string; language: 'python' | 'lua'; source: 'gnss' | 'barometer' };
 
 export type NoticeText = {
     /** Up to ~6 words. */

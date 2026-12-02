@@ -90,7 +90,7 @@ ros2 param get /ros_pioneer_node topics.gnss
 
 \begin{taskbox}[GNSS: включить и проверить]
 Перезапустите узел с \verb|topics.gnss: True| (консолью или функцией симулятора) и сравните список топиков до и после. Подпишитесь на \fpath{navigation/global/status} и объясните, почему данных нет, хотя топик есть.
-\expected{после перезапуска в списке появляются \texttt{navigation/global/*} и \texttt{satellites}; сообщений нет, потому что в симуляторе GPS не моделируется (навигация всегда локальная).}
+\expected{после перезапуска в списке появляются \texttt{navigation/global/*} и \texttt{satellites}; без решения ГНСС сообщений нет. В «Кудрово» учебные данные появляются после принятой глобальной команды при выбранном GPS и ненулевой частоте датчика.}
 \mission{Мини~2 SDK2}{54}
 \end{taskbox}
 
@@ -116,7 +116,7 @@ ros2 param get /ros_pioneer_node topics.gnss
 \paragraph{Что происходит.} Метод \verb|current| запрашивает текущую систему и возвращает её имя или \verb|None| при ошибке. Цикл переключает систему на \texttt{OPT}, затем обратно на \texttt{LPS} и печатает результат и новое состояние. На земле это допустимо. В полёте смена \emph{отклоняется}, если \verb|nav_system_change_in_flight: false| --- а так настроен Мини~2.
 
 \begin{infobox}[GPS и симулятор]
-Сервис \fpath{flight/go_to_global_point} летит в точку по GPS (\verb|frame_id|: \verb|map| --- абсолютные координаты, \verb|base_link| --- смещение). В симуляторе физически работает только LPS, поэтому этот сервис всегда отвечает \verb|success: False|, а смена системы лишь меняет записанное значение. Доверие к позиции показывает \fpath{navigation/local/status}: 3 --- в порядке.
+Сервис \fpath{flight/go_to_global_point} летит в точку по GPS (\verb|frame_id|: \verb|map| --- абсолютные координаты, \verb|base_link| --- смещение). На привязанной карте «Кудрово» сервис доступен в полёте при выбранном GPS и положительной частоте \verb|Sensors_rates_gps|. При отсутствии этих условий он отклоняет команду. Высота карты отсчитывается от условного нуля; в режиме \verb|base_link| высота задана приращением от текущей. Доверие к позиции показывает \fpath{navigation/local/status}: 3 --- в порядке.
 \end{infobox}
 
 \begin{taskbox}[Навигация в воздухе]

@@ -1,4 +1,5 @@
 import { log } from '../../../shared/logging/logger.js';
+import { normalizeSearchText } from '../../../shared/search-text.js';
 import {
     exportAutopilotPropertiesText,
     getAutopilotParameterDefinitions,
@@ -13,24 +14,28 @@ import { filterDefinitions } from './filter.js';
 import { installAutopilotKeyboard } from './keyboard.js';
 import { attachAutopilotParamsEvents } from './events.js';
 import { isParameterChanged } from './helpers.js';
-import { firstNavGroup } from './markup.js';
 import { buildPreview } from './preview.js';
 import { type PreviewSource } from './preview-markup.js';
 import { renderParamsShell } from './shell-markup.js';
 import { buildWizardProfile, WIZARD_GROUPS, type WizardGroupId, type WizardSelection } from './station2-presets.js';
 import { findAutopilotPreset } from './presets.js';
 import { fetchAutopilotSourceFile, saveAutopilotSourceFile } from './source-api.js';
-import { BACK_LABEL, BACK_TARGET, SUBTITLES } from './views.js';
+import { BACK_LABEL, BACK_TARGET } from './views.js';
 import { renderViewBody } from './view-body.js';
 import type { DraftState, FilterMode, FlashMessage, ParamsView, PickMode } from './types.js';
 
+let showAutopilotParameter: ((parameter: string) => void) | undefined;
+
+export function openAutopilotParameter(parameter: string): void {
+    showAutopilotParameter?.(parameter);
+}
+
 export function initAutopilotParamsUI() {
     const openButton = document.getElementById('open-autopilot-params-btn') as HTMLButtonElement | null;
-    let view: ParamsView = 'home';
+    let view: ParamsView = 'editor';
     let renderedView: ParamsView | null = null;
     let pickMode: PickMode = 'to-sim';
-    /** Группа, открытая в редакторе: null - все подряд, undefined - ещё не выбирали (откроется первая). */
-    let selectedGroup: string | null | undefined;
+    let selectedGroup: string | null = null;
     /** Набор или файл, который сейчас просматривается перед применением. */
     let previewSource: PreviewSource | null = null;
     /** Выбор в мастере настройки (по одному варианту на шаг; шаг можно пропустить). */
@@ -68,10 +73,12 @@ export function initAutopilotParamsUI() {
         render();
         try {
             const payload = await fetchAutopilotSourceFile();
-            loadAutopilotTemplateFromText(payload.content, payload.fileName);
+            const state = loadAutopilotTemplateFromText(payload.content, payload.fileName, !announceSuccess);
             sourceWritable = payload.writable !== false;
             isSourceLoaded = true;
-            isSourceDirty = false;
+            isSourceDirty = state.sourceFileName !== payload.fileName
+                || Object.keys(state.rawExtras ?? {}).length > 0
+                || getAutopilotParameterDefinitions().some(({ key, defaultValue }) => state.values[key] !== defaultValue);
             drafts.clear();
             flash = announceSuccess
                 ? { kind: 'success', text: `Исходный файл ${payload.fileName} перечитан, доступно параметров: ${getAutopilotParameterDefinitions().length}.` }
@@ -112,7 +119,7 @@ export function initAutopilotParamsUI() {
         openButton?.classList.remove('is-active');
         openButton?.setAttribute('aria-expanded', 'false');
         // Фокус возвращается туда, откуда окно открыли (иначе клавиатурный пользователь теряет место).
-        (returnFocusTo && returnFocusTo !== document.body ? returnFocusTo : openButton)?.focus({ preventScroll: true });
+        (returnFocusTo?.isConnected && returnFocusTo !== document.body ? returnFocusTo : openButton)?.focus({ preventScroll: true });
     };
 
     const droneSync = createDroneSync({
@@ -179,7 +186,7 @@ export function initAutopilotParamsUI() {
         drafts.clear();
         isSourceDirty = true;
         previewSource = null;
-        view = 'home';
+        view = target === 'sim' ? 'editor' : 'home';
         log(`[AUTOPILOT] Применён профиль параметров: ${source.title}`, 'success');
         flash = { kind: 'success', text: `«${source.title}» применён в симуляторе, изменено параметров: ${result.changedKeys.length}.` };
         render();
@@ -200,13 +207,16 @@ export function initAutopilotParamsUI() {
         if (!body) return;
         const backButton = overlay.querySelector('#autopilot-params-back') as HTMLButtonElement | null;
         if (backButton) {
-            backButton.hidden = BACK_TARGET[view] === null;
+            backButton.hidden = view === 'editor' || view === 'home';
             backButton.textContent = BACK_LABEL[view];
         }
         const subtitle = overlay.querySelector('#autopilot-params-subtitle') as HTMLElement | null;
-        if (subtitle) subtitle.textContent = SUBTITLES[view];
+        if (subtitle) subtitle.textContent = getAutopilotSettingsState().sourceFileName || 'Учебный профиль';
+        overlay.querySelector('#autopilot-tab-editor')?.setAttribute('aria-pressed', String(view === 'editor'));
+        overlay.querySelector('#autopilot-tab-profile')?.setAttribute('aria-pressed', String(view !== 'editor'));
 
         const keepFocus = captureFocus(body);
+        const expandedKeys = new Set(Array.from(body.querySelectorAll<HTMLDetailsElement>('details[data-param-details][open]'), item => item.dataset.paramDetails));
         const previousMain = body.querySelector('.autopilot-editor__main') as HTMLElement | null;
         const previousNav = body.querySelector('.autopilot-editor__nav') as HTMLElement | null;
         const previousMainScrollTop = previousMain?.scrollTop ?? 0;
@@ -215,12 +225,11 @@ export function initAutopilotParamsUI() {
         const state = getAutopilotSettingsState();
         const summary = getAutopilotValidationSummary();
         const definitions = getAutopilotParameterDefinitions();
-        const normalizedSearch = search.trim().toLowerCase();
+        const normalizedSearch = normalizeSearchText(search);
         const changedCount = definitions.filter((definition) => isParameterChanged(state.values[definition.key], definition.defaultValue)).length;
         const invalidDraftCount = Array.from(drafts.values()).filter((draft) => Boolean(draft.error)).length;
         const filteredDefinitions = filterDefinitions({ definitions, state, drafts, normalizedSearch, activeFilter });
 
-        if (selectedGroup === undefined) selectedGroup = firstNavGroup(definitions);
         if (view === 'preview' && !previewSource) view = 'pick';
         const common = {
             changedCount,
@@ -237,12 +246,17 @@ export function initAutopilotParamsUI() {
         body.innerHTML = renderViewBody({
             view, pickMode, common, previewSource, wizardSelection, flash,
             editor: {
-                activeFilter, allDefinitions: definitions, changedCount, drafts, filteredDefinitions, flash, invalidDraftCount, isLoadingSource,
-                isSavingSource, isSourceDirty, sourceWritable, normalizedSearch, search, selectedGroup: selectedGroup ?? null, state, summary
+                activeFilter, allDefinitions: definitions, changedCount, drafts, filteredDefinitions, flash, invalidDraftCount,
+                normalizedSearch, search, selectedGroup, state, summary
             }
         });
 
         const mainSection = body.querySelector('.autopilot-editor__main') as HTMLElement | null;
+        if (expandedKeys.size && renderedView === view) {
+            body.querySelectorAll<HTMLDetailsElement>('details[data-param-details]').forEach(item => {
+                if (expandedKeys.has(item.dataset.paramDetails)) item.open = true;
+            });
+        }
         const navSection = body.querySelector('.autopilot-editor__nav') as HTMLElement | null;
         if (mainSection) mainSection.scrollTop = previousMainScrollTop;
         if (navSection) navSection.scrollTop = previousNavScrollTop;
@@ -281,17 +295,30 @@ export function initAutopilotParamsUI() {
 
     const isOpen = () => overlay.style.display !== 'none';
 
-    const show = async () => {
+    const show = async (parameter?: string) => {
         returnFocusTo = document.activeElement as HTMLElement | null;
-        [flash, view, previewSource, selectedGroup, renderedView, wizardSelection] = [null, 'home', null, undefined, null, {}];
+        [flash, view, previewSource, selectedGroup, renderedView, wizardSelection] = [null, 'editor', null, null, null, {}];
         // Поиск и фильтр прошлого открытия не переносим: иначе в редакторе пусто «по старому запросу».
         search = '';
         activeFilter = 'all';
+        if (parameter !== undefined) {
+            const definition = getAutopilotParameterDefinitions().find(({ key }) => key === parameter);
+            view = 'editor';
+            selectedGroup = definition?.group ?? null;
+            search = definition?.key ?? '';
+        }
         overlay.style.display = 'flex';
         openButton?.classList.add('is-active');
         openButton?.setAttribute('aria-expanded', 'true');
         render();
-        if (!isSourceLoaded) await loadSourceIntoModel(false);
+        if (parameter !== undefined) {
+            const field = document.getElementById(`autopilot-param-${parameter}`);
+            if (field && overlay.contains(field)) {
+                field.focus();
+            }
+        } else if (!isSourceLoaded) {
+            await loadSourceIntoModel(false);
+        }
         log('[AUTOPILOT] Открыто окно параметров автопилота.', 'info');
     };
 
@@ -304,7 +331,10 @@ export function initAutopilotParamsUI() {
     };
 
     overlay.querySelector('#autopilot-params-close')?.addEventListener('click', hide);
+    overlay.querySelector('#autopilot-tab-editor')?.addEventListener('click', () => { goTo('editor'); render(); });
+    overlay.querySelector('#autopilot-tab-profile')?.addEventListener('click', () => { goTo('home'); render(); });
     overlay.querySelector('#autopilot-params-back')?.addEventListener('click', goBack);
+    showAutopilotParameter = (parameter) => { void show(parameter); };
     installAutopilotKeyboard(overlay, { isOpen, goBack, close: hide, inEditor: () => view === 'editor' });
     openButton?.addEventListener('click', () => {
         if (isOpen()) {

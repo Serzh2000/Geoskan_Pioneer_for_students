@@ -1,0 +1,27 @@
+% The preface has its own running title and uses the book's physical page numbers.
+\newpairofpagestyles{aipreface}{%
+    \clearpairofpagestyles
+    \ihead{Предисловие}%
+    \ohead{\pagemark}%
+}
+
+\newenvironment{aipreface}{%
+    \pagestyle{aipreface}%
+    \rmfamily
+    \thispagestyle{aipreface}%
+    \phantomsection
+    \addcontentsline{toc}{section}{Предисловие}%
+    {\usekomafont{section} Предисловие\par}%
+    \vspace{7pt}%
+    {\color{GeoskanOrange}\rule{34mm}{2.4pt}\par}%
+    \vspace{1.4em}%
+}{%
+    \clearpage
+}
+
+\newcommand{\AIPrefaceSection}[2]{%
+    \subsection*{#2}%
+    \phantomsection
+    \label{ai-preface:#1}%
+    \pdfbookmark[2]{#2}{ai-preface.#1}%
+}

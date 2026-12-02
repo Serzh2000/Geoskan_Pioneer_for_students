@@ -22,6 +22,12 @@ export const GROUP_DESCRIPTIONS: Record<string, string> = {
 };
 
 export const DOC_OVERRIDES: Record<string, Omit<Partial<AutopilotParameterDefinition>, 'defaultValue' | 'group' | 'key'>> = {
+    Lua_scriptDelayMs: {
+        description: 'Задержка автозапуска загруженной бортовой программы Lua после включения питания.',
+        details: 'В симуляторе отсчёт начинается с виртуальной перезагрузки платы. Значение 0 отключает автозапуск. Ручной запуск выполняется сразу.',
+        validation: { min: 0, unit: 'мс' },
+        source: 'documentation'
+    },
     Copter_man_attScale: {
         description: 'Чувствительность Pioneer по осям X, Y и Yaw в режиме Stabilize.',
         details: 'Документация рекомендует диапазон 0.25-0.5 и дальнейшее увеличение шагом 0.1 на усмотрение пользователя.',
@@ -105,6 +111,12 @@ export const DOC_OVERRIDES: Record<string, Omit<Partial<AutopilotParameterDefini
         details: 'Используется в связке с Copter_pos_vTakeoff.',
         validation: { min: 0, unit: 'м' },
         source: 'documentation'
+    },
+    Flight_com_maxAltitude: {
+        description: 'Потолок полёта относительно точки старта.',
+        details: 'В симуляторе отсчитывается от высоты места взлёта. Значение 0 отключает потолок профиля.',
+        validation: { min: 0, unit: 'м' },
+        source: 'station'
     },
     Flight_com_navSystem: {
         description: 'Используемая система навигации.',

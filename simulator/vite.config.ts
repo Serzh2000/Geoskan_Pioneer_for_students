@@ -1,7 +1,9 @@
 import fs from 'node:fs';
+import { createRequire } from 'node:module';
 import { glob } from 'glob';
 import { defineConfig, type Plugin } from 'vite';
 import path from 'path';
+import { blocklyMediaPath } from './public/modules/editor/blockly/media-path.js';
 
 const htmlIncludePattern = /<!--\s*@include\s+(.+?)\s*-->/g;
 
@@ -36,6 +38,36 @@ function htmlIncludesPlugin(rootDir: string): Plugin {
       if (ctx.file.startsWith(fragmentsDir) && ctx.file.endsWith('.html')) {
         ctx.server.ws.send({ type: 'full-reload' });
       }
+    }
+  };
+}
+
+function blocklyMediaPlugin(projectRoot: string): Plugin {
+  const packageDir = path.dirname(createRequire(path.join(projectRoot, 'package.json')).resolve('blockly'));
+  const { version } = JSON.parse(fs.readFileSync(path.join(packageDir, 'package.json'), 'utf8')) as { version: string };
+  const directory = path.join(packageDir, 'media');
+  const extensions: Record<string, string> = {
+    '.cur': 'image/x-icon', '.gif': 'image/gif', '.mp3': 'audio/mpeg', '.png': 'image/png', '.svg': 'image/svg+xml'
+  };
+  const assets = new Map(fs.readdirSync(directory, { withFileTypes: true })
+    .filter(entry => entry.isFile() && Object.hasOwn(extensions, path.extname(entry.name)))
+    .map(entry => [blocklyMediaPath(version) + entry.name, {
+      source: fs.readFileSync(path.join(directory, entry.name)),
+      mime: extensions[path.extname(entry.name)]
+    }]));
+  return {
+    name: 'blockly-media',
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        const asset = assets.get((req.url ?? '').split('?')[0]);
+        if (!asset || (req.method !== 'GET' && req.method !== 'HEAD')) return next();
+        res.setHeader('Content-Type', asset.mime);
+        res.setHeader('Content-Length', asset.source.length);
+        res.end(req.method === 'HEAD' ? undefined : asset.source);
+      });
+    },
+    generateBundle() {
+      for (const [url, { source }] of assets) this.emitFile({ type: 'asset', fileName: url.slice(1), source });
     }
   };
 }
@@ -132,7 +164,7 @@ export default defineConfig({
   // Файлы, которые попадают в сборку как есть (robots.txt, sitemap.xml, значок, картинка превью, Pyodide).
   // Папка public здесь корень приложения, поэтому свою статику держим отдельно.
   publicDir: path.resolve(__dirname, 'static'),
-  plugins: [htmlIncludesPlugin(path.resolve(__dirname, 'public')), examplesApiPlugin(__dirname)],
+  plugins: [htmlIncludesPlugin(path.resolve(__dirname, 'public')), blocklyMediaPlugin(__dirname), examplesApiPlugin(__dirname)],
   build: {
     outDir: '../dist/public',
     emptyOutDir: true,

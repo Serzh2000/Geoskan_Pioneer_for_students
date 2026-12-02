@@ -1,0 +1,90 @@
+{
+  "blocks": {
+    "languageVersion": 0,
+    "blocks": [
+      {
+        "type": "pioneer_start",
+        "x": 24,
+        "y": 24,
+        "next": {
+          "block": {
+            "type": "pioneer_led_all",
+            "inputs": {
+              "COLOUR": {
+                "block": {
+                  "type": "pioneer_colour_preset",
+                  "fields": {
+                    "PRESET": "синий"
+                  }
+                }
+              }
+            },
+            "next": {
+              "block": {
+                "type": "pioneer_wait",
+                "inputs": {
+                  "SECONDS": {
+                    "block": {
+                      "type": "math_number",
+                      "fields": {
+                        "NUM": 0.25
+                      }
+                    }
+                  }
+                },
+                "next": {
+                  "block": {
+                    "type": "pioneer_led_index",
+                    "inputs": {
+                      "INDEX": {
+                        "block": {
+                          "type": "math_number",
+                          "fields": {
+                            "NUM": 0
+                          }
+                        }
+                      },
+                      "COLOUR": {
+                        "block": {
+                          "type": "pioneer_colour_preset",
+                          "fields": {
+                            "PRESET": "красный"
+                          }
+                        }
+                      }
+                    },
+                    "next": {
+                      "block": {
+                        "type": "text_print",
+                        "inputs": {
+                          "TEXT": {
+                            "block": {
+                              "type": "text",
+                              "fields": {
+                                "TEXT": "Первый огонь включён"
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    ]
+  },
+  "variables": [],
+  "workspaceComments": [
+    {
+      "text": "Сначала зажигает все огни, затем меняет только первый. Остальные светодиоды сохраняют прежний цвет.",
+      "x": 480,
+      "y": 24,
+      "width": 300,
+      "height": 150
+    }
+  ]
+}

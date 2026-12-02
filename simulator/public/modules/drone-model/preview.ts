@@ -4,6 +4,7 @@ import { createDroneModel } from './index.js';
 import { whenDroneModelReady } from './blender-model.js';
 import { syncRadxaModule } from './radxa-module.js';
 import { setEsp32Attached, updateEsp32Module } from './esp32-module.js';
+import { syncGnssModule } from './gnss-module.js';
 
 /**
  * Картинка настоящей 3D-модели дрона (те же GLB, что на сцене) для карточек и окон: рисуется один раз во внеэкранный
@@ -14,6 +15,7 @@ export type DronePreviewOptions = {
     /** Пионер Базовый с pioneer_sdk2 несёт модуль Radxa Zero 3W. */
     radxa?: boolean;
     esp32?: boolean;
+    gnss?: boolean;
     width?: number;
     height?: number;
 };
@@ -55,6 +57,7 @@ async function render(options: DronePreviewOptions): Promise<string | null> {
         setEsp32Attached(mesh, true);
         updateEsp32Module(mesh, 1);
     }
+    if (options.gnss) await syncGnssModule(mesh, options.model, true);
     // Светодиоды и свечение в карточке не нужны; корпус и винты остаются.
     mesh.getObjectByName('led_matrix_group')?.removeFromParent();
 
@@ -123,7 +126,7 @@ async function render(options: DronePreviewOptions): Promise<string | null> {
 /** Картинка модели. Повторные вызовы с теми же параметрами отдают сохранённую. */
 export function renderDronePreview(options: DronePreviewOptions): Promise<string | null> {
     const module = options.radxa ? 'radxa' : options.esp32 ? 'esp32' : '';
-    const key = `${options.model}|${module}|${options.width ?? 480}x${options.height ?? 300}`;
+    const key = `${options.model}|${module}|${Boolean(options.gnss)}|${options.width ?? 480}x${options.height ?? 300}`;
     let promise = cache.get(key);
     if (!promise) {
         promise = render(options).catch((error: unknown) => {

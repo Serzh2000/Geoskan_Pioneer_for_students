@@ -9,7 +9,8 @@
  *
  * Чем писать, выбирает ученик: Blockly (практикум на блоках) или Lua / Python (уроки Академии).
  */
-import { currentDroneId, currentScriptLanguage, setCurrentScriptLanguage } from '../core/state.js';
+import { currentDroneId, currentScriptLanguage, drones, setCurrentScriptLanguage } from '../core/state.js';
+import { getAutopilotRuntimeConfig } from '../autopilot/params-runtime.js';
 import { restartAndRunSimulation, setBeforeStartHook } from '../app/simulation-controls.js';
 import {
     exportMainBricksProject, getEditorValue, getMainBlocklyWorkspace, isBlocklyEditorEnabled, loadMainBlocklyJson, loadMainBlocklyXml, loadMainBricksProject,
@@ -20,6 +21,7 @@ import { beginLearningCapture, finishLearningCapture } from '../core/learning-jo
 import { runTextLessonCheck } from '../ui/mission-guide/evaluation/text/index.js';
 import { ACADEMY_LESSONS } from '../ui/mission-guide/academy/catalog.js';
 import { getAcademySceneEvidence, prepareAcademyScene, prepareMini2PeopleScene, restoreAcademyScene, academySceneProfile } from '../ui/mission-guide/academy/scene.js';
+import { ACADEMY_GPS_LESSON } from '../ui/mission-guide/academy/gps-lesson.js';
 import { ACCOUNT_TRACKS, TRACK_NAMES, type AccountTrack, ApiError, fetchProgress, getLastAuthKind, getUser, isSessionExpired, onUserChange, reportAttempt, reportCompleted, restoreSession, startKeepAlive, trackEvent } from './account.js';
 import { initAccountUi, openAccountPanel } from './account-ui.js';
 import { markAuthNudgeShown, shouldShowAuthNudge, showAuthNudge } from './auth-nudge.js';
@@ -334,6 +336,7 @@ function prepareQuestScene(quest: Quest): void {
     restoreAcademyScene();
     // Миссии Мини 2 с метками ArUco идут на учебной сцене с метками на полу (та же, что у уроков про метки в Академии).
     const mini2Scene = quest.sdk2?.scene ?? quest.bricks?.scene;
+    if (mini2Scene === 'kudrovo') { prepareAcademyScene(ACADEMY_GPS_LESSON, 1000 + ACADEMY_GPS_LESSON); return; }
     if (mini2Scene === 'markers') { prepareAcademyScene(82, 1082); return; }
     if (mini2Scene === 'people') { prepareMini2PeopleScene(1109); return; }
     const number = quest.lesson?.academy?.number;
@@ -765,6 +768,24 @@ async function ensureLanguage(quest: Quest): Promise<'lua' | 'python'> {
 async function checkQuest(): Promise<void> {
     const quest = activeQuest;
     if (!quest || checking) return;
+    if (quest.lesson?.academy?.number === ACADEMY_GPS_LESSON || quest.sdk2?.scene === 'kudrovo') {
+        // The check restarts the simulation and applies the current panel profile.
+        const config = getAutopilotRuntimeConfig();
+        const classic = drones[currentDroneId]?.model === 'pioneer-basic';
+        if (config.mission.navSystem !== 0 || config.sensors.gpsRate <= 0 || (classic && !config.sensors.basicGnssBoard)) {
+            feedback = {
+                kind: 'error',
+                title: 'Для урока нужна навигация GPS',
+                lines: [
+                    'В параметрах автопилота установите Flight_com_navSystem = 0 (GPS) и положительную частоту Sensors_rates_gps.',
+                    ...(classic ? ['Включите плату ГНСС Базового Пионера через BoardPioneer_modules_gnss = 1.'] : []),
+                    'Примените настройки в симуляторе и снова нажмите «Проверить полёт».'
+                ]
+            };
+            renderHud();
+            return;
+        }
+    }
     if (track === 'bricks') {
         let used = usedBlockTypes();
         if (!used.includes('bricks_start_block')) {

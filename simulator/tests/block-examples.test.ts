@@ -33,6 +33,9 @@ const EXAMPLES_DIR = path.resolve(HERE, '..', 'examples-blocks');
 const expectations: Expectation[] = JSON.parse(
     fs.readFileSync(path.join(HERE, 'fixtures', 'block-examples.json'), 'utf8')
 );
+const practice: Array<{ file: string }> = JSON.parse(
+    fs.readFileSync(path.join(HERE, 'fixtures', 'classic-block-practice.json'), 'utf8')
+);
 
 let sim: LuaSim;
 let compile: (workspace: Blockly.Workspace, target: 'lua' | 'python') => string;
@@ -62,7 +65,7 @@ test('в каталоге не меньше 30 примеров, и на дис�
         .filter((name) => name.endsWith('.json'))
         .map((name) => name.split(path.sep).join('/'))
         .sort();
-    expect(onDisk).toEqual(expectations.map((entry) => entry.file).sort());
+    expect(onDisk).toEqual([...expectations, ...practice].map((entry) => entry.file).sort());
 });
 
 describe.each(expectations)('$file', (expected) => {

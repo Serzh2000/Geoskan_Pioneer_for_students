@@ -7,6 +7,7 @@ import type {
 import { rememberLuaFailureHint, recordLuaFsmTransition } from '../lua/diagnostics.js';
 import { log } from '../shared/logging/logger.js';
 import { recordLearningEvent } from '../core/learning-journal.js';
+import { getAutopilotRtlState, hasEmergencyLandingTriggered } from './params-runtime.js';
 import {
     type CommandName,
     canRunInSameTick,
@@ -58,6 +59,11 @@ export function isDroneAirborneState(drone: DroneState) {
         || drone.fsmState === 'FLYING_MOVING'
         || drone.fsmState === 'LANDING_PROCESS'
     );
+}
+
+export function isAutopilotFailsafeActive(drone: DroneState) {
+    return isDroneAirborneState(drone)
+        && (hasEmergencyLandingTriggered(drone.id) || getAutopilotRtlState(drone.id).active);
 }
 
 export function isDroneMovingState(drone: DroneState) {

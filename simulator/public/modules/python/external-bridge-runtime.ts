@@ -34,6 +34,7 @@ function callPioneerApi(methodName: string, ...args: unknown[]): unknown {
 function setExternalDroneRuntimeState(droneId: string, active: boolean): void {
     const drone = drones[droneId];
     if (!drone) return;
+    if (!active && drone.luaState && drone.running) return;
     drone.running = active;
     if (active) {
         if (drone.status === 'ОСТАНОВЛЕН' || drone.status === 'IDLE') {

@@ -2,14 +2,43 @@ import { describe, expect, test } from '@jest/globals';
 import { explainLuaError, luaDictionaryIds, parseLuaMessage } from '../public/modules/shared/notice-messages/lua-errors.js';
 import { explainPythonError, parsePythonTracebackLine, pythonDictionaryIds } from '../public/modules/shared/notice-messages/python-errors.js';
 import {
+    altitudeSourceNotice,
     batteryCriticalNotice,
     batteryLowNotice,
     droneUploadedNotice,
     explainDroneError,
+    longFlightNotice,
     missingCallbackNotice,
     scenarioBlockedNotice,
     simultaneousCommandsNotice
 } from '../public/modules/shared/notice-messages/catalog.js';
+
+test.each([
+    ['pioneer-basic', 'lua'],
+    ['pioneer-mini2', 'python']
+] as const)('altitude guidance opens two examples for %s', (model, language) => {
+    const notice = altitudeSourceNotice('Учебный борт', model);
+    expect(notice.message).toContain('4 м');
+    expect(notice.actions).toEqual([
+        { kind: 'open-altitude-example', label: 'Пример с барометром', language, source: 'barometer' },
+        { kind: 'open-altitude-example', label: 'Пример с ГНСС', language, source: 'gnss' }
+    ]);
+});
+
+test('long flight notice uses the route speed key, estimates simulation time, and offers the editor shortcut', () => {
+    const notice = longFlightNotice({ droneName: 'Пионер 1', distance: 100, seconds: 200, speedParameter: 'Copter_pos_vUp' });
+    expect(notice.message).toContain('100 м');
+    expect(notice.message).toContain('3 мин 20 с');
+    expect(notice.message).toContain('`Copter_pos_vUp`');
+    expect(notice.message).toContain('Изменения вступят в силу при следующем запуске программы.');
+    expect(notice.actions).toEqual([{ kind: 'open-autopilot-parameter', label: 'Открыть параметры АП', parameter: 'Copter_pos_vUp' }]);
+});
+
+test('a timed route explains that its duration comes from the program', () => {
+    const notice = longFlightNotice({ droneName: 'Пионер 1', distance: 8, seconds: 120, commandSeconds: 120, speedParameter: 'Copter_pos_vMax' });
+    expect(notice.message).toContain('Длительность задана в команде');
+    expect(notice.message).not.toContain('Участок можно ускорить параметром');
+});
 
 /** Words that must never reach a student: raw interpreter jargon and blaming. */
 const FORBIDDEN = [/attempt to/i, /unexpected symbol/i, /Traceback/, /\bfatal\b/i, /критическая ошибка/i, /вы ошиблись/i, /вы неправильно/i];

@@ -98,7 +98,7 @@ export interface AuxChannelRange {
     center?: number;
 }
 
-export type FlightMode = 'AUTO' | 'LOITER' | 'ALTHOLD' | 'STABILIZE';
+export type FlightMode = 'AUTO' | 'LOITER' | 'ALTHOLD' | 'STABILIZE' | 'HEADLESS' | 'OPTICAL_FLOW';
 
 import type { DroneModelId, PythonSdkId } from './drone-models.js';
 
@@ -128,7 +128,11 @@ export interface DroneState {
     orientation: Orientation;
     battery: number;
     batteryVoltage: number;
+    batteryCurrent: number;
+    batteryTerminalVoltage: number;
+    escTemperature: number;
     batteryChargeMah: number;
+    batteryChargeEstimateErrorMah: number;
     batteryLowVoltage1Notified: boolean;
     batteryLowVoltage2Notified: boolean;
     batteryDepletedNotified: boolean;
@@ -138,6 +142,7 @@ export interface DroneState {
     flightMode: FlightMode;
     rcChannels: number[];
     previousRcArmActive: boolean | null;
+    rcRearmBlocked: boolean;
     magnetGripper: {
         active: boolean;
         attachedObjectId: string | null;
@@ -169,6 +174,11 @@ export interface DroneState {
      * step of the flight (a goto queued during takeoff starts later).
      */
     timedGoTo?: { to: Vector3; duration: number; from: Vector3 | null; startTime: number | null } | null;
+    verticalController?: {
+        phase: DroneFsmState | 'LANDING_APPROACH' | 'TIMED_WAYPOINT' | 'VELOCITY_COMMAND';
+        integralGain: number;
+        integral: number;
+    };
     pointReachedFlag?: boolean;
     traceSampleAccumulator: number;
     command_queue: QueuedMceCommand[];
@@ -179,6 +189,8 @@ export interface DroneState {
     timers: TimerTask[];
     leds: LedColor[];
     script: string;
+    uploadedLuaScript?: string;
+    pendingLuaBoot?: { at: number };
     pythonScript: string;
     pythonConnection: PioneerConnectionSettings;
     printBubbleText: string;

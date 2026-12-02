@@ -3,6 +3,8 @@
  * и кнопкой «Сменить» в окне миссии. Только здесь меняется дрон и язык обучения, поэтому выбор виден сразу и понятен.
  */
 import { renderDronePreview } from '../drone-model/preview.js';
+import { currentDroneId, drones } from '../core/state.js';
+import { isTeachingGnssConnected } from '../sensors/teaching-navigation.js';
 import { CHOICES, type Choice, type ChoiceId } from './track-choice.js';
 
 const esc = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -108,7 +110,9 @@ export function showTrackPicker(options: PickerOptions): Promise<Choice | null> 
         document.body.appendChild(back);
         // Картинки появляются по мере готовности: окно открывается сразу, а модели грузятся в фоне.
         for (const [kind, config] of Object.entries(PREVIEWS)) {
-            void renderDronePreview(config).then((url) => {
+            const drone = drones[currentDroneId];
+            const gnss = drone?.model === config.model && isTeachingGnssConnected(drone);
+            void renderDronePreview({ ...config, gnss }).then((url) => {
                 if (!url) return;
                 back.querySelectorAll<HTMLImageElement>(`img[data-preview="${kind}"]`).forEach((image) => { image.src = url; image.hidden = false; });
             });

@@ -1,6 +1,6 @@
 import { createScriptFailureError } from '../app/script-execution-notice.js';
-import { emitScriptFailure } from '../core/mission-notices.js';
 import { failScriptRun } from '../core/script-failure.js';
+import { finishScriptRun } from '../core/script-runs.js';
 import { drones, ensureDronePythonConnectionSettings } from '../core/state.js';
 import { log } from '../shared/logging/logger.js';
 
@@ -27,6 +27,15 @@ type PollState = {
 };
 
 const pollStateByDrone: Record<string, PollState> = {};
+const localRequests = new Map<string, Promise<unknown>>();
+
+function queueRuntimeRequest<T>(droneId: string, request: () => Promise<T>): Promise<T> {
+    const queued = (localRequests.get(droneId) ?? Promise.resolve()).then(request, request);
+    localRequests.set(droneId, queued);
+    const forget = () => { if (localRequests.get(droneId) === queued) localRequests.delete(droneId); };
+    void queued.then(forget, forget);
+    return queued;
+}
 
 function getPollState(droneId: string): PollState {
     if (!pollStateByDrone[droneId]) {
@@ -85,11 +94,13 @@ async function fetchRuntimeStatus(droneId: string, afterSeq: number): Promise<Ru
     return payload as RuntimeStatusResponse;
 }
 
-async function pollRuntimeStatus(droneId: string): Promise<void> {
+async function pollRuntimeStatus(droneId: string, isCurrent: () => boolean): Promise<void> {
+    if (!isCurrent()) return;
     const state = getPollState(droneId);
 
     try {
         const status = await fetchRuntimeStatus(droneId, state.nextSeq);
+        if (!isCurrent()) return;
         logRuntimeOutput(droneId, status.output);
 
         const lastEntry = status.output.length > 0 ? status.output[status.output.length - 1] : null;
@@ -101,14 +112,8 @@ async function pollRuntimeStatus(droneId: string): Promise<void> {
         const drone = drones[droneId];
         if (!status.running) {
             clearPollTimer(droneId);
-            if (drone) {
-                drone.running = false;
-            }
-
             if (status.exitCode === 0 || state.manualStopRequested) {
-                if (drone && drone.status !== 'ОСТАНОВЛЕН') {
-                    drone.status = 'ЗАВЕРШЕН';
-                }
+                if (drone) finishScriptRun(drone, 'python', 'ЗАВЕРШЕН');
                 if (!state.manualStopRequested) {
                     log(`[Python local] Выполнение для ${droneId} завершено`, 'success');
                 }
@@ -120,42 +125,44 @@ async function pollRuntimeStatus(droneId: string): Promise<void> {
             const failureError = createScriptFailureError('runtime', message);
             if (drone) {
                 failScriptRun(drone, 'python', failureError);
-            } else {
-                emitScriptFailure('python', failureError);
             }
             return;
         }
     } catch (error) {
+        if (!isCurrent()) return;
         clearPollTimer(droneId);
         const drone = drones[droneId];
         const failureError = normalizeRuntimeError(error);
         if (drone) {
             failScriptRun(drone, 'python', failureError);
-        } else {
-            emitScriptFailure('python', failureError);
         }
         return;
     }
 
     state.timerId = window.setTimeout(() => {
-        void pollRuntimeStatus(droneId);
+        void pollRuntimeStatus(droneId, isCurrent);
     }, 700);
 }
 
-export async function runLocalPythonScript(droneId: string, code: string): Promise<void> {
+export async function runLocalPythonScript(droneId: string, code: string, isCurrent: () => boolean): Promise<boolean> {
     const connection = ensureDronePythonConnectionSettings(droneId);
-    const response = await fetch('/api/python-runtime/run', {
-        method: 'POST',
-        headers: {
-            'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({
-            droneId,
-            code,
-            config: connection
-        })
+    const response = await queueRuntimeRequest(droneId, async () => {
+        if (!isCurrent()) return null;
+        return fetch('/api/python-runtime/run', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({
+                droneId,
+                code,
+                config: connection
+            })
+        });
     });
+    if (!response || !isCurrent()) return false;
     const payload = await response.json().catch(() => null);
+    if (!isCurrent()) return false;
 
     if (!response.ok || !payload?.ok) {
         throw createScriptFailureError('runtime', payload?.error || 'Локальный backend не смог запустить Python-код.');
@@ -165,7 +172,8 @@ export async function runLocalPythonScript(droneId: string, code: string): Promi
     state.nextSeq = 0;
     state.manualStopRequested = false;
     clearPollTimer(droneId);
-    void pollRuntimeStatus(droneId);
+    void pollRuntimeStatus(droneId, isCurrent);
+    return true;
 }
 
 export function stopLocalPythonScript(droneId: string): void {
@@ -173,17 +181,13 @@ export function stopLocalPythonScript(droneId: string): void {
     state.manualStopRequested = true;
     clearPollTimer(droneId);
 
-    void fetch('/api/python-runtime/stop', {
+    void queueRuntimeRequest(droneId, () => fetch('/api/python-runtime/stop', {
         method: 'POST',
         headers: {
             'Content-Type': 'application/json'
         },
         body: JSON.stringify({ droneId })
-    }).catch((error) => {
-        const drone = drones[droneId];
-        if (drone) {
-            drone.status = 'ОШИБКА';
-        }
+    })).catch((error) => {
         log(`[Python local] Не удалось остановить процесс ${droneId}: ${normalizeRuntimeError(error).message}`, 'error');
     });
 }

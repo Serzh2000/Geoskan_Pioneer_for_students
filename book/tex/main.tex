@@ -17,6 +17,7 @@
 ]{scrartcl}
 
 \input{styles/preamble.tex}
+\input{frontmatter/ai-preface-style.tex}
 
 \begin{document}
 
@@ -27,6 +28,9 @@
     {асп. СПбГЭТУ «ЛЭТИ», педагог ЦО «Кудрово»}
     {г. Кудрово, \the\year}
 
+\begin{aipreface}
+    \input{frontmatter/ai-preface-body.tex}
+\end{aipreface}
 \input{chapters/intro/annotation.tex}
 \rmfamily
 

@@ -1,3 +1,5 @@
+import { clearDroneAutopilotContext, forgetDroneAutopilotProfile } from '../autopilot/params-runtime.js';
+import { resetTeachingAltitudeObservation } from '../sensors/teaching-navigation.js';
 import * as fengari from 'fengari-web';
 export type {
     AuxChannelRange,
@@ -195,6 +197,8 @@ export function createDroneState(
     z: number = 0,
     model: DroneModelId = DEFAULT_DRONE_MODEL
 ): DroneState {
+    clearDroneAutopilotContext(id);
+    forgetDroneAutopilotProfile(id);
     const drone = createDroneRecord(id, name, x, y, z, model);
     drones[id] = drone;
     pathPoints[id] = [];
@@ -260,6 +264,8 @@ export function getDroneFromLua(L: any): DroneState {
 export function resetState(id: string = currentDroneId) {
     const drone = drones[id];
     if (!drone) return;
+    resetTeachingAltitudeObservation(drone);
+    clearDroneAutopilotContext(id);
     resetDroneRuntimeState(drone);
     pathPoints[id] = [];
     pathPointsVersion[id] = 0;
@@ -268,5 +274,7 @@ export function resetState(id: string = currentDroneId) {
 export function removeDroneState(id: string) {
     delete pathPoints[id];
     delete pathPointsVersion[id];
+    clearDroneAutopilotContext(id);
+    forgetDroneAutopilotProfile(id);
     delete drones[id];
 }

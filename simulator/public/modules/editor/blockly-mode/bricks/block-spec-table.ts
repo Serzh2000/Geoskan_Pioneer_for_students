@@ -126,12 +126,12 @@ export const BRICKS_SPECS: BricksBlockSpec[] = [
     },
     {
         type: 'get_global_position', category: 'modules', kind: 'value', parts: ['Получить текущие глобальные координаты дрона'],
-        tooltip: 'Координаты по GPS. В симуляторе модуля GPS нет: блок вернёт пустое значение.', python: 'pioneer.get_global_position_gps()'
+        tooltip: 'Широта, долгота и высота по ГНСС. Без спутникового решения блок вернёт пустое значение.', python: 'pioneer.get_global_position_gps()'
     },
     {
         type: 'get_global_velocity', category: 'modules', kind: 'value',
         parts: ['Получить текущие скорости дрона в глобальной системе координат'],
-        tooltip: 'Скорость по GPS. В симуляторе модуля GPS нет: блок вернёт пустое значение.', python: 'pioneer.get_global_velocity_gps()'
+        tooltip: 'Скорость по ГНСС на север, на восток и вверх, в м/с. Без спутникового решения блок вернёт пустое значение.', python: 'pioneer.get_global_velocity_gps()'
     },
 
     // ---------------- Камера ----------------

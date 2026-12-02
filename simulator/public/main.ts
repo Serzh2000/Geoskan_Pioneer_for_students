@@ -6,12 +6,13 @@ import { init3D, updateDrone3D, is3DActive, addObject, appendPointToSelectedLine
 import { runLuaScript, stopLuaScript } from './modules/lua/index.js';
 import { runPythonScript, stopPythonScript } from './modules/python/index.js';
 import { supportsLanguage } from './modules/core/drone-models.js';
+import { finishScriptRun, scriptRunToken } from './modules/core/script-runs.js';
 /**
  * Main browser entry point for the simulator.
  * Wires together the 3D scene, editor, UI controls, and script runtimes.
  */
-import { initEditor, getEditorValue, layoutEditor, loadMainBlocklyJson, loadMainBricksProject, setEditorValue } from './modules/editor/index.js';
-import { currentExamplesSet } from './modules/ui/controls/file-controls.js';
+import { initEditor, getEditorValue, layoutEditor, loadMainBricksProject, setEditorValue } from './modules/editor/index.js';
+import { openLibraryExample } from './modules/app/open-library-example.js';
 import { initUI, type UICallbacks } from './modules/ui/index.js';
 import { prepareSavedLandscape, restoreSceneSession, saveSceneSessionNow, startSceneSessionAutosave } from './modules/app/scene-session.js';
 import { log } from './modules/shared/logging/logger.js';
@@ -50,7 +51,7 @@ async function init() {
         onRun: () => (getAppMode() === 'learning' ? restartAndRunSimulation() : startSimulation()),
         onStop: stopSimulation,
         onRestart: resetSimulation,
-        onFileSelect: loadFileContent,
+        onFileSelect: openLibraryExample,
         onLocalFileLoad: (name, content) => {
             // Проект Pioneer Bricks (.xml) открывается в редакторе блоков Мини 2, остальное - текстом программы.
             if (/\.xml$/i.test(name)) {
@@ -173,18 +174,14 @@ async function startSimulation() {
         stopPythonScript(id);
 
         resetRuntimeStatePreservePose(id);
-        drone.running = true;
-        drone.status = 'РАБОТАЕТ';
 
         try {
-            await runPythonScript(id, code);
+            if (!await runPythonScript(id, code)) return;
             // On the real Pioneer, Python runs on the ESP32 module - plug it in.
             setDroneEsp32Attached(id, true);
             startVehicleSession(); startWorldSession();
             log(`Python-скрипт запущен для ${drone.name}`, 'success');
         } catch (e: any) {
-            drone.running = false;
-            drone.status = 'ОШИБКА';
             const errMsg = e instanceof Error ? e.message : String(e);
             showScriptFailureNotice('python', e, 'syntax');
             log(`Ошибка запуска Python для ${drone.name}: ${errMsg}`, 'error');
@@ -217,9 +214,7 @@ async function startSimulation() {
         }
 
         stopLuaScript(id);
-        resetRuntimeStatePreservePose(id);
-        drone.running = true;
-        drone.status = 'РАБОТАЕТ';
+        if (!scriptRunToken(drone, 'python')) resetRuntimeStatePreservePose(id);
         
         try {
             runLuaScript(id, code);
@@ -230,8 +225,7 @@ async function startSimulation() {
             // Входящие события (ENGINES_STARTED=11, TAKEOFF_COMPLETE=6, POINT_REACHED=10)
             // triggerятся только симуляцией при смене состояний дрона.
         } catch (e: any) {
-            drone.running = false;
-            drone.status = 'ОШИБКА';
+            finishScriptRun(drone, 'lua', 'ОШИБКА');
             const errMsg = e instanceof Error ? e.message : String(e);
             showScriptFailureNotice('lua', e, 'syntax');
             log(`Ошибка запуска скрипта для ${drone.name}: ${errMsg}`, 'error');
@@ -251,6 +245,7 @@ function stopSimulation() {
     setDroneEsp32Attached(null, false);
     for (const id in drones) {
         const drone = drones[id];
+        if (drone.pendingLuaBoot && !drone.running) stopLuaScript(id);
         if (drone.running) {
             stopLuaScript(id);
             stopPythonScript(id);
@@ -313,20 +308,6 @@ function clearSceneObjects() {
     }
     saveSceneSessionNow();
     log(removed ? `Сцена очищена: удалено объектов ${removed}` : 'В сцене нет объектов для удаления', removed ? 'success' : 'info');
-}
-
-async function loadFileContent(path: string) {
-    try {
-        const examples = currentExamplesSet();
-        const res = await fetch(`/api/file-content?path=${encodeURIComponent(path)}&lang=${examples}`);
-        const data = await res.json();
-        if (examples === 'blocks') await loadMainBlocklyJson(data.content);
-        else if (examples === 'blocks-bricks') await loadMainBricksProject(data.content);
-        else setEditorValue(data.content);
-        log(`Файл загружен: ${path}`, 'success');
-    } catch {
-        log('Ошибка загрузки файла', 'error');
-    }
 }
 
 // Make sure global functions are accessible for HTML events

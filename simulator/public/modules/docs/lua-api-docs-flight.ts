@@ -1,4 +1,5 @@
 import type { ApiDoc } from './api-docs-types.js';
+import { barometerLuaExample, gnssLuaExample } from './altitude-examples.js';
 
 export const luaApiDocsFlight: Record<string, ApiDoc> = {
     'ap.push': {
@@ -13,9 +14,9 @@ export const luaApiDocsFlight: Record<string, ApiDoc> = {
         direction: 'to-autopilot'
     },
     'ap.goToLocalPoint': {
-        desc: 'Полет в точку в локальной системе координат (метры).',
+        desc: 'Полёт в точку в координатах сцены. Автопилот отклоняет точку выше потолка Flight_com_maxAltitude, отсчитанного от места взлёта. При достижении принятой точки Lua получает Ev.POINT_REACHED.',
         syntax: 'ap.goToLocalPoint(x, y, z, [time])',
-        params: 'x, y, z (числа), time (секунды, опционально: за сколько долететь до точки; без него — со скоростью Copter_pos_vMax)',
+        params: 'x, y, z в метрах. Необязательный time задаёт длительность перелёта в секундах. Без time скорость по горизонтали задаёт Copter_pos_vMax, скорость набора и снижения задают Copter_pos_vUp и Copter_pos_vDown.',
         returns: 'nil',
         example: 'ap.goToLocalPoint(1.5, 0, 1.0, 5)',
         kind: 'Method',
@@ -24,11 +25,11 @@ export const luaApiDocsFlight: Record<string, ApiDoc> = {
         direction: 'to-autopilot'
     },
     'ap.goToPoint': {
-        desc: 'Полёт в глобальные координаты (GPS). Широту и долготу задают целыми числами: градусы, умноженные на 10^7. В симуляторе одна единица равна 1 см на земле, точка старта: 600859810, 304206500.',
+        desc: 'Полёт по GPS/ГЛОНАСС на карте Кудрово в режиме GPS (Flight_com_navSystem = 0). Для Базового Пионера включите плату ГНСС (BoardPioneer_modules_gnss = 1). Принятая маршрутная команда подключает учебный модуль. Широта и долгота задаются в градусах, умноженных на 10^7.',
         syntax: 'ap.goToPoint(lat, lon, alt)',
-        params: 'lat (широта * 10^7), lon (долгота * 10^7), alt (метры)',
-        returns: 'nil',
-        example: '-- старт симулятора: широта 60.0859810, долгота 30.4206500 (в единицах 10^-7 градуса)\nap.goToPoint(600859810 + 1000, 304206500, 2)  -- на 10 м к северу от старта, высота 2 м',
+        params: 'lat (широта × 10^7), lon (долгота × 10^7), alt (метры над местом взлёта). Действуют потолок и радиус полёта.',
+        returns: 'В симуляторе true при принятой команде, false при отказе.',
+        example: gnssLuaExample,
         kind: 'Method',
         insertText: 'goToPoint(${1:lat}, ${2:lon}, ${3:alt})',
         aliases: ['gps точка', 'глобальная точка', 'координаты gps'],
@@ -136,7 +137,9 @@ export const luaApiDocsFlight: Record<string, ApiDoc> = {
         kind: 'Method',
         insertText: 'orientation()'
     },
-    'Sensors.altitude': { desc: 'Высота по барометру.', syntax: 'Sensors.altitude()', returns: 'alt (метры)', example: 'local alt = Sensors.altitude()\nprint("высота по барометру, м:", alt)', kind: 'Method', insertText: 'altitude()' },
+    'Sensors.altitude': { desc: 'Высота по барометру. Доступна и при выходе лазера за пределы 4 м.', syntax: 'Sensors.altitude()', returns: 'alt (метры)', example: barometerLuaExample, kind: 'Method', insertText: 'altitude()' },
+    'Sensors.gnssFix': { desc: 'Учебное расширение симулятора. Проверяет наличие решения ГНСС на географически привязанной сцене.', syntax: 'Sensors.gnssFix()', returns: 'true при наличии решения, иначе false', example: 'print(Sensors.gnssFix())', kind: 'Method', insertText: 'gnssFix()' },
+    'Sensors.gnssPosition': { desc: 'Учебное расширение симулятора. Читает спутниковые координаты после подключения модуля.', syntax: 'Sensors.gnssPosition()', returns: 'широта и долгота в градусах, высота от условного нуля карты в метрах; nil без решения', example: 'if Sensors.gnssFix() then print(Sensors.gnssPosition()) end', kind: 'Method', insertText: 'gnssPosition()' },
     'Sensors.accel': { desc: 'Ускорение по осям.', syntax: 'Sensors.accel()', returns: 'ax, ay, az (м/с²)', example: 'local ax, ay, az = Sensors.accel()\nprint("ускорение:", ax, ay, az)', kind: 'Method', insertText: 'accel()' },
     'Sensors.gyro': { desc: 'Угловая скорость.', syntax: 'Sensors.gyro()', returns: 'gx, gy, gz (рад/с)', example: 'local gx, gy, gz = Sensors.gyro()\nprint("угловая скорость:", gx, gy, gz)', kind: 'Method', insertText: 'gyro()' },
     'Sensors.rc': { desc: 'Значения каналов пульта РУ.', syntax: 'Sensors.rc()', returns: 'ch1, ch2, ch3, ch4, ...', example: 'local ch1, ch2, ch3, ch4 = Sensors.rc()\nprint("каналы пульта:", ch1, ch2, ch3, ch4)', kind: 'Method', insertText: 'rc()' },

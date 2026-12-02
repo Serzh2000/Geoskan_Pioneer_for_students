@@ -1,0 +1,62 @@
+<xml xmlns="https://developers.google.com/blockly/xml">
+  <project name="02_elapsed_time" />
+  <variables>
+    <variable id="var_старт">старт</variable>
+  </variables>
+  <block type="start_block" deletable="false" movable="false" x="10" y="10">
+    <next>
+      <block type="variables_set">
+        <field name="VAR" id="var_старт">старт</field>
+        <value name="VALUE">
+          <block type="get_time" />
+        </value>
+        <next>
+          <block type="sleep">
+            <value name="NAME">
+              <block type="math_number">
+                <field name="NUM">1</field>
+              </block>
+            </value>
+            <next>
+              <block type="text_print">
+                <value name="TEXT">
+                  <block type="text_join">
+                    <mutation items="2" />
+                    <value name="ADD0">
+                      <block type="text">
+                        <field name="TEXT">Прошла секунда: </field>
+                      </block>
+                    </value>
+                    <value name="ADD1">
+                      <block type="logic_compare">
+                        <field name="OP">GTE</field>
+                        <value name="A">
+                          <block type="math_arithmetic">
+                            <field name="OP">MINUS</field>
+                            <value name="A">
+                              <block type="get_time" />
+                            </value>
+                            <value name="B">
+                              <block type="variables_get">
+                                <field name="VAR" id="var_старт">старт</field>
+                              </block>
+                            </value>
+                          </block>
+                        </value>
+                        <value name="B">
+                          <block type="math_number">
+                            <field name="NUM">0.99</field>
+                          </block>
+                        </value>
+                      </block>
+                    </value>
+                  </block>
+                </value>
+              </block>
+            </next>
+          </block>
+        </next>
+      </block>
+    </next>
+  </block>
+</xml>

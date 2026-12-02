@@ -69,16 +69,12 @@ export async function startNeighbourPrograms(neighbours: SwarmNeighbour[]): Prom
         // Прошлая программа соседа закрывает его объекты роя в конце: новая должна стартовать после неё, а не вместе.
         for (let wait = 0; wait < 60 && hasActiveBrowserPythonRun(drone.id); wait += 1) await new Promise((resolve) => window.setTimeout(resolve, 50));
         resetRuntimeStatePreservePose(drone.id);
-        drone.running = true;
-        drone.status = 'РАБОТАЕТ';
         try {
-            await runPythonScript(drone.id, code);
+            if (!await runPythonScript(drone.id, code)) continue;
             started += 1;
             // Следующая программа стартует после того, как эта создала свои объекты Pioneer и PioneerSwarmUnit.
             await new Promise((resolve) => window.setTimeout(resolve, 150));
         } catch (error) {
-            drone.running = false;
-            drone.status = 'ОШИБКА';
             console.error('[learning] swarm neighbour', error);
         }
     }

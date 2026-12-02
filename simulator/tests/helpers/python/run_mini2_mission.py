@@ -36,7 +36,7 @@ EVENTS = []
 SAMPLES = []
 SPEED = 0.5          # м/с, горизонтальный и вертикальный перелёт к точке
 TAKEOFF_SPEED = 0.4
-TAKEOFF_ALT = 1.0    # TAKEOFF_MIN_ALTITUDE автопилота симулятора (autopilot/fsm-internals.ts)
+TAKEOFF_ALT = 0.4    # Flight_com_takeoffAlt в профиле автопилота по умолчанию.
 YAW_SPEED = 1.5      # рад/с
 LED_COUNT = 29      # как у платы симулятора: led_control(255, ...) пишет событие на каждый светодиод
 
@@ -69,6 +69,7 @@ class World:
         self.name = name
         self.machine_id = machine_id
         self.events = EVENTS if events is None else events
+        self.parameters = dict(config.get('parameters', {}))
         self.vel = [0.0, 0.0, 0.0]
         self.rc = [1500, 1500, 1000, 1500, 1000, 1000, 1000, 1000]
         self.pos = [0.0, 0.0, 0.0]
@@ -78,6 +79,7 @@ class World:
         self.target_yaw = 0.0
         self.manual = None   # [vx, vy, vz, yaw_rate, until]
         self.reached = False
+        self.gnss_connected = False
         self.leds = [dict(r=0.0, g=0.0, b=0.0, w=0.0) for _ in range(LED_COUNT)]
         self.last = 0.0
         self.home = [0.0, 0.0]
@@ -147,6 +149,7 @@ class World:
 
 WORLDS = {}
 world = WORLDS['drone-1'] = World()
+world.gnss_connected = bool(config.get('gnssConnected'))
 for _index, _spec in enumerate(config.get('neighbours') or [], start=2):
     _id = 'drone-%d' % _index
     WORLDS[_id] = World(_id, [], 'Пионер Мини 2 · %d' % _index, 'pioneer%d' % _index)
@@ -194,6 +197,29 @@ ROS_LOG = []
 class JS(types.ModuleType):
     SIM_DRONE_ID = 'drone-1'
 
+    def _record_param(self, drone_id, key, value, writing, accepted, source):
+        event = dict(kind='param-write' if writing else 'param-read', time=now(), text=key,
+                     paramSource=source, accepted=accepted)
+        if value is not None:
+            event['value'] = value
+        W(drone_id).events.append(event)
+
+    def pioneer2_record_param(self, drone_id, key, value, writing, accepted):
+        self._record_param(drone_id, key, value, writing, accepted, 'sdk2')
+
+    def ros2_record_param(self, drone_id, key, value, writing, accepted):
+        self._record_param(drone_id, key, value, writing, accepted, 'ros2')
+
+    def pioneer2_get_param(self, drone_id, key):
+        return W(drone_id).parameters.get(key)
+
+    def pioneer2_set_param(self, drone_id, key, value):
+        W(drone_id).parameters[key] = value
+        return True
+
+    ros2_get_param = pioneer2_get_param
+    ros2_set_param = pioneer2_set_param
+
     def pioneer2_drone_model(self, _id):
         return 'pioneer-mini2'
 
@@ -221,6 +247,19 @@ class JS(types.ModuleType):
         return Result([world.vel[0], world.vel[1], world.vel[2], 0.0, 0.0, 9.81, 0.0, 0.0, 0.0, 0.0, 0.0, world.yaw, loop.time() + 120.0, 8.1])
 
     @synced
+    def pioneer2_baro_altitude(self, _id):
+        return W(_id).pos[2]
+
+    @synced
+    def pioneer2_mag(self, _id):
+        yaw = W(_id).yaw
+        return Result([0.2 * math.cos(yaw), -0.2 * math.sin(yaw), -0.45])
+
+    @synced
+    def pioneer2_motors_rpm(self, _id):
+        return Result([0.0] * 4 if W(_id).fsm == 'IDLE' else [15100.0, 15200.0, 15300.0, 15400.0])
+
+    @synced
     def pioneer_arm(self, _id):
         world = W(_id)
         accepted = world.fsm == 'IDLE'
@@ -246,7 +285,7 @@ class JS(types.ModuleType):
         world = W(_id)
         if world.fsm != 'PREFLIGHT':
             return False
-        world.target = [world.pos[0], world.pos[1], world.pos[2] + TAKEOFF_ALT]
+        world.target = [world.pos[0], world.pos[1], world.pos[2] + world.parameters.get('Flight_com_takeoffAlt', TAKEOFF_ALT)]
         world.state('TAKEOFF_PROCESS')
         return True
 
@@ -271,6 +310,31 @@ class JS(types.ModuleType):
         world.reached = False
         world.state('FLYING_MOVING')
         return True
+
+    @synced
+    def pioneer2_go_global(self, _id, latitude, longitude, altitude, yaw, relative):
+        world = W(_id)
+        # Local tangent approximation at the Kudrovo pad. Production uses its WGS84 projection.
+        if not relative or world.parameters.get('Flight_com_navSystem') != 0:
+            return False
+        x, y, z = world.pos
+        target = vec(x + longitude * 55966, y + latitude * 111410, z + altitude)
+        accepted = self.pioneer2_go_to(_id, target['x'], target['y'], target['z'], yaw, None)
+        if accepted:
+            world.gnss_connected = True
+            world.events.append(dict(kind='gps-waypoint', text='relative', time=now(),
+                                     gps=[latitude, longitude, altitude], pos=vec(x, y, z), target=target))
+        return accepted
+
+    @synced
+    def pioneer2_gps_position(self, _id):
+        world = W(_id)
+        if not world.gnss_connected:
+            return None
+        x, y, z = world.pos
+        gps = [59.9022018 + y / 111410, 30.5012345 + x / 55966, z]
+        world.events.append(dict(kind='gps-position', time=now(), gps=gps, pos=vec(x, y, z)))
+        return Result(gps)
 
     @synced
     def pioneer2_set_manual_speed(self, _id, vx, vy, vz, yaw_rate, interval, body_fixed):
@@ -314,6 +378,11 @@ class JS(types.ModuleType):
         return Result([0.0, 0.0, 255 if W(_id).pos[2] >= 0.08 else 0])
 
     @synced
+    def pioneer_get_optical_range(self, _id):
+        distance = W(_id).pos[2]
+        return distance if distance >= 0.08 else None
+
+    @synced
     def pioneer2_ranger(self, _id):
         return Result([5.0, 5.0, 5.0, 5.0, W(_id).pos[2]])
 
@@ -347,10 +416,11 @@ class JS(types.ModuleType):
         world = W(_id)
         world.advance()
         return {
-            'fsm': world.fsm, 'status': 'OK', 'time': loop.time(), 'pos': list(world.pos), 'vel': list(world.vel),
+            'fsm': world.fsm, 'status': 'OK', 'time': loop.time(), 'pos': list(world.pos), 'altitude': world.pos[2], 'vel': list(world.vel),
             'accel': [0.0, 0.0, 9.81], 'gyro': [0.0, 0.0, 0.0], 'rpy': [0.0, 0.0, world.yaw], 'battery': 7.9, 'low1': False, 'low2': False,
             'dist': world.pos[2] if world.pos[2] >= 0.05 else 0.0, 'flow': [0.0, 0.0], 'ranger': [1.0, 2.0, 3.0, 4.0, world.pos[2]],
             'ranger_hw': True, 'rc8': world.rc[7], 'model': 'pioneer-mini2', 'distance': math.dist(world.pos, world.target), 'led_count': 2,
+            'motors_rpm': [0.0] * 4 if world.fsm == 'IDLE' else [15100.0, 15200.0, 15300.0, 15400.0],
         }
 
     def ros2_time(self, _id):
@@ -409,7 +479,7 @@ class JS(types.ModuleType):
         if w is None:
             return ''
         w.advance()
-        return json.dumps({'fsm': w.fsm, 'status': 'OK', 'time': loop.time(), 'pos': list(w.pos), 'vel': list(w.vel), 'accel': [0.0, 0.0, 9.81],
+        return json.dumps({'fsm': w.fsm, 'status': 'OK', 'time': loop.time(), 'pos': list(w.pos), 'altitude': w.pos[2], 'vel': list(w.vel), 'accel': [0.0, 0.0, 9.81],
                            'gyro': [0.0, 0.0, 0.0], 'rpy': [0.0, 0.0, w.yaw], 'battery': 7.9, 'low1': False, 'low2': False})
 
     def swarm_clock(self):

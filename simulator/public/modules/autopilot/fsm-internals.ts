@@ -13,7 +13,7 @@ import { MCECommands } from './mce-events.js';
 // Keep the arming window long enough for those scenarios before auto-reset to IDLE.
 export const PREFLIGHT_TIMEOUT_MS = 8000;
 export const MOVEMENT_REACHED_EPSILON = 0.15;
-export const TAKEOFF_MIN_ALTITUDE = 1.0;
+export const TAKEOFF_REACHED_EPSILON = 0.02;
 
 export type CommandName =
     | 'MCE_PREFLIGHT'

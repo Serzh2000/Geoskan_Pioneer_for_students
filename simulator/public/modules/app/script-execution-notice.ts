@@ -14,6 +14,7 @@ import {
 import {
     earlyRouteNotice,
     gamepadOverrideNotice,
+    altitudeSourceNotice, longFlightNotice,
     missingCallbackNotice,
     scenarioBlockedNotice,
     scenarioWarningNotice,
@@ -233,6 +234,8 @@ export function wireMissionNotices(): void {
         missingCallbackMission: showMissingCallbackMissionNotice,
         earlyRoute: showEarlyRouteNotice,
         simultaneousCommands: showSimultaneousCommandsNotice,
+        longFlight: (notice) => (window as any).showSimulationNotice?.(longFlightNotice(notice)),
+        altitudeSource: (name, model) => (window as any).showSimulationNotice?.(altitudeSourceNotice(name, model)),
         genericNotice: (title, message, level) => {
             if (!(window as any).showSimulationNotice) return;
             (window as any).showSimulationNotice({ title, message, level });

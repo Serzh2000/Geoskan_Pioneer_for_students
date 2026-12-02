@@ -1,4 +1,5 @@
-import { syncAutopilotRuntimeFromValues } from '../../../autopilot/params-runtime.js';
+import { updatePanelAutopilotProfile } from '../../../autopilot/params-runtime.js';
+import { TEACHING_MAX_ALTITUDE_M } from '../../../autopilot/parameter-schema.js';
 import {
     appendAutopilotAuditEntry,
     createAutopilotAuditEntry,
@@ -8,7 +9,9 @@ import {
 import { DEFAULT_TEMPLATE_PROPERTIES } from './default-template.js';
 import {
     cloneAutopilotState,
+    legacyTeachingCeiling,
     loadAutopilotState,
+    MAX_ALTITUDE_PARAMETER,
     persistAutopilotState
 } from './storage.js';
 import { parsePropertiesText } from './properties-parser.js';
@@ -22,7 +25,7 @@ import type {
 const STORAGE_KEY = 'geoskan_autopilot_parameters_v1';
 
 let autopilotTemplateText = DEFAULT_TEMPLATE_PROPERTIES;
-let templateSourceFileName = 'Встроенный шаблон';
+let templateSourceFileName = 'Встроенный учебный профиль';
 let autopilotParameterDefinitions = buildDefinitions(autopilotTemplateText);
 let autopilotParameterKeys = autopilotParameterDefinitions.map((definition) => definition.key);
 let autopilotDefinitionMap = new Map(autopilotParameterDefinitions.map((definition) => [definition.key, definition]));
@@ -30,7 +33,7 @@ let templateDefaultValues = Object.fromEntries(
     autopilotParameterDefinitions.map((definition) => [definition.key, definition.defaultValue])
 ) as Record<string, number>;
 
-function refreshTemplate(templateText: string, sourceFileName = 'Встроенный шаблон') {
+function refreshTemplate(templateText: string, sourceFileName = 'Встроенный учебный профиль') {
     autopilotTemplateText = templateText;
     templateSourceFileName = sourceFileName;
     autopilotParameterDefinitions = buildDefinitions(templateText);
@@ -55,7 +58,7 @@ function saveState() {
     persistAutopilotState({
         storageKey: STORAGE_KEY,
         state: runtimeState,
-        syncRuntimeValues: syncAutopilotRuntimeFromValues
+        syncRuntimeValues: updatePanelAutopilotProfile
     });
 }
 
@@ -96,19 +99,46 @@ Object.keys(runtimeState.values).forEach((key) => {
         delete runtimeState.values[key];
     }
 });
-syncAutopilotRuntimeFromValues(runtimeState.values);
+if (legacyTeachingCeiling(runtimeState) === 'default') {
+    const previousValue = runtimeState.values[MAX_ALTITUDE_PARAMETER];
+    runtimeState.values[MAX_ALTITUDE_PARAMETER] = TEACHING_MAX_ALTITUDE_M;
+    runtimeState.updatedAt = new Date().toISOString();
+    appendAutopilotAuditEntry(runtimeState, createAutopilotAuditEntry({
+        parameterKey: MAX_ALTITUDE_PARAMETER,
+        author: 'Симулятор',
+        previousValue,
+        nextValue: TEACHING_MAX_ALTITUDE_M,
+        status: 'applied',
+        source: 'migration',
+        message: 'Учебный потолок обновлён после сброса к прежнему встроенному профилю.'
+    }));
+    try {
+        saveState();
+    } catch (error) {
+        console.warn('[Autopilot Params] Failed to save migrated state:', error);
+    }
+} else {
+    updatePanelAutopilotProfile(runtimeState.values);
+}
 
 export function getAutopilotSettingsState() {
     return cloneAutopilotState(runtimeState);
 }
 
-export function loadAutopilotTemplateFromText(text: string, sourceFileName: string) {
+export function loadAutopilotTemplateFromText(text: string, sourceFileName: string, preserveLocalProfile = false) {
     const parsed = parseTemplate(text);
     if (parsed.keys.length === 0) {
         throw new Error('Файл не содержит параметров автопилота.');
     }
 
     refreshTemplate(text, sourceFileName);
+    if (preserveLocalProfile) {
+        Object.entries(runtimeState.values).forEach(([key, value]) => registerExtraDefinition(key, value));
+        runtimeState.values = { ...templateDefaultValues, ...runtimeState.values };
+        saveState();
+        return getAutopilotSettingsState();
+    }
+
     runtimeState = {
         values: { ...templateDefaultValues, ...parsed.values },
         author: runtimeState.author,

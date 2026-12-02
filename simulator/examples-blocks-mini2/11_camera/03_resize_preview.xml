@@ -1,0 +1,71 @@
+<xml xmlns="https://developers.google.com/blockly/xml">
+  <project name="03_resize_preview" />
+  <variables>
+    <variable id="var_кадр">кадр</variable>
+    <variable id="var_копия">копия</variable>
+  </variables>
+  <block type="start_block" deletable="false" movable="false" x="10" y="10">
+    <next>
+      <block type="variables_set">
+        <field name="VAR" id="var_кадр">кадр</field>
+        <value name="VALUE">
+          <block type="cam_get_cv_frame">
+            <field name="choice">CameraType.MAIN</field>
+          </block>
+        </value>
+        <next>
+          <block type="imshow">
+            <value name="frame">
+              <block type="variables_get">
+                <field name="VAR" id="var_кадр">кадр</field>
+              </block>
+            </value>
+            <value name="name">
+              <block type="text">
+                <field name="TEXT">original</field>
+              </block>
+            </value>
+            <next>
+              <block type="variables_set">
+                <field name="VAR" id="var_копия">копия</field>
+                <value name="VALUE">
+                  <block type="image_resize">
+                    <value name="img">
+                      <block type="variables_get">
+                        <field name="VAR" id="var_кадр">кадр</field>
+                      </block>
+                    </value>
+                    <value name="width">
+                      <block type="math_number">
+                        <field name="NUM">160</field>
+                      </block>
+                    </value>
+                    <value name="height">
+                      <block type="math_number">
+                        <field name="NUM">90</field>
+                      </block>
+                    </value>
+                  </block>
+                </value>
+                <next>
+                  <block type="imshow">
+                    <value name="frame">
+                      <block type="variables_get">
+                        <field name="VAR" id="var_копия">копия</field>
+                      </block>
+                    </value>
+                    <value name="name">
+                      <block type="text">
+                        <field name="TEXT">thumbnail</field>
+                      </block>
+                    </value>
+                  </block>
+                </next>
+              </block>
+            </next>
+          </block>
+        </next>
+      </block>
+    </next>
+  </block>
+</xml>

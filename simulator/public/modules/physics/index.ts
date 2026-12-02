@@ -6,13 +6,26 @@
  * а также обработку столкновений с объектами сцены (препятствиями).
  */
 import { drones, isSceneEditDragActive } from '../core/state.js';
+import { releasePanelProfileAtRest } from '../core/script-runs.js';
+import { flightCeiling, getAutopilotRuntimeConfig } from '../autopilot/params-runtime.js';
 import { updateAutopilotParameterEffects } from '../autopilot/params-effects.js';
-import { handlePreflightTimeout } from '../autopilot/fsm.js';
+import { isAutopilotFailsafeActive } from '../autopilot/fsm-runtime.js';
+import { enforceWaypointLimits, handlePreflightTimeout } from '../autopilot/fsm.js';
+import { limitHorizontalTravel } from '../autopilot/flight-area.js';
+import { readAttitude } from '../sensors/attitude.js';
+import { MCECommands } from '../autopilot/mce-events.js';
 import { updateTimers } from '../lua/index.js';
+import { processLuaBoardBoots } from '../lua/board-boot.js';
 import { getObstacles } from '../drone/index.js';
-import { checkPhysicsEvents } from './events.js';
+import { beginDisarmedFall, checkPhysicsEvents } from './events.js';
+import { checkMotorStall } from './motors.js';
 import { updateBatteryState } from './battery.js';
 import { advanceSimClock } from './sim-clock.js';
+import { updateSimulatedImu } from '../sensors/imu.js';
+import { updateBarometer } from '../sensors/barometer.js';
+import { updateCompass } from '../sensors/compass.js';
+import { updateOpticalFlow } from '../sensors/downward.js';
+import { updateTeachingGnss } from '../sensors/teaching-navigation.js';
 import { updateDetachedCargoPhysics, updateMagnetGripper } from './magnet-gripper.js';
 import { processCommandQueue } from './commands.js';
 import { updateActiveFlight } from './flight-update.js';
@@ -35,6 +48,7 @@ export function updatePhysics(dt: number) {
 
     advanceSimClock(dt);
 
+    processLuaBoardBoots();
     updateTimers();
     // Before the drones, so collisions and sensors see this frame's vehicle positions.
     updateVehicles(dt);
@@ -43,17 +57,54 @@ export function updatePhysics(dt: number) {
 
     for (const id in drones) {
         const simState = drones[id];
+        releasePanelProfileAtRest(simState);
         const prevPos = { ...simState.pos };
+        const prevVelocity = { ...simState.vel };
+        const prevOrientation = { ...simState.orientation };
         handlePreflightTimeout(simState);
+        if (simState.command_queue.length > 0 && isAutopilotFailsafeActive(simState)) {
+            // Explicit disarm remains available while the failsafe owns the flight path.
+            simState.command_queue = simState.command_queue.filter(command => command.commandId === MCECommands.ENGINES_DISARM);
+        }
         processCommandQueue(simState, id);
 
-        const isFlying = isDroneFlying(simState);
         if (simState.running) {
             simState.current_time += dt;
         }
 
-        updateActiveFlight(simState, id, dt, isFlying, getObstacles);
-        updateAutopilotParameterEffects(simState, id);
+        updateAutopilotParameterEffects(simState);
+        if (isDroneFlying(simState)) {
+            const config = getAutopilotRuntimeConfig(simState.id);
+            const { pitch, roll } = readAttitude(simState);
+            // The body up vector's vertical component for the simulator's ZYX orientation.
+            const tiltCosine = Math.cos(roll) * Math.cos(pitch);
+            if (tiltCosine < config.safety.overturnThr) {
+                simState.rcRearmBlocked = true;
+                beginDisarmedFall(simState, id, 'Copter_overturnThr: превышен допустимый наклон коптера.');
+            } else {
+                const limit = config.motors.stallRpm;
+                const peak = config.motors.useStallGuard ? checkMotorStall(simState, limit) : null;
+                if (peak !== null) {
+                    simState.rcRearmBlocked = true;
+                    beginDisarmedFall(simState, id, `Copter_stallRpm: ${peak.toFixed(0)} об/мин превышает порог ${limit} об/мин.`);
+                }
+            }
+        }
+        const ceiling = flightCeiling(simState);
+        const wasFlying = isDroneFlying(simState);
+        if (wasFlying) enforceWaypointLimits(simState, ceiling);
+        updateActiveFlight(simState, id, dt, wasFlying, getObstacles);
+        // RC takeoff can change the FSM here, but movement begins on the next step.
+        // Ground contact must not complete or cancel takeoff before any motion.
+        const isFlying = wasFlying && isDroneFlying(simState);
+        if (isFlying) limitHorizontalTravel(simState, prevPos);
+        // Includes RC throttle and a velocity command. Lowering a ceiling in flight must not teleport the drone.
+        if (isFlying && simState.pos.z >= ceiling && simState.vel.z > 0) {
+            simState.pos.z = Math.min(simState.pos.z, Math.max(prevPos.z, ceiling));
+            simState.vel.z = 0;
+            simState.target_pos.z = Math.min(simState.target_pos.z, ceiling);
+            simState.target_alt = Math.min(simState.target_alt, ceiling);
+        }
         updateMagnetGripper(simState, getObstacles);
         updateTracePath(id, simState, dt, isFlying);
 
@@ -67,10 +118,15 @@ export function updatePhysics(dt: number) {
             updateGroundedState(simState, dt);
         }
 
+        updateBarometer(simState);
+        updateCompass(simState);
         if (simState.status !== 'CRASHED') {
             checkPhysicsEvents(simState, prevPos);
         }
 
+        updateSimulatedImu(simState, prevVelocity, prevOrientation, dt);
+        updateOpticalFlow(simState);
+        updateTeachingGnss(simState);
         updateBatteryState(simState, id, dt);
     }
 }

@@ -60,6 +60,30 @@ class JS(types.ModuleType):
     def pioneer2_motion(self, _id):
         return Result([0.0] * 12 + [12.5, 7.9])
 
+    def pioneer2_baro_altitude(self, _id):
+        return 1.0
+
+    def pioneer2_go_global(self, *_args):
+        return False
+
+    def pioneer2_gps_has_fix(self, _id):
+        return False
+
+    def pioneer2_gps_position(self, _id):
+        return None
+
+    def pioneer2_gps_velocity(self, _id):
+        return None
+
+    def pioneer2_mag(self, _id):
+        return Result([0.1234, -0.0126, -0.45])
+
+    def pioneer2_motors_rpm(self, _id):
+        return Result([1010.0, 1120.0, 1130.0, 1240.0])
+
+    def pioneer_reboot_board(self, _id):
+        return True
+
     def pioneer_arm(self, _id):
         _go('PREFLIGHT')
         return True

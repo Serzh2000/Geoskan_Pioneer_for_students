@@ -11,9 +11,9 @@
                             <option value="python-sdk2">Python · SDK2</option>
                             <option value="blockly">Blockly</option>
                         </select>
-                        <select id="file-selector" class="btn-secondary editor-toolbar__select" aria-label="Пример программы" aria-describedby="editor-examples-status">
-                            <option value="">Примеры</option>
-                        </select>
+                        <button type="button" id="open-example-wizard" class="btn-secondary editor-toolbar__btn" aria-haspopup="dialog" title="Открыть мастер примеров">
+                            <svg class="editor-toolbar__icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="M3 4h6a4 4 0 0 1 3 1.5A4 4 0 0 1 15 4h6v15h-6a4 4 0 0 0-3 1.5A4 4 0 0 0 9 19H3zM12 5.5V20"/></svg>Примеры
+                        </button>
                         <details class="editor-file-menu">
                             <summary class="btn-secondary editor-toolbar__btn">Файл</summary>
                             <div class="editor-file-menu__actions">
@@ -99,7 +99,6 @@
                         <button type="button" class="panel-close-btn" onclick="closePanel()" aria-label="Закрыть редактор"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6l-12 12"/><path d="M6 6l12 12"/></svg></button>
                     </div>
                 </div>
-                <p id="editor-examples-status" class="editor-examples-status" role="status" aria-live="polite"></p>
                 <p id="drone-upload-status" class="editor-drone-status" role="status" aria-live="polite"></p>
 
                 <div class="panel-content panel-content--editor">

@@ -10,6 +10,7 @@ import {
     type AxisSpan
 } from '../public/modules/ui/settings/wizard/capture.js';
 import type { AxisMotionStats } from '../public/modules/ui/settings/wizard/types.js';
+import { persistWizardResults } from '../public/modules/ui/settings/wizard/persistence.js';
 import { restoreSettingsSnapshot, takeSettingsSnapshot } from '../public/modules/ui/settings/wizard/snapshot.js';
 import { defaultGamepadTuning, loadGamepadSettings, saveGamepadSettings, simSettings } from '../public/modules/core/state.js';
 
@@ -192,4 +193,21 @@ describe('settings snapshot and storage', () => {
         expect(simSettings.gamepadCalibration.isCalibrated).toBe(true);
         expect(simSettings.gamepadMappingConfirmed).toBe(true);
     });
+});
+
+test('two-position mode switch selects LOITER at the bottom and STABILIZE at the top', () => {
+    const snapshot = takeSettingsSnapshot();
+    try {
+        const positions = [1000, 2000].map(rc => ({ centerRc: rc, minRc: rc, maxRc: rc, samples: 8 }));
+        persistWizardResults({
+            detectedMapping: {},
+            auxResults: { mode: { ref: 'a4', positions, ranges: [], selectedRange: null } },
+            wizardDraftInversion: []
+        });
+        expect(simSettings.gamepadModeRanges.loiter.center).toBe(1000);
+        expect(simSettings.gamepadModeRanges.althold.max).toBeLessThan(2000);
+        expect(simSettings.gamepadModeRanges.stabilize.center).toBe(2000);
+    } finally {
+        restoreSettingsSnapshot(snapshot);
+    }
 });

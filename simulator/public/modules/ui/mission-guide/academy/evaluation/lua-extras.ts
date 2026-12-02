@@ -1,6 +1,7 @@
 import type { LearningEvent } from '../../../../core/learning-journal.js';
 import type { GuideDiagnostic, GuideEvaluation } from '../../types.js';
 import type { DroneSample } from '../../evaluation/text/trace.js';
+import { ACADEMY_GPS_LESSON, ACADEMY_GPS_TARGET } from '../gps-lesson.js';
 
 /**
  * Главы 17–21 (функции Lua API и задачи на них): проверяем строки журнала, реальные переходы автопилота и цвет светодиода.
@@ -92,13 +93,17 @@ export function gradeLuaExtrasAcademy(number: number, samples: DroneSample[], ev
         const led = [...events].reverse().find(event => event.kind === 'led' && event.ledId === 0);
         if (!led?.color) fail('Светодиод не включён', 'Команда leds:set для светодиода 0 не выполнялась.', 'Оставьте leds:set(0, r, g, b).');
         else if (!(led.color.g > 230 && led.color.r < 24 && led.color.b < 24)) fail('Цвет не зелёный', `Получен цвет R=${Math.round(led.color.r)} G=${Math.round(led.color.g)} B=${Math.round(led.color.b)}.`, 'Зелёный на цветовом круге — 120°; красный 0°, синий 240°.');
-    } else if (number === 138) {
-        const arrival = transitions.find(event => event.from === 'FLYING_MOVING' && event.state === 'FLYING_HOVER');
-        const near = (pos: LearningEvent['pos'], target: number[]) => Boolean(pos && Math.hypot(pos.x - target[0], pos.y - target[1], pos.z - target[2]) < .3);
-        if (!arrival) fail('Полёт по GPS не выполнен', 'Нет подтверждённого прибытия в точку.', 'Вызовите ap.goToPoint(широта, долгота, высота) после TAKEOFF_COMPLETE.');
-        else if (!near(arrival.pos, [1, 2, 1])) fail('Дрон прилетел не туда', `Прибытие в (${[arrival.pos?.x, arrival.pos?.y, arrival.pos?.z].map(value => value?.toFixed(2)).join(', ')}), а нужна точка (1, 2, 1).`, '100 единиц GPS — это 1 метр: 2 метра по широте — это 200.');
+    } else if (number === ACADEMY_GPS_LESSON) {
+        const command = events.find(event => event.kind === 'gps-waypoint');
+        const arrival = command && transitions.find(event => event.time >= command.time && event.from === 'FLYING_MOVING' && event.state === 'FLYING_HOVER');
+        const near = (pos: LearningEvent['pos'], tolerance: number) => Boolean(pos
+            && Math.hypot(pos.x - ACADEMY_GPS_TARGET.x, pos.y - ACADEMY_GPS_TARGET.y, pos.z - ACADEMY_GPS_TARGET.z) < tolerance);
+        if (!command) fail('Полёт по GPS не выполнен', 'Автопилот не принял глобальную точку.', 'Выберите GPS (Flight_com_navSystem = 0), включите плату Базового Пионера (BoardPioneer_modules_gnss = 1) и вызовите ap.goToPoint после TAKEOFF_COMPLETE.');
+        else if (!near(command.target, .02)) fail('Глобальная точка задана неверно', 'Нужна точка в 1 м к востоку, 2 м к северу и 1 м над взлётом.', 'Проверьте приращения широты и долготы по шагам урока.');
+        else if (!near(arrival?.pos, .3)) fail('Дрон не прибыл в заданную точку', 'Прибытие около (1, 2, 1) не подтверждено.', 'Дождитесь Ev.POINT_REACHED и не прерывайте маршрут другой командой.');
+        const read = arrival && events.find(event => event.kind === 'position' && event.time === arrival.time && near(event.pos, .3));
         const position = numbers('Положение:');
-        if (!finite(position, 3) || !near({ x: position[0], y: position[1], z: position[2] }, [1, 2, 1])) fail('Положение в журнале не совпало', 'Напечатанное положение должно быть около (1, 2, 1).', 'Читайте Sensors.lpsPosition() после POINT_REACHED.');
+        if (!read || !finite(position, 3) || !near({ x: position[0], y: position[1], z: position[2] }, .3)) fail('Положение в журнале не совпало', 'Напечатанное положение должно быть около (1, 2, 1).', 'Читайте Sensors.lpsPosition() в обработчике POINT_REACHED.');
     } else if (number === 139 || number === 140) {
         if (text('Результат:') !== '0') fail('Результат не 0', `Получено «${text('Результат:') ?? 'ничего'}»: 0 означает «готово», 1 — ошибка.`, `Впишите вместо ___ ${number === 139 ? 'checkRequestShot' : 'checkRequestRecord'}.`);
     } else if (number === 141) {

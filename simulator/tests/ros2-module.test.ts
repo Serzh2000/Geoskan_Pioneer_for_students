@@ -303,6 +303,28 @@ OUT(r.success)
 });
 
 describe('борт, параметры автопилота, навигация', () => {
+    withRos2Python('синхронизирует полётные параметры и проверяет пакет перед записью', () => {
+        const { lines } = scenario(`
+node = student()
+runtime = {'Flight_com_takeoffAlt': 0.4, 'Flight_com_navSystem': 1.0}
+js.ros2_get_param = lambda drone, key: runtime.get(key)
+js.ros2_validate_param = lambda key, value: value >= 0
+def set_param(drone, key, value):
+    runtime[key] = value
+    return True
+js.ros2_set_param = set_param
+write = '/geoscan/board/set_param'
+read = '/geoscan/board/get_param'
+OUT((await call(node, write, SetParam, name='Flight_com_takeoffAlt', value=2.4)).status, runtime['Flight_com_takeoffAlt'])
+batch = [Parameter(name='Flight_com_takeoffAlt', value=1.5), Parameter(name='Flight_com_takeoffAlt', value=-1.0)]
+OUT((await call(node, '/geoscan/board/set_parameters', SetParametersList, params=batch)).status, runtime['Flight_com_takeoffAlt'])
+runtime['Flight_com_takeoffAlt'] = 1.6
+OUT((await call(node, read, GetParam, name='Flight_com_takeoffAlt', update=False)).value)
+OUT((await call(node, '/geoscan/navigation/set_system', SetNavigationSystem, navigation='OPT')).status, runtime['Flight_com_navSystem'])
+`, MINI2);
+        expect(lines).toEqual(['True 2.4', 'False 2.4', '1.6', 'True 2.0']);
+    });
+
     withRos2Python('alive, get_param / set_param, get_parameters / set_parameters', () => {
         const { lines } = scenario(`
 node = student()
@@ -498,6 +520,56 @@ OUT((await call(node, '/geoscan/alive', Live)).status)
         expect(lines[4]).toBe('True');
     });
 
+    withRos2Python('виртуальный GNSS: глобальная команда и публикация позиции, статуса, скорости и спутников', () => {
+        const { lines } = scenario(`
+node = student()
+await reg('launch', parameters={'topics.gnss': True}, restart=True)
+await to_sky(node)
+js.ros2_get_param = lambda _id, name: 0 if name == 'Flight_com_navSystem' else None
+def accept(_id, latitude, longitude, altitude, yaw, relative):
+    OUT(latitude, longitude, altitude, round(yaw, 3), relative)
+    return True
+js.ros2_go_global = accept
+response = await call(node, '/geoscan/flight/go_to_global_point', GoToGlobalPoint,
+    latitude=0.0, longitude=0.0, altitude=6.0, yaw=90.0, frame_id='base_link')
+OUT(response.success)
+state = js.ros2_state
+js.ros2_state = lambda drone: {**state(drone), 'gnss': [59.9, 30.5, 6.4], 'gnss_velocity': [2.0, 3.0, 1.0]}
+position, status, velocity, satellites = [], [], [], []
+node.create_subscription(PointGPS, '/geoscan/navigation/global/position', position.append, 10)
+node.create_subscription(NavStatus, '/geoscan/navigation/global/status', status.append, 10)
+node.create_subscription(Vector3, '/geoscan/navigation/global/velocity', velocity.append, 10)
+node.create_subscription(SatellitesGPS, '/geoscan/navigation/satellites', satellites.append, 10)
+await rclpy.spin_until_future_complete(node, rclpy.Future(), timeout_sec=2.0)
+OUT(position[0].latitude, position[0].longitude, position[0].altitude,
+    status[0].status, velocity[0].x, velocity[0].y, velocity[0].z, satellites[0].satellites)
+`, MINI2);
+        expect(lines).toEqual(['0.0 0.0 6.0 1.571 True', 'True', '59.9 30.5 6.4 3 2.0 3.0 1.0 8']);
+    });
+
+    withRos2Python('источник высоты отмечается только при доставке штатной телеметрии в callback программы', () => {
+        const { lines } = scenario(`
+node = student()
+await reg('launch', parameters={'topics.gnss': True}, restart=True)
+observed = []
+js.ros2_observe_altitude = lambda _id, source: observed.append(source)
+state = js.ros2_state
+js.ros2_state = lambda drone: {**state(drone), 'gnss': [59.9, 30.5, 6.4], 'gnss_velocity': [2.0, 3.0, 1.0]}
+await reg('topic_echo', name='/geoscan/sensors/altitude', count=1)
+await reg('topic_echo', name='/geoscan/navigation/global/position', count=1)
+OUT(observed)
+baro = []
+gps = []
+node.create_subscription(Float32, '/geoscan/sensors/altitude', baro.append, 10)
+node.create_subscription(PointGPS, '/geoscan/navigation/global/position', gps.append, 10)
+await sim_wait(0.5)
+OUT(observed)
+await rclpy.spin_until_future_complete(node, rclpy.Future(), timeout_sec=0.5)
+OUT(sorted(set(observed)), bool(baro), bool(gps))
+`, MINI2);
+        expect(lines).toEqual(['[]', '[]', "['barometer', 'gnss'] True True"]);
+    });
+
     withRos2Python('неизвестный параметр или значение не того типа при запуске - ошибка', () => {
         const { lines } = scenario(`
 student()
@@ -517,20 +589,30 @@ events = []
 node.create_subscription(Int8, '/geoscan/flight/callback_event', lambda m: events.append(m.data), 50)
 states = []
 node.create_subscription(Int8, '/geoscan/flight/fly_state', lambda m: states.append(m.data), 50)
+async def wait_observed(predicate):
+    deadline = asyncio.get_running_loop().time() + 5.0
+    while not predicate():
+        if asyncio.get_running_loop().time() >= deadline:
+            raise AssertionError(f'ROS flight observations timed out: events={events}, states={states}')
+        await rclpy.spin_once(node, timeout_sec=0.25)
+
+await wait_observed(lambda: 0 in states)
+# Force the missed-poll case without depending on OS scheduling.
+periodic = node._graph.launch._periodic
+node._graph.launch._periodic = [entry for entry in periodic if entry[0] != 'fly_state']
 # Обе команды могут попасть между двумя опросами телеметрии.
 arm = node.create_client(Arm, '/geoscan/flight/arm').call_async(Arm.Request(timeout=1.0, retries=0))
 takeoff = node.create_client(Trigger, '/geoscan/flight/takeoff').call_async(Trigger.Request())
 await rclpy.spin_until_future_complete(node, takeoff, timeout_sec=10.0)
 assert arm.result().success and takeoff.result().success
-await wait_fsm('FLYING_HOVER')
-await rclpy.spin_until_future_complete(node, rclpy.Future(), timeout_sec=1.0)
+await wait_observed(lambda: 1 in states and 2 in states and 8 in events)
 await call(node, '/geoscan/flight/land', Trigger)
-await wait_fsm('IDLE')
-await rclpy.spin_until_future_complete(node, rclpy.Future(), timeout_sec=1.0)
+await wait_observed(lambda: bool(states) and states[-1] == 0 and 3 in events)
+assert [state for i, state in enumerate(states) if i == 0 or state != states[i-1]] == [0, 1, 2, 0]
 OUT(J(events))
 OUT(J(sorted(set(states))))
 OUT(states[-1])
-`, MINI2);
+`, { ...MINI2, seconds: 160 });
         expect(JSON.parse(lines[0])).toEqual([9, 8, 3]);
         expect(JSON.parse(lines[1])).toEqual([0, 1, 2]);
         expect(lines[2]).toBe('0');
@@ -578,7 +660,7 @@ OUT(round(g('navigation/local/position').z, 2), g('navigation/local/yaw').data, 
         expect(lines[1]).toBe("1.0 9.8 ''");
         expect(lines[2]).toBe('1 0.05 4.0 0.26 1.0');
         expect(lines[3]).toBe('7.9 30.0');
-        expect(lines[4]).toBe('[21000.0, 21000.0, 21000.0, 21000.0] base_link True');
+        expect(lines[4]).toBe('[15100.0, 15200.0, 15300.0, 15400.0] base_link True');
         expect(lines[5]).toBe('1.0 2.0 3.0 4.0 1.0 base_link');
         expect(lines[6]).toBe('0.0 0.0 base_link');
         expect(lines[7]).toBe('1.0 0.0 3');

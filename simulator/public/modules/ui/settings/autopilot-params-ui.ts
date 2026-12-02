@@ -1,1 +1,1 @@
-export { initAutopilotParamsUI } from './autopilot-params-ui/controller.js';
+export { initAutopilotParamsUI, openAutopilotParameter } from './autopilot-params-ui/controller.js';

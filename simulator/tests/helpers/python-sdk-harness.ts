@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { SimEvent } from './lua-sim-harness.js';
+import { PIONEER_SDK2_PRELUDE } from '../../public/modules/python/pioneer-sdk2-module.js';
 
 /**
  * Запуск Python-программы для Пионера на поддельном pioneer_sdk
@@ -72,6 +73,26 @@ export function runPythonScenario(code: string, scenario: PythonScenario, runner
             throw new Error(`Python не вернул трассу:\n${result.stdout}\n${result.stderr}`);
         }
         return JSON.parse(result.stdout.slice(marker + '@@TRACE@@'.length).trim()) as SimEvent[];
+    } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+    }
+}
+
+export function runSdk2Scenario(scenario: string): string[] {
+    const python = findPython();
+    if (!python) throw new Error('Python 3 не найден');
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pioneer-sdk2-'));
+    try {
+        const preludePath = path.join(dir, 'prelude.py');
+        const scenarioPath = path.join(dir, 'scenario.py');
+        fs.writeFileSync(preludePath, PIONEER_SDK2_PRELUDE, 'utf8');
+        fs.writeFileSync(scenarioPath, scenario, 'utf8');
+        const runner = path.join(HERE, 'python', 'run_sdk2_module.py');
+        const result = spawnSync(python, [runner, preludePath, scenarioPath], {
+            encoding: 'utf8', timeout: 60_000, env: { ...process.env, PYTHONIOENCODING: 'utf-8' }
+        });
+        if (result.status !== 0) throw new Error(`Python завершился с ошибкой:\n${result.stdout}\n${result.stderr}`);
+        return result.stdout.split(/\r?\n/).filter((line) => line.length > 0);
     } finally {
         fs.rmSync(dir, { recursive: true, force: true });
     }

@@ -8,10 +8,13 @@ import { getLuaExtrasAcademyPractices } from '../public/modules/ui/mission-guide
 import { gradeSdkPythonAcademy } from '../public/modules/ui/mission-guide/academy/evaluation/sdk-python.js';
 import { gradeLuaExtrasAcademy } from '../public/modules/ui/mission-guide/academy/evaluation/lua-extras.js';
 import { executeAcademyLua, executeAcademyPython } from './academy-runtime-harness.js';
+import * as THREE from 'three';
+import { setupLuaSim } from './helpers/lua-sim-harness.js';
+import { ACADEMY_GPS_LESSON, ACADEMY_GPS_OFFSET, ACADEMY_GPS_START } from '../public/modules/ui/mission-guide/academy/gps-lesson.js';
 
 const pythonLessons = getSdkPythonAcademyPractices();
 const luaLessons = getLuaExtrasAcademyPractices();
-const LUA_FLIGHTS = [127, 128, 129, 130, 138, 148];
+const LUA_FLIGHTS = [127, 128, 129, 130, 148];
 const range = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, index) => from + index);
 
 const runPython = (number: number, code: string) => {
@@ -19,10 +22,48 @@ const runPython = (number: number, code: string) => {
     return { outcome, evaluation: gradeSdkPythonAcademy(number, outcome.samples, outcome.events) };
 };
 const runLua = (number: number, code: string) => {
-    const outcome = executeAcademyLua(code, { flight: LUA_FLIGHTS.includes(number) });
+    const outcome = number === ACADEMY_GPS_LESSON
+        ? runRealGpsLesson(code) : executeAcademyLua(code, { flight: LUA_FLIGHTS.includes(number) });
     return { outcome, evaluation: gradeLuaExtrasAcademy(number, outcome.samples, outcome.events) };
 };
 const errors = (evaluation: { diagnostics: Array<{ kind: string; title: string }> }) => evaluation.diagnostics.filter(item => item.kind === 'error').map(item => item.title);
+
+const sim = await setupLuaSim();
+const environment = await import('../public/modules/environment/index.js');
+const { prepareAcademyScene, restoreAcademyScene } = await import('../public/modules/ui/mission-guide/academy/scene.js');
+const { beginLearningCapture, finishLearningCapture } = await import('../public/modules/core/learning-journal.js');
+const { captureDroneSnapshot } = await import('../public/modules/ui/mission-guide/evaluation/text/snapshot.js');
+const { syncAutopilotRuntimeFromValues } = await import('../public/modules/autopilot/params-runtime.js');
+const luaHarnessId = 'lua_sim_harness';
+
+function runRealGpsLesson(code: string, nav = 0, gnssBoard = 1) {
+    Object.assign(document, {
+        documentElement: { dataset: {}, getAttribute: () => null },
+        body: { dataset: {}, classList: { contains: () => false } },
+        createElement: () => ({ getContext: () => null, style: {}, append: () => {}, appendChild: () => {} }),
+        createElementNS: () => new EventTarget()
+    });
+    Object.assign(window, { addEventListener: () => {}, removeEventListener: () => {}, dispatchEvent: () => true });
+    environment.setupEnvironment(new THREE.Scene());
+    expect(prepareAcademyScene(ACADEMY_GPS_LESSON, 1000 + ACADEMY_GPS_LESSON)).toBe(true);
+    const terrain = environment.activeTrainingTerrain();
+    const markers: THREE.Object3D[] = [];
+    terrain?.traverse(object => { if (object.name === 'academy-gps-target') markers.push(object); });
+    expect(markers.map(marker => [marker.position.x, marker.position.y])).toEqual([[1, 2]]);
+    syncAutopilotRuntimeFromValues({ Flight_com_navSystem: nav, BoardPioneer_modules_gnss: gnssBoard });
+    const token = beginLearningCapture(luaHarnessId);
+    let error = null;
+    try {
+        sim.run(code, 20, { onStep(_time, { drone }) { error = drone.luaDiagnostics.lastFailureReason; } });
+    } catch (failure) {
+        error = String(failure);
+    } finally {
+        restoreAcademyScene();
+        syncAutopilotRuntimeFromValues({});
+    }
+    const snapshot = captureDroneSnapshot(luaHarnessId);
+    return { events: finishLearningCapture(luaHarnessId, token), error, samples: snapshot ? [{ elapsedMs: 20000, snapshot }] : [] };
+}
 
 test('в главах 14–16 уроки Python 111–124, в главах 17–21 уроки Lua 125–150', () => {
     expect(pythonLessons.map(lesson => lesson.academy!.number)).toEqual(range(111, 124));
@@ -106,7 +147,7 @@ const luaMistakes: Array<[number, string, string]> = [
     [134, 'globalNow + 2', 'globalNow + 5'],
     [136, 'boardNumber', '"x"'],
     [137, 'fromHSV(120, 100, 100)', 'fromHSV(240, 100, 100)'],
-    [138, '600859810 + 200', '600859810 + 100'],
+    [138, `${ACADEMY_GPS_START.latitude} + ${ACADEMY_GPS_OFFSET.latitude}`, `${ACADEMY_GPS_START.latitude} + 90`],
     [139, 'print("Результат: "..status)', 'print("Результат: 1")'],
     [140, 'camera.checkRequestRecord())', '1)'],
     [141, 'setHullNumber(7)', 'setHullNumber(8)'],
@@ -127,6 +168,29 @@ test.each(luaMistakes)('Lua: ошибка в уроке %i («%s» → «%s») �
     expect(lesson.solutionCode).toContain(from);
     const { evaluation } = runLua(number, lesson.solutionCode.replace(from, to));
     expect({ number, solved: evaluation.solved, hasMessage: evaluation.diagnostics.every(item => item.title && item.reason && item.fix) }).toEqual({ number, solved: false, hasMessage: true });
+});
+
+test('Lua 138: accepted GPS target is one meter east and two north, and arrival is observed by the Lua callback', () => {
+    const solution = luaLessons.find(item => item.academy!.number === ACADEMY_GPS_LESSON)!.solutionCode;
+    const { outcome, evaluation } = runLua(ACADEMY_GPS_LESSON, solution);
+    const target = outcome.events.find(event => event.kind === 'gps-waypoint')?.target;
+    expect(target?.x).toBeCloseTo(1, 2);
+    expect(target?.y).toBeCloseTo(2, 2);
+    expect(target?.z).toBeCloseTo(1, 2);
+    const arrival = outcome.events.find(event => event.from === 'FLYING_MOVING' && event.state === 'FLYING_HOVER');
+    expect(arrival?.pos).toBeDefined();
+    expect(Math.hypot(arrival!.pos!.x - 1, arrival!.pos!.y - 2, arrival!.pos!.z - 1)).toBeLessThan(.18);
+    expect(outcome.events).toContainEqual(expect.objectContaining({ kind: 'position', time: arrival?.time }));
+    expect(evaluation.solved).toBe(true);
+
+    const noGps = runRealGpsLesson(solution, 2);
+    expect(noGps.events).not.toContainEqual(expect.objectContaining({ kind: 'gps-waypoint' }));
+    expect(gradeLuaExtrasAcademy(ACADEMY_GPS_LESSON, noGps.samples, noGps.events).solved).toBe(false);
+    const disabledBoard = runRealGpsLesson(solution, 0, 0);
+    expect(disabledBoard.events).not.toContainEqual(expect.objectContaining({ kind: 'gps-waypoint' }));
+    expect(gradeLuaExtrasAcademy(ACADEMY_GPS_LESSON, disabledBoard.samples, disabledBoard.events).solved).toBe(false);
+    const localShortcut = solution.replace(/ap\.goToPoint\([^)]*\)/, 'ap.goToLocalPoint(1, 2, 1)');
+    expect(runLua(ACADEMY_GPS_LESSON, localShortcut).evaluation.solved).toBe(false);
 });
 
 test('Lua 135: время запуска и номер борта в симуляторе читаются так, как описано в уроке', () => {

@@ -103,14 +103,15 @@ def _build(kind, s):
     if kind == 'nav_status':
         return _msg('gs_interfaces/msg/NavStatus')(status=3)
     if kind == 'altitude':
-        return _msg('std_msgs/msg/Float32')(data=f(s['pos'][2]))
+        return _msg('std_msgs/msg/Float32')(data=f(s['altitude']))
     if kind == 'fly_state':
         return _msg('std_msgs/msg/Int8')(data=_fly_state(str(s['fsm'])))
     if kind == 'battery':
         m = _msg('sensor_msgs/msg/BatteryState')()
         m.voltage = f(s['battery'])
         m.temperature = 30.0
-        for name in ('current', 'charge', 'capacity', 'design_capacity', 'percentage'):
+        m.current = -f(s.get('battery_current', float('nan')))
+        for name in ('charge', 'capacity', 'design_capacity', 'percentage'):
             setattr(m, name, float('nan'))
         m.present = True
         return m

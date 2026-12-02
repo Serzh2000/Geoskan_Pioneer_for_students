@@ -7,6 +7,15 @@
  * регистрации обработчиков emit-функции просто no-op).
  */
 import type { ScriptLanguage } from './state.js';
+import type { DroneModelId } from './drone-models.js';
+
+export type LongFlightNotice = {
+    droneName: string;
+    distance: number;
+    seconds: number;
+    speedParameter: 'Copter_pos_vMax' | 'Copter_pos_vUp' | 'Copter_pos_vDown';
+    commandSeconds?: number;
+};
 
 export type MissionNoticeHandlers = {
     scriptFailure: (language: ScriptLanguage, error: unknown) => void;
@@ -15,6 +24,8 @@ export type MissionNoticeHandlers = {
     earlyRoute: () => void;
     simultaneousCommands: (labels: string[]) => void;
     genericNotice: (title: string, message: string, level: 'warn' | 'error') => void;
+    longFlight?: (notice: LongFlightNotice) => void;
+    altitudeSource?: (droneName: string, model: DroneModelId) => void;
 };
 
 let handlers: Partial<MissionNoticeHandlers> = {};
@@ -37,6 +48,14 @@ export function emitMissingCallbackMission(apiName?: string): void {
 
 export function emitEarlyRoute(): void {
     handlers.earlyRoute?.();
+}
+
+export function emitLongFlight(notice: LongFlightNotice): void {
+    handlers.longFlight?.(notice);
+}
+
+export function emitAltitudeSourceNotice(droneName: string, model: DroneModelId): void {
+    handlers.altitudeSource?.(droneName, model);
 }
 
 export function emitSimultaneousCommands(labels: string[]): void {

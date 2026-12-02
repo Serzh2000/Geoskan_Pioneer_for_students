@@ -10,7 +10,7 @@ import { pythonSwarmApiDocs } from '../../docs/python-swarm-api-docs.js';
 import { pythonRknnApiDocs } from '../../docs/python-rknn-api-docs.js';
 import { bricksBlocksApiDocs } from '../../docs/bricks-blocks-docs.js';
 import { currentDroneId, drones } from '../../core/state.js';
-import { droneSdk } from '../../core/drone-models.js';
+import { droneSdk, type PythonSdkId } from '../../core/drone-models.js';
 
 /** Справочник Python зависит от выбранной библиотеки дрона: pioneer_sdk или pioneer_sdk2. */
 function pythonSdkOfCurrentDrone() {
@@ -85,10 +85,10 @@ function destroyPreviews(): void {
     uiState.previews.clear();
 }
 
-function renderToolbar(language: ScriptLanguage, sections: ApiSection[], totalCount: number): string {
-    const label = language === 'lua' ? 'Lua' : `Python · ${pythonSdkOfCurrentDrone()}`;
+function renderToolbar(language: ScriptLanguage, sections: ApiSection[], totalCount: number, sdk: PythonSdkId): string {
+    const label = language === 'lua' ? 'Lua' : `Python · ${sdk}`;
     // Справочник зависит от выбранной библиотеки дрона (язык выбирается в панели «Рой»).
-    const sdk2 = language === 'python' && pythonSdkOfCurrentDrone() === 'pioneer_sdk2';
+    const sdk2 = language === 'python' && sdk === 'pioneer_sdk2';
     const modelBadge = sdk2
         ? '<span class="api-model-badge api-model-badge--mini2" title="Методы pioneer_sdk2: Пионер Мини 2 или Базовый с Radxa Zero 3W. Язык выбирается в панели «Рой».">pioneer_sdk2 · Мини 2 / Базовый с Radxa</span>'
         : '<span class="api-model-badge" title="Для pioneer_sdk2 выберите язык «Python · SDK2» в панели «Рой».">pioneer_sdk</span>';
@@ -388,7 +388,7 @@ function mountOpenPreview(container: HTMLElement): void {
 
 export function renderApiDocs(
     language: ScriptLanguage = 'lua',
-    options: { searchSelection?: SearchSelectionState | null } = {}
+    options: { searchSelection?: SearchSelectionState | null; entry?: string; sdk?: PythonSdkId } = {}
 ) {
     const container = document.getElementById('api-docs');
     if (!container) return;
@@ -398,9 +398,16 @@ export function renderApiDocs(
         uiState.expanded.clear();
     }
     uiState.language = language;
+    if (options.entry) {
+        uiState.query = options.entry;
+        uiState.category = 'all';
+        uiState.expanded = new Set([options.entry]);
+        uiState.openPreviewKey = null;
+    }
 
+    const sdk = options.sdk ?? pythonSdkOfCurrentDrone();
     const docs = language === 'python'
-        ? (pythonSdkOfCurrentDrone() === 'pioneer_sdk2' ? { ...pythonSdk2ApiDocs, ...pythonRos2ApiDocs, ...pythonSwarmApiDocs, ...pythonRknnApiDocs, ...bricksBlocksApiDocs } : pythonApiDocs)
+        ? (sdk === 'pioneer_sdk2' ? { ...pythonSdk2ApiDocs, ...pythonRos2ApiDocs, ...pythonSwarmApiDocs, ...pythonRknnApiDocs, ...bricksBlocksApiDocs } : pythonApiDocs)
         : apiDocs;
     const sections = buildSections(docs, language, uiState.query);
     const totalEntries = sections.reduce((count, section) => count + section.entries.length, 0);
@@ -424,7 +431,7 @@ export function renderApiDocs(
     const scrollTop = scroller?.scrollTop ?? 0;
     destroyPreviews();
     container.innerHTML = `
-        ${renderToolbar(language, sections, totalEntries)}
+        ${renderToolbar(language, sections, totalEntries, sdk)}
         <div class="api-result-summary" role="status" aria-live="polite">${uiState.query ? 'Найдено' : 'Записей'}: ${visibleSections.reduce((count, section) => count + section.entries.length, 0)}</div>
         ${renderSections(visibleSections)}
     `;

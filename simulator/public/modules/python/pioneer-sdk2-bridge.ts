@@ -1,14 +1,20 @@
 import { droneMeshes } from '../drone/index.js';
+import { readAttitude } from '../sensors/attitude.js';
 import { setDroneCameraTilt } from '../drone-model/index.js';
 import { RAZERO_BOARD_CONFIG } from './board-configs.js';
 import { droneModelProfile, droneSdk, usesRadxaModule } from '../core/drone-models.js';
+import { drones } from '../core/state.js';
 import { recordLearningEvent } from '../core/learning-journal.js';
-import { activateAutopilotRtl } from '../autopilot/params-runtime.js';
+import { activateAutopilotRtl, getDroneAutopilotParameter, setDroneAutopilotParameter } from '../autopilot/params-runtime.js';
 import { applyGoToLocalPointRequest, isDroneMovingState, setDroneFsmState } from '../autopilot/fsm.js';
-import { beginEventCallbackPhase } from '../autopilot/fsm-runtime.js';
+import { beginEventCallbackPhase, isAutopilotFailsafeActive } from '../autopilot/fsm-runtime.js';
 import { withCommandSource } from '../autopilot/fsm.js';
 import { bodyPlanarToWorld } from '../physics/frames.js';
 import { readRanger } from '../sensors/ranger.js';
+import { readBarometer } from '../sensors/barometer.js';
+import { hasTeachingGnssFix, markAltitudeObservation, readTeachingGnssPosition, readTeachingGnssVelocity, requestTeachingGnssTarget } from '../sensors/teaching-navigation.js';
+import { readCompass } from '../sensors/compass.js';
+import { readMotorRpm } from '../physics/motors.js';
 import { log } from '../shared/logging/logger.js';
 import { cancelledRuns, getDroneOrDefault, lastManualSpeedUpdateMs } from './runtime-shared.js';
 
@@ -30,6 +36,19 @@ function checkCancelled(id: string) {
 }
 
 export function installSdk2RuntimeAPI(w: Record<string, unknown>) {
+    w.pioneer2_record_param = (id: string, key: string, value: number | null, writing: boolean, accepted: boolean) => {
+        const drone = drones[id];
+        if (drone) recordLearningEvent(id, { kind: writing ? 'param-write' : 'param-read', time: drone.current_time,
+            text: key, paramSource: 'sdk2', value: value ?? undefined, accepted });
+    };
+    w.pioneer2_get_param = (id: string, key: string) => {
+        checkCancelled(id);
+        return drones[id] ? getDroneAutopilotParameter(id, key) ?? null : null;
+    };
+    w.pioneer2_set_param = (id: string, key: string, value: number) => {
+        checkCancelled(id);
+        return Boolean(drones[id]) && setDroneAutopilotParameter(id, key, value);
+    };
     w.pioneer2_drone_model = (id: string) => getDroneOrDefault(id).model;
     // pioneer_sdk2 доступна Мини 2 и Базовому, которому выбран язык «Python · SDK2» (Radxa Zero 3W).
     w.pioneer2_sdk_enabled = (id: string) => droneSdk(getDroneOrDefault(id)) === 'pioneer_sdk2';
@@ -67,13 +86,38 @@ export function installSdk2RuntimeAPI(w: Record<string, unknown>) {
         const target = { x: finite(x, d.pos.x), y: finite(y, d.pos.y), z: finite(z, d.pos.z) };
         const yawRad = yaw == null ? d.target_yaw : finite(yaw, d.target_yaw);
         beginEventCallbackPhase(d);
-        const accepted = withCommandSource(d, 'python', () => applyGoToLocalPointRequest(d, target, { yaw: yawRad }));
-        const seconds = finite(time, 0);
-        if (accepted) {
-            d.timedGoTo = seconds > 0 ? { to: { ...target }, duration: seconds, from: null, startTime: null } : null;
-        }
+        return withCommandSource(d, 'python', () => applyGoToLocalPointRequest(d, target, {
+            yaw: yawRad, duration: finite(time, 0)
+        }));
+    };
+
+    w.pioneer2_go_global = (id: string, latitude: number, longitude: number, altitude: number, yaw: number, relative: boolean) => {
+        checkCancelled(id);
+        const drone = drones[id];
+        if (!drone) return false;
+        const target = requestTeachingGnssTarget(drone, latitude, longitude, altitude, relative ? 'position' : 'datum');
+        if (!target) return false;
+        beginEventCallbackPhase(drone);
+        const from = { ...drone.pos };
+        const accepted = withCommandSource(drone, 'python', () => applyGoToLocalPointRequest(drone, target, { yaw, teachingGnss: true }));
+        if (relative && accepted) recordLearningEvent(id, { kind: 'gps-waypoint', text: 'relative', time: drone.current_time, gps: [latitude, longitude, altitude], pos: from, target });
         return accepted;
     };
+    w.pioneer2_gps_position = (id: string) => {
+        checkCancelled(id);
+        const drone = drones[id];
+        const position = drone ? readTeachingGnssPosition(drone) : null;
+        if (drone && position) {
+            markAltitudeObservation(drone, 'gnss');
+            recordLearningEvent(id, { kind: 'gps-position', time: drone.current_time, gps: position, pos: { ...drone.pos } });
+        }
+        return position;
+    };
+    w.pioneer2_gps_velocity = (id: string) => {
+        const drone = drones[id];
+        return drone ? readTeachingGnssVelocity(drone) : null;
+    };
+    w.pioneer2_gps_has_fix = (id: string) => Boolean(drones[id] && hasTeachingGnssFix(drones[id]));
 
     // set_manual_speed SDK 2: одна команда держит скорость interval секунд.
     w.pioneer2_set_manual_speed = (id: string, vx: unknown, vy: unknown, vz: unknown, yawRate: unknown, interval: unknown, bodyFixed: unknown) => {
@@ -81,7 +125,7 @@ export function installSdk2RuntimeAPI(w: Record<string, unknown>) {
         const d = getDroneOrDefault(id);
         if (d.fsmState === 'IDLE' || d.fsmState === 'PREFLIGHT') return false;
         // Запоздавшая команда скорости (например, из очереди cmd_vel узла ROS 2) не должна отменять уже начатую посадку.
-        if (d.fsmState === 'LANDING_PROCESS') return false;
+        if (d.fsmState === 'LANDING_PROCESS' || isAutopilotFailsafeActive(d)) return false;
         let x = finite(vx, 0);
         let y = finite(vy, 0);
         if (bodyFixed) {
@@ -120,9 +164,27 @@ export function installSdk2RuntimeAPI(w: Record<string, unknown>) {
     w.pioneer2_motion = (id: string) => {
         checkCancelled(id);
         const d = getDroneOrDefault(id);
+        const attitude = readAttitude(d);
         return [d.vel.x, d.vel.y, d.vel.z, d.accel.x, d.accel.y, d.accel.z,
-            d.gyro.x, d.gyro.y, d.gyro.z, d.orientation.roll, d.orientation.pitch, d.orientation.yaw,
+            d.gyro.x, d.gyro.y, d.gyro.z, attitude.roll, attitude.pitch, attitude.yaw,
             d.current_time, d.batteryVoltage];
+    };
+
+    w.pioneer2_motors_rpm = (id: string) => {
+        checkCancelled(id);
+        return readMotorRpm(getDroneOrDefault(id));
+    };
+
+    w.pioneer2_baro_altitude = (id: string) => {
+        checkCancelled(id);
+        const drone = getDroneOrDefault(id);
+        markAltitudeObservation(drone, 'barometer');
+        return readBarometer(drone);
+    };
+
+    w.pioneer2_mag = (id: string) => {
+        checkCancelled(id);
+        return readCompass(getDroneOrDefault(id));
     };
 
     w.pioneer2_ranger = (id: string) => {

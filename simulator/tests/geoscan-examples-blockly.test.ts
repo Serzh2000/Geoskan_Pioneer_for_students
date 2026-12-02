@@ -149,7 +149,8 @@ describe('pioneer-lua-example: полёт', () => {
     // pioneer_sdk: takeoff() не ждёт конца взлёта, точку автопилот держит сам.
     // Поэтому красный после «Взлететь» в Python горит уже во время набора
     // высоты, а в Lua (ждёт TAKEOFF_COMPLETE) — после, и сразу сменяется
-    // синим. Полёт и все остальные цвета совпадают.
+    // синим. При достаточно длинной паузе эта красная фаза видна также
+    // в Lua. Сравнение цветов уже сворачивает одинаковые соседние фазы.
     withPython('example_path.lua: Python из тех же блоков делает то же', () => {
         const { lua: luaCode, python: pythonCode } = path();
         const fromPython = behaviour(python(pythonCode, { seconds: 50 }));
@@ -157,7 +158,8 @@ describe('pioneer-lua-example: полёт', () => {
         expect(fromPython.failures).toEqual([]);
         expect(fromPython.flight.map((event) => event.what)).toEqual(fromLua.flight.map((event) => event.what));
         fromPython.leds.forEach((sequence, i) => {
-            expect(sequence.map((event) => event.what)).toEqual(['255,0,0', ...fromLua.leds[i].map((event) => event.what)]);
+            const luaColors = fromLua.leds[i].map((event) => event.what);
+            expect(sequence.map((event) => event.what)).toEqual(luaColors[0] === '255,0,0' ? luaColors : ['255,0,0', ...luaColors]);
         });
     });
 

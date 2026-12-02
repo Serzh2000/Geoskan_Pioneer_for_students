@@ -37,7 +37,7 @@ function transformerSource(): string {
 
 export type Mini2Run = { events: LearningEvent[]; samples: DroneSample[]; error: string | null; botErrors?: Record<string, string>; rosLog?: Array<[string, string]> };
 /** ros2 — программа использует rclpy; neighbours — соседи по рою (дроны Мини 2 с необязательной программой), как у миссий роя. */
-export type Mini2RunOptions = { seconds?: number; markers?: boolean; people?: boolean; ros2?: boolean; neighbours?: Array<{ code?: string }> };
+export type Mini2RunOptions = { seconds?: number; markers?: boolean; people?: boolean; ros2?: boolean; neighbours?: Array<{ code?: string }>; parameters?: Record<string, number>; gnssConnected?: boolean };
 
 export function runMini2Program(code: string, options: Mini2RunOptions = {}): Mini2Run {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mini2-mission-'));
@@ -55,7 +55,7 @@ export function runMini2Program(code: string, options: Mini2RunOptions = {}): Mi
         };
         for (const [name, text] of Object.entries(files)) fs.writeFileSync(path.join(dir, name), text, 'utf8');
         const configPath = path.join(dir, 'config.json');
-        fs.writeFileSync(configPath, JSON.stringify({ seconds: options.seconds ?? 300, markers: Boolean(options.markers), people: Boolean(options.people), ros2: Boolean(options.ros2), neighbours: options.neighbours ?? null }), 'utf8');
+        fs.writeFileSync(configPath, JSON.stringify({ seconds: options.seconds ?? 300, markers: Boolean(options.markers), people: Boolean(options.people), ros2: Boolean(options.ros2), neighbours: options.neighbours ?? null, parameters: options.parameters, gnssConnected: options.gnssConnected }), 'utf8');
         const result = spawnSync(python!, [RUNNER, dir, configPath], { encoding: 'utf8', timeout: 90_000, maxBuffer: 256 * 1024 * 1024, env: { ...process.env, PYTHONIOENCODING: 'utf-8' } });
         const marker = result.stdout.lastIndexOf('@@RESULT@@');
         if (marker === -1) throw new Error(`Python не вернул результат:\n${result.stdout}\n${result.stderr}`);

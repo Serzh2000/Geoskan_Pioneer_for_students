@@ -148,6 +148,52 @@ export function registerSensorBlocks(): void {
     });
 
     definePioneerBlock({
+        type: 'pioneer_gnss_fix',
+        category: 'sensors',
+        init(this: Blockly.Block) {
+            this.appendDummyInput().appendField('есть решение ГНСС');
+            this.setOutput(true, 'Boolean');
+            this.setColour('#14b8a6');
+            this.setTooltip('Истина, когда учебный приёмник выдаёт координаты на карте «Кудрово». Только Lua в симуляторе.');
+        },
+        targets: { lua: () => ['Sensors.gnssFix()', 0] as [string, number] },
+        apiUsage: { lua: ['Sensors.gnssFix'] }
+    });
+
+    definePioneerBlock({
+        type: 'pioneer_gnss_position',
+        category: 'sensors',
+        init(this: Blockly.Block) {
+            this.appendDummyInput().appendField('ГНСС')
+                .appendField(new Blockly.FieldDropdown([['широта, °', 'LATITUDE'], ['долгота, °', 'LONGITUDE'],
+                    ['высота карты, м', 'ALTITUDE']]), 'AXIS');
+            this.setOutput(true, 'Number');
+            this.setColour('#14b8a6');
+            this.setTooltip('Проверяйте «есть решение ГНСС» перед чтением. Без координат возвращается nil. Учебный датчик Lua.');
+        },
+        targets: {
+            lua: (block) => {
+                const component = ['LATITUDE', 'LONGITUDE', 'ALTITUDE'].indexOf(block.getFieldValue('AXIS')) + 1;
+                return [`({Sensors.gnssPosition()})[${component}]`, 0] as [string, number];
+            }
+        },
+        apiUsage: { lua: ['Sensors.gnssPosition'] }
+    });
+
+    definePioneerBlock({
+        type: 'pioneer_optical_quality',
+        category: 'sensors',
+        init(this: Blockly.Block) {
+            this.appendDummyInput().appendField('качество оптического потока (0–255)');
+            this.setOutput(true, 'Number');
+            this.setColour('#14b8a6');
+            this.setTooltip('Показатель качества наблюдения пола нижним оптическим датчиком. Только Lua.');
+        },
+        targets: { lua: () => ['(select(3, Sensors.opticalFlow()))', 0] as [string, number] },
+        apiUsage: { lua: ['Sensors.opticalFlow', 'select'] }
+    });
+
+    definePioneerBlock({
         type: 'pioneer_altitude',
         category: 'sensors',
         init(this: Blockly.Block) {

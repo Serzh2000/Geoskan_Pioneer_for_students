@@ -1,11 +1,13 @@
 import * as THREE from 'three';
 import { getAutopilotRuntimeConfig } from '../autopilot/params-runtime.js';
+import { isAutopilotFailsafeActive } from '../autopilot/fsm-runtime.js';
 import type { DroneState } from '../core/state.js';
 import { completePointReached, completeTakeoff, isMovementReached } from '../autopilot/fsm.js';
 import { triggerLuaCallback } from '../lua/index.js';
 import { getObstacles } from '../drone/index.js';
 import { supportObjectBelow, terrainHeightAt } from './ground.js';
 import { droneCollisionClearance } from './constants.js';
+import { TAKEOFF_REACHED_EPSILON } from '../autopilot/fsm-internals.js';
 import { log } from '../shared/logging/logger.js';
 import { shouldDispatchLuaEvent } from '../lua/mission-guard.js';
 import { obstacleHasCollision, sampleSegmentPoints, worldSolidHit } from './collisions.js';
@@ -33,10 +35,10 @@ export function beginDisarmedFall(simState: DroneState, id: string, reason: stri
     log(`[Physics] Дрон ${id}: ${reason}`, 'warn');
 }
 
-export function shouldCrashOnGroundImpact(fallHeight: number, verticalSpeed: number, totalSpeed: number) {
+export function shouldCrashOnGroundImpact(fallHeight: number, verticalSpeed: number, totalSpeed: number, droneId?: string) {
     if (fallHeight < GROUND_IMPACT_MIN_HEIGHT) return false;
 
-    const shockAccel = getAutopilotRuntimeConfig().safety.shockAccel;
+    const shockAccel = getAutopilotRuntimeConfig(droneId).safety.shockAccel;
     const effectiveVerticalThreshold = GROUND_IMPACT_VERTICAL_SPEED_THRESHOLD * Math.max(0.35, shockAccel / 2);
     const effectiveTotalThreshold = GROUND_IMPACT_TOTAL_SPEED_THRESHOLD * Math.max(0.35, shockAccel / 2);
 
@@ -132,7 +134,7 @@ export function checkPhysicsEvents(simState: DroneState, prevPos: { x: number; y
         }
     }
 
-    if (simState.fsmState === 'TAKEOFF_PROCESS' && Math.abs(simState.pos.z - simState.target_pos.z) < 0.1) {
+    if (simState.fsmState === 'TAKEOFF_PROCESS' && Math.abs(simState.pos.z - simState.target_pos.z) < TAKEOFF_REACHED_EPSILON) {
         completeTakeoff(simState);
         triggerLuaCallback(id, 6);
         if (simState.pointReachedFlag) {
@@ -140,7 +142,7 @@ export function checkPhysicsEvents(simState: DroneState, prevPos: { x: number; y
         }
     }
 
-    if (simState.fsmState === 'FLYING_MOVING' && isMovementReached(simState)) {
+    if (simState.fsmState === 'FLYING_MOVING' && !isAutopilotFailsafeActive(simState) && isMovementReached(simState)) {
         if (completePointReached(simState)) {
             if (shouldDispatchLuaEvent(simState, 10)) triggerLuaCallback(id, 10);
         }

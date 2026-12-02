@@ -5,6 +5,8 @@ import { buildLuaEventTableLiteral } from './api-constants.js';
  * Держим его отдельно от TypeScript runtime-оркестрации, чтобы `index.ts` не разрастался.
  */
 export const LUA_SETUP_SCRIPT = `
+        -- Bootstrap helpers retain their libraries when a board profile hides them from user scripts.
+        local math, string, table = math, string, table
         Ev = { ${buildLuaEventTableLiteral()} }
 
         local __ap_push_impl = js_ap_push
@@ -199,7 +201,9 @@ export const LUA_SETUP_SCRIPT = `
             rc = js_sensors_rc,
             opticalFlow = js_sensors_opticalFlow,
             lpsYaw = js_sensors_lpsYaw,
-            altitude = js_sensors_altitude
+            altitude = js_sensors_altitude,
+            gnssFix = js_sensors_gnssFix,
+            gnssPosition = js_sensors_gnssPosition
         }
         -- Симулятор: машины и поезда на сцене (по названию из их настроек).
         Vehicle = {}

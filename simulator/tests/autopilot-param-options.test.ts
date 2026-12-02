@@ -1,5 +1,8 @@
 /** Варианты значения параметра автопилота из текста подсказки («0 - выключить; 1 - включить.»). */
-import { parseOptions } from '../public/modules/ui/settings/autopilot-params-ui/param-markup.js';
+import { parseOptions, renderParam } from '../public/modules/ui/settings/autopilot-params-ui/param-markup.js';
+import {
+    exportAutopilotPropertiesText, getAutopilotParameterDefinitions, importAutopilotProperties
+} from '../public/modules/ui/settings/autopilot-params-model.js';
 
 describe('parseOptions', () => {
     test('два варианта через точку с запятой', () => {
@@ -24,4 +27,17 @@ describe('parseOptions', () => {
         const many = Array.from({ length: 9 }, (_, i) => `${i} - вариант ${i}`).join('; ');
         expect(parseOptions(many)).toEqual([]);
     });
+});
+
+test('cards distinguish profile-only settings and show simulator limits without changing imported values', () => {
+    const { ok, state } = importAutopilotProperties('Flight_com_takeoffAlt=40\nSensorMux_gnss=2', 'archive.properties', 'QA');
+    expect(ok).toBe(true);
+    const definitions = getAutopilotParameterDefinitions();
+    const render = (key: string) => renderParam(definitions.find((definition) => definition.key === key)!, { state, drafts: new Map() });
+
+    expect(render('Flight_com_takeoffAlt')).toContain('Действует в симуляторе');
+    expect(render('Flight_com_takeoffAlt')).toContain('value="40"');
+    expect(render('Flight_com_takeoffAlt')).toContain('Из панели в симуляторе <strong>20</strong> · диапазон 0.1–20');
+    expect(render('SensorMux_gnss')).toContain('Только профиль');
+    expect(exportAutopilotPropertiesText()).toContain('Flight_com_takeoffAlt=40');
 });

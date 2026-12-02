@@ -5,6 +5,8 @@ import { triggerLuaCallback } from '../lua/index.js';
 import { log } from '../shared/logging/logger.js';
 import { batteryCriticalNotice, batteryDepletedNotice, batteryLowNotice } from '../shared/notice-messages/catalog.js';
 import { clamp } from '../shared/math.js';
+import { getAutopilotRuntimeConfig } from '../autopilot/params-runtime.js';
+import { VOLTAGE_DIVIDER_RATIO } from '../autopilot/parameter-schema.js';
 
 const BATTERY_CAPACITY_MAH = 1800;
 const BATTERY_FULL_VOLTAGE = 8.4;
@@ -16,6 +18,11 @@ const BATTERY_IDLE_DRAW_A = 0.02;
 const BATTERY_ARMED_GROUND_DRAW_A = 1.1;
 const BATTERY_PREFLIGHT_DRAW_A = 0.8;
 const BATTERY_HOVER_DRAW_A = 7.2;
+// The virtual ADC is calibrated for the shipped 6.6:1 divider and unity current gain.
+// Filter coefficients describe a single sample at the simulated 60 Hz reference rate.
+function filteredMeasurement(previous: number, sample: number, coefficient: number, dt: number) {
+    return previous + (sample - previous) * (1 - (1 - coefficient) ** (dt * 60));
+}
 
 function lerp(start: number, end: number, t: number) {
     return start + (end - start) * clamp(t, 0, 1);
@@ -105,8 +112,20 @@ export function updateBatteryState(simState: DroneState, id: string, dt: number)
     simState.batteryChargeMah = clamp(simState.batteryChargeMah - drainedMah, 0, BATTERY_CAPACITY_MAH);
 
     const chargeRatio = getChargeRatio(simState);
-    simState.battery = chargeRatio * 100;
-    simState.batteryVoltage = getLoadedVoltage(chargeRatio, currentDrawAmps);
+    const power = getAutopilotRuntimeConfig(id).power;
+    simState.batteryTerminalVoltage = getLoadedVoltage(chargeRatio, currentDrawAmps);
+    const measuredVoltage = simState.batteryTerminalVoltage * power.voltageRatio / VOLTAGE_DIVIDER_RATIO;
+    simState.batteryVoltage = filteredMeasurement(simState.batteryVoltage, measuredVoltage, power.voltageFilter, dt);
+    simState.batteryCurrent = filteredMeasurement(simState.batteryCurrent, currentDrawAmps * power.currentRatio, power.currentFilter, dt);
+    // The flight controller counts measured charge. Physical depletion still uses actual load.
+    simState.batteryChargeEstimateErrorMah += (currentDrawAmps - simState.batteryCurrent) * dt * (1000 / 3600);
+    simState.battery = clamp((simState.batteryChargeMah + simState.batteryChargeEstimateErrorMah) / BATTERY_CAPACITY_MAH, 0, 1) * 100;
+
+    // Lumped thermal model: resistive heating follows I². At hover the ESC settles
+    // 25 °C above ambient, with a 45 s time constant for heating and cooling.
+    const motorCurrent = shouldSpinRotors(simState) ? currentDrawAmps : 0;
+    const steadyTemperature = 25 + 25 * (motorCurrent / BATTERY_HOVER_DRAW_A) ** 2;
+    simState.escTemperature += (steadyTemperature - simState.escTemperature) * -Math.expm1(-dt / 45);
 
     if (!simState.batteryLowVoltage1Notified && simState.batteryVoltage <= BATTERY_WARNING1_VOLTAGE) {
         notifyLowVoltage(simState, id, 1);

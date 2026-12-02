@@ -150,6 +150,32 @@ export function registerFlightBlocks(): void {
     });
 
     definePioneerBlock({
+        type: 'pioneer_go_to_gnss',
+        category: 'flight',
+        init(this: Blockly.Block) {
+            this.appendValueInput('LATITUDE').setCheck(NUMBER_CHECK).appendField('Лететь по ГНСС: широта × 10⁷');
+            this.appendValueInput('LONGITUDE').setCheck(NUMBER_CHECK).appendField('долгота × 10⁷');
+            this.appendValueInput('Z').setCheck(NUMBER_CHECK).appendField('высота от взлёта, м');
+            this.setPreviousStatement(true, null);
+            this.setNextStatement(true, null);
+            this.setColour('#a855f7');
+            this.setTooltip('Учебная команда для «Кудрово» и Lua. Требует режим GPS и плату ГНСС. При отказе запрашивает посадку.');
+            installWaitModelGuards(this);
+        },
+        targets: {
+            lua: (block, gen) => {
+                const latitude = numberArg(gen, block, 'LATITUDE', '0');
+                const longitude = numberArg(gen, block, 'LONGITUDE', '0');
+                const z = numberArg(gen, block, 'Z', '1');
+                return `if not ap.goToPoint(${latitude}, ${longitude}, ${z}) then\n`
+                    + '    print("Точка ГНСС отклонена. Проверьте карту и режим GPS.")\n'
+                    + '    ap.push(Ev.MCE_LANDING)\n    return\nend\n__wait_event(Ev.POINT_REACHED)\n';
+            }
+        },
+        apiUsage: { lua: ['ap.goToPoint', 'ap.push', 'print', '__wait_event'] }
+    });
+
+    definePioneerBlock({
         type: 'pioneer_set_yaw',
         category: 'flight',
         init(this: Blockly.Block) {

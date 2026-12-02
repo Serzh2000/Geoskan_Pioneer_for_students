@@ -1,6 +1,7 @@
 import { simSettings, type GamepadInputRef } from '../../../core/state.js';
 import { INVERTIBLE_CHANNELS, getChannelInversionIndex } from '../constants.js';
-import { buildRangesFromPositions, pickRepresentativePositions } from '../input/observed.js';
+import { pickRepresentativePositions } from '../input/observed.js';
+import { applyModePositionRanges } from '../input/ranges.js';
 import type { ChannelKey } from '../types.js';
 import type { AuxDetectionResult, WizardAuxChannelKey } from './types.js';
 
@@ -70,12 +71,7 @@ function applyAuxResults(auxResults: Partial<Record<WizardAuxChannelKey, AuxDete
         const positions = modeResult.positions.length > 3
             ? pickRepresentativePositions(modeResult.positions, 3)
             : modeResult.positions;
-        const ranges = buildRangesFromPositions(positions);
-        if (ranges.length >= 2) {
-            simSettings.gamepadModeRanges.loiter = ranges[0];
-            simSettings.gamepadModeRanges.althold = ranges[Math.min(1, ranges.length - 1)];
-            simSettings.gamepadModeRanges.stabilize = ranges[Math.min(2, ranges.length - 1)];
-        }
+        applyModePositionRanges(positions);
     }
 
     if (auxResults.arm?.selectedRange) {

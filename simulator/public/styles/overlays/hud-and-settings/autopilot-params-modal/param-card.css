@@ -1,28 +1,29 @@
-/* Карточка параметра: слева имя, смысл и «по умолчанию»; справа значение. Варианты (0 - выключить; 1 - включить) выбираются кнопками. */
+/* Строка параметра; правая колонка выровнена с шапкой списка. */
 
 .autopilot-param {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(220px, 300px);
-    gap: 14px 28px;
-    margin-bottom: 8px;
-    padding: 14px 16px;
-    border: 1px solid var(--ap-line);
-    border-left: 3px solid transparent;
-    border-radius: 12px;
+    grid-template-columns: var(--ap-columns);
+    gap: 18px;
+    padding: 12px 14px;
+    border-bottom: 1px solid var(--ap-line);
     background: var(--ap-surface);
-    transition: border-color .14s ease;
 }
-.autopilot-param:hover { border-color: var(--ap-muted); border-left-color: transparent; }
-.autopilot-param.is-changed, .autopilot-param.is-changed:hover { border-left-color: var(--ap-accent); }
-.autopilot-param.is-invalid, .autopilot-param.is-invalid:hover { border-color: var(--ap-danger); }
+.autopilot-param:hover, .autopilot-param:focus-within { background: color-mix(in srgb, var(--ap-soft) 46%, var(--ap-surface)); }
+.autopilot-param.is-changed { box-shadow: inset 2px 0 var(--ap-accent); }
+.autopilot-param.is-invalid { box-shadow: inset 2px 0 var(--ap-danger); }
 
-.autopilot-param__main { display: grid; gap: 6px; align-content: start; min-width: 0; }
+.autopilot-param__main { display: grid; gap: 3px; align-content: start; min-width: 0; }
 .autopilot-param__headline { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; }
-.autopilot-param__key { color: var(--ap-text); font-family: var(--ap-mono); font-size: 14px; font-weight: 700; overflow-wrap: anywhere; }
+.autopilot-param__name { color: var(--ap-text); font-size: 14px; font-weight: 700; line-height: 1.4; overflow-wrap: anywhere; }
+.autopilot-param__key { color: var(--ap-muted); font-family: var(--ap-mono); font-size: 11.5px; font-weight: 500; overflow-wrap: anywhere; }
 .autopilot-param__badge { padding: 1px 8px; border: 1px solid var(--ap-line); border-radius: 999px; background: var(--ap-soft); color: var(--ap-muted); font-size: 11px; font-weight: 700; }
 .autopilot-param__badge--changed { border-color: var(--ap-accent); background: transparent; color: var(--ap-accent-text); }
-.autopilot-param__description { margin: 0; color: var(--ap-text); font-size: 14.5px; line-height: 1.5; }
+.autopilot-param__description { margin: 0; color: var(--ap-muted); font-size: 13px; line-height: 1.5; }
 .autopilot-param__details { margin: 0; color: var(--ap-muted); font-size: 13px; line-height: 1.5; }
+.autopilot-param__extra { align-self: start; color: var(--ap-muted); font-size: 12px; }
+.autopilot-param__extra summary { width: fit-content; padding: 4px 0; cursor: pointer; }
+.autopilot-param__extra summary:hover { color: var(--ap-accent-text); }
+.autopilot-param__extra summary:focus-visible { outline: 2px solid var(--ap-accent); outline-offset: 3px; }
 
 /* «По умолчанию», пределы и рекомендация одной приглушённой строкой. */
 .autopilot-param__meta-line { display: flex; flex-wrap: wrap; gap: 2px 14px; color: var(--ap-muted); font-size: 12.5px; }
@@ -30,18 +31,23 @@
 .autopilot-param__rec { color: var(--ap-accent-text); }
 
 /* Правая колонка. */
-.autopilot-param__control { display: grid; gap: 8px; align-content: start; min-width: 0; }
+.autopilot-param__control { display: grid; gap: 6px; align-content: start; min-width: 0; }
+.autopilot-param__number { display: grid; grid-template-columns: minmax(0, 124px) minmax(0, 1fr); align-items: center; gap: 8px; }
+.autopilot-param__unit { color: var(--ap-muted); font-size: 12px; overflow-wrap: anywhere; }
 .autopilot-param__input-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .autopilot-params-overlay .autopilot-param__input[type="number"] {
     width: 100%;
-    min-height: 38px;
-    padding: 0 12px;
+    min-width: 0;
+    min-height: 36px;
+    padding: 0 8px;
     border: 1px solid var(--ap-line);
-    border-radius: 9px;
+    border-radius: 7px;
     background: var(--ap-bg);
     color: var(--ap-text);
     font-family: var(--ap-mono);
     font-size: 14px;
+    font-variant-numeric: tabular-nums;
+    text-align: right;
 }
 .autopilot-params-overlay .autopilot-param__input[type="number"]:focus-visible { outline: none; border-color: var(--ap-accent); box-shadow: 0 0 0 3px rgba(255, 107, 0, .18); }
 .autopilot-param__status { color: var(--ap-muted); font-size: 12px; line-height: 1.5; }
@@ -54,10 +60,10 @@
     align-items: center;
     gap: 10px;
     width: 100%;
-    min-height: 38px;
+    min-height: 34px;
     padding: 6px 10px;
     border: 1px solid var(--ap-line);
-    border-radius: 9px;
+    border-radius: 7px;
     background: var(--ap-bg);
     color: var(--ap-text);
     font: inherit;
@@ -81,6 +87,10 @@
 .autopilot-param__reset { justify-self: start; min-height: 32px; padding: 0; border: 0; background: transparent; color: var(--ap-accent-text); font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; }
 .autopilot-param__reset:hover { text-decoration: underline; }
 
-@media (max-width: 900px) {
-    .autopilot-param { grid-template-columns: 1fr; gap: 10px; }
+@media (max-width: 540px) {
+    .autopilot-param { padding-inline: 8px; gap: 10px; }
+    .autopilot-param__number { grid-template-columns: minmax(0, 1fr) auto; gap: 4px; }
+    .autopilot-param__unit { max-width: 35px; }
+    .autopilot-opt { padding-inline: 6px; gap: 5px; overflow-wrap: anywhere; }
+    .autopilot-opt__value { min-width: 19px; padding-inline: 3px; }
 }

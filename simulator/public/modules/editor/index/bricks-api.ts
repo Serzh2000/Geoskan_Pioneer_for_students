@@ -13,7 +13,7 @@ import { ensureBlocklyWorkspace, layoutEditor, saveBlocklyWorkspaceState, setBlo
  */
 
 // Открывает проект Bricks (Blockly XML с <project name="…"/>). Возвращает имя проекта из файла (или пустую строку).
-export async function loadMainBricksProject(xml: string): Promise<string> {
+export async function loadMainBricksProject(xml: string, signal?: AbortSignal): Promise<string> {
     if (!isBricksModelActive()) {
         throw new Error('Проекты Bricks открываются на дроне «Пионер Мини 2»: переключите модель кнопкой «Мини 2».');
     }
@@ -22,6 +22,7 @@ export async function loadMainBricksProject(xml: string): Promise<string> {
     }
 
     await ensureBlocklyWorkspace(currentScriptLanguage);
+    signal?.throwIfAborted();
     const workspace = editorIndexState.blocklyWorkspace;
     if (!workspace) {
         return '';

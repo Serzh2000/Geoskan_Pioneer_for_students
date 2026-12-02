@@ -1,7 +1,9 @@
 /** Bounded evidence captured only during a guided experiment, never persisted. */
 export type LearningEvent = {
     time: number;
-    kind: 'arm' | 'print' | 'led' | 'state' | 'position' | 'range' | 'camera' | 'detect' | 'display' | 'annotation' | 'velocity';
+    kind: 'arm' | 'print' | 'led' | 'state' | 'position' | 'range' | 'camera' | 'detect' | 'display' | 'annotation' | 'velocity' | 'param-read' | 'param-write' | 'gps-waypoint' | 'gps-position';
+    gps?: readonly [latitude: number, longitude: number, altitude: number];
+    paramSource?: 'sdk2' | 'ros2';
     frameId?: number;
     width?: number;
     height?: number;
@@ -29,7 +31,7 @@ function copyEvent(event: LearningEvent): LearningEvent {
 const DEFAULT_MAX_EVENTS = 512;
 const captures = new Map<string, { token: number; events: LearningEvent[]; origin?: number; limit: number; progress: number }>();
 /** Чтения датчиков (положение, дальномер, скорость) не считаются ходом программы: цикл ожидания опрашивает их без конца. */
-const READ_KINDS = new Set<LearningEvent['kind']>(['position', 'range', 'velocity']);
+const READ_KINDS = new Set<LearningEvent['kind']>(['position', 'range', 'velocity', 'param-read', 'gps-position']);
 let serial = 0;
 
 export function beginLearningCapture(droneId: string, limit: number = DEFAULT_MAX_EVENTS): number {

@@ -116,6 +116,9 @@ describe('ensureBlocklyWorkspace: баг замыкания языка', () => {
         // Первый вызов создаёт единственный Blockly-воркспейс и вешает
         // addChangeListener — это происходит только один раз за сессию.
         await ensureBlocklyWorkspace(controller, 'lua');
+        expect(mockInject).toHaveBeenCalledWith(controller.blocklyCanvas, expect.objectContaining({
+            media: `/vendor/blockly/${Blockly.VERSION}/media/`
+        }));
         expect(controller.blocklyWorkspace).toBe(fakeWorkspace);
         expect(capturedListeners).toHaveLength(1);
 

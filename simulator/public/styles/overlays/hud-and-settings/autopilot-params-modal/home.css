@@ -1,4 +1,4 @@
-/* Главный экран и выбор источника: профиль, затем карточки действий. */
+/* Профиль, его действия и экран выбора источника. */
 
 .autopilot-home {
     flex: 1 1 auto;
@@ -8,7 +8,7 @@
     overscroll-behavior: contain;
 }
 
-.autopilot-home__inner { display: grid; gap: 14px; max-width: 1040px; margin: 0 auto; }
+.autopilot-home__inner { display: grid; gap: 14px; max-width: 960px; margin: 0 auto; }
 
 .autopilot-home__heading { margin: 10px 0 0; color: var(--ap-text); font-size: 21px; font-weight: 700; letter-spacing: -.02em; }
 .autopilot-home__group { margin: 10px 0 -2px; color: var(--ap-muted); font-size: 12px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
@@ -26,14 +26,12 @@
     justify-content: space-between;
     flex-wrap: wrap;
     gap: 14px 28px;
-    padding: 16px 20px;
-    border: 1px solid var(--ap-line);
-    border-radius: 14px;
-    background: var(--ap-surface);
+    padding: 14px 0 18px;
+    border-bottom: 1px solid var(--ap-line);
 }
 .autopilot-profile__main { display: grid; gap: 3px; min-width: 0; }
 .autopilot-profile__label { color: var(--ap-muted); font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
-.autopilot-profile__name { color: var(--ap-text); font-size: 17px; overflow-wrap: anywhere; }
+.autopilot-profile__name { color: var(--ap-text); font-size: 22px; overflow-wrap: anywhere; }
 .autopilot-profile__facts { color: var(--ap-muted); font-size: 13px; }
 .autopilot-profile__side { display: flex; align-items: center; flex-wrap: wrap; gap: 12px 16px; }
 .autopilot-profile__author { display: grid; gap: 4px; min-width: 220px; color: var(--ap-muted); font-size: 12px; font-weight: 700; }
@@ -76,10 +74,29 @@
 .autopilot-card__chips { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
 .autopilot-card__chips span { padding: 2px 8px; border: 1px solid var(--ap-line); border-radius: 999px; background: var(--ap-soft); color: var(--ap-text); font-size: 11.5px; }
 
-/* Главное действие и три крупные карточки. */
-.autopilot-card--primary { padding: 22px; border-color: var(--ap-accent); }
-.autopilot-card--primary .autopilot-card__icon { width: 56px; height: 56px; background: var(--ap-accent-strong); color: #fff; }
-.autopilot-card--primary .autopilot-card__title { font-size: 19px; }
+.autopilot-profile-actions { border-top: 1px solid var(--ap-line); }
+.autopilot-profile-actions .autopilot-card {
+    align-items: center;
+    min-height: 58px;
+    gap: 12px;
+    padding: 9px 10px;
+    border: 0;
+    border-bottom: 1px solid var(--ap-line);
+    border-radius: 0;
+    background: var(--ap-surface);
+    transition: background-color .12s ease;
+}
+.autopilot-profile-actions .autopilot-card:hover:not(:disabled) {
+    background: var(--ap-soft);
+    box-shadow: none;
+    transform: none;
+}
+.autopilot-profile-actions .autopilot-card:focus-visible { outline-offset: -2px; }
+.autopilot-profile-actions .autopilot-card__icon { width: 34px; height: 34px; border-radius: 7px; }
+.autopilot-profile-actions .autopilot-card__icon svg { width: 18px; height: 18px; }
+.autopilot-profile-actions .autopilot-card__body { flex: 1; gap: 2px; }
+.autopilot-profile-actions .autopilot-card__title { font-size: 14px; }
+.autopilot-profile-actions .autopilot-card__text { font-size: 12.5px; }
 
 .autopilot-card--big { flex-direction: column; gap: 16px; padding: 26px 24px; }
 .autopilot-card--big .autopilot-card__icon { width: 62px; height: 62px; border-radius: 16px; }
@@ -103,8 +120,12 @@
 /* Мастер настройки: по варианту на шаг. */
 .autopilot-wizard__group { margin: 0; padding: 0; border: 0; min-width: 0; }
 .autopilot-wizard__group > legend { padding: 0; margin-bottom: 8px; }
-.autopilot-wizard__options { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px; }
+.autopilot-wizard__options { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 10px; }
 .autopilot-wizard__option.is-selected { border-color: var(--ap-accent); background: var(--ap-soft); box-shadow: inset 0 0 0 1px var(--ap-accent); }
 .autopilot-wizard__bar { position: sticky; bottom: -40px; z-index: 2; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px 16px; margin: 6px -24px -40px; padding: 14px 24px 20px; border-top: 1px solid var(--ap-line); background: var(--ap-bg); box-shadow: 0 -12px 14px -12px rgba(0, 0, 0, .35); }
 .autopilot-wizard__summary { color: var(--ap-muted); font-size: 13.5px; overflow-wrap: anywhere; }
 .autopilot-card__badge { padding: 2px 8px; border-radius: 999px; background: var(--ap-accent-strong); color: #fff; font-size: 11px; font-weight: 700; }
+
+@media (max-width: 900px) {
+    .autopilot-wizard__bar { bottom: -28px; margin: 6px -14px -28px; padding-inline: 14px; }
+}

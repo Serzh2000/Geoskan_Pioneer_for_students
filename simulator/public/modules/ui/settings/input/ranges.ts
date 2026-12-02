@@ -35,7 +35,10 @@ export function applyModeRangesFromObserved(
     observedInputStats: Map<GamepadInputRef, ObservedInputStats>,
     modeRef: GamepadInputRef
 ): void {
-    const positions = getModeObservedPositions(observedInputStats, modeRef);
+    applyModePositionRanges(getModeObservedPositions(observedInputStats, modeRef));
+}
+
+export function applyModePositionRanges(positions: ObservedInputPosition[]): void {
     const ranges = buildRangesFromPositions(positions);
     if (ranges.length < 2) return;
 

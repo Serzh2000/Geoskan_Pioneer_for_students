@@ -1,0 +1,66 @@
+<xml xmlns="https://developers.google.com/blockly/xml">
+  <project name="01_camera_resolution" />
+  <variables>
+    <variable id="var_кадр">кадр</variable>
+  </variables>
+  <block type="start_block" deletable="false" movable="false" x="10" y="10">
+    <next>
+      <block type="variables_set">
+        <field name="VAR" id="var_кадр">кадр</field>
+        <value name="VALUE">
+          <block type="cam_get_cv_frame">
+            <field name="choice">CameraType.MAIN</field>
+          </block>
+        </value>
+        <next>
+          <block type="text_print">
+            <value name="TEXT">
+              <block type="text_join">
+                <mutation items="2" />
+                <value name="ADD0">
+                  <block type="text">
+                    <field name="TEXT">Ширина: </field>
+                  </block>
+                </value>
+                <value name="ADD1">
+                  <block type="image_size">
+                    <field name="choice">width</field>
+                    <value name="img">
+                      <block type="variables_get">
+                        <field name="VAR" id="var_кадр">кадр</field>
+                      </block>
+                    </value>
+                  </block>
+                </value>
+              </block>
+            </value>
+            <next>
+              <block type="text_print">
+                <value name="TEXT">
+                  <block type="text_join">
+                    <mutation items="2" />
+                    <value name="ADD0">
+                      <block type="text">
+                        <field name="TEXT">Высота: </field>
+                      </block>
+                    </value>
+                    <value name="ADD1">
+                      <block type="image_size">
+                        <field name="choice">height</field>
+                        <value name="img">
+                          <block type="variables_get">
+                            <field name="VAR" id="var_кадр">кадр</field>
+                          </block>
+                        </value>
+                      </block>
+                    </value>
+                  </block>
+                </value>
+              </block>
+            </next>
+          </block>
+        </next>
+      </block>
+    </next>
+  </block>
+</xml>

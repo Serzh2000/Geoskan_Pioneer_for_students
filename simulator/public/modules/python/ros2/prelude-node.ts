@@ -93,6 +93,7 @@ class _PioneerNode(Node):
         self._rc_last = None
         self._periodic = []
         self._event_pub = None
+        self._fly_state_pub = None
         self._rc_sub = self._vel_sub = None
         self._create_interfaces()
 
@@ -105,6 +106,14 @@ class _PioneerNode(Node):
         for flag, topic, tkey, hz, kind in _PERIODIC:
             if self._p(flag):
                 pub = self.create_publisher(_MSG_CLASSES[tkey], _SN + topic, 10)
+                if kind == 'altitude':
+                    pub._altitude_source = 'barometer'
+                elif kind == 'range':
+                    pub._altitude_source = 'laser'
+                elif kind == 'gnss' and topic.endswith('/global/position'):
+                    pub._altitude_source = 'gnss'
+                elif kind == 'fly_state':
+                    self._fly_state_pub = pub
                 self._periodic.append([kind, pub, 1.0 / hz, now, topic])
         if self._p('topics.callback_event'):
             self._event_pub = self.create_publisher(_MSG_CLASSES['std_msgs/msg/Int8'], _SN + 'flight/callback_event', 10)
@@ -166,6 +175,7 @@ class _PioneerNode(Node):
 
     def _fire(self, name):
         code = _EV[name]
+        previous_fly_state = self._fly_state
         if name == 'ENGINES_STARTED':
             self._fly_state = 1
         elif name == 'TAKEOFF_COMPLETE':
@@ -174,6 +184,9 @@ class _PioneerNode(Node):
             self._fly_state = 0
         if self._event_pub is not None:
             self._event_pub.publish(_MSG_CLASSES['std_msgs/msg/Int8'](data=code))
+        # A periodic snapshot alone may miss short-lived states between polls.
+        if self._fly_state_pub is not None and self._fly_state != previous_fly_state:
+            self._fly_state_pub.publish(_MSG_CLASSES['std_msgs/msg/Int8'](data=self._fly_state))
 
     def _observe_fsm(self, fsm):
         prev = self._prev_fsm
@@ -213,7 +226,8 @@ class _PioneerNode(Node):
     def _inputs(self):
         for sub in list(self._subs):
             while sub._queue:
-                sub.callback(sub._queue.popleft())
+                msg, _ = sub._queue.popleft()
+                sub.callback(msg)
 
     def _header(self, t):
         h = _Header_msg()
@@ -259,29 +273,37 @@ class _PioneerNode(Node):
             m.linear_acceleration = M['geometry_msgs/msg/Vector3'](x=_f(a[0]), y=_f(a[1]), z=_f(a[2]))
             return m
         if kind == 'altitude':
-            return M['std_msgs/msg/Float32'](data=_f(s['pos'][2]))
+            return M['std_msgs/msg/Float32'](data=_f(s['altitude']))
         if kind == 'range':
             m = M['sensor_msgs/msg/Range']()
             m.radiation_type = 0 if str(self._p('range_sensor.radiation_type')).upper() == 'ULTRASOUND' else 1
             lo, hi = _f(self._p('range_sensor.min_range')), _f(self._p('range_sensor.max_range'))
+            if s.get('dist_max') is not None:
+                hi = min(hi, _f(s['dist_max']))
             m.field_of_view = _f(self._p('range_sensor.field_of_view'))
             m.min_range, m.max_range = lo, hi
-            d = _f(s['dist'])
-            # Допущение: вне диапазона - -inf / +inf (REP 117).
-            m.range = float('-inf') if d < lo else (float('inf') if d > hi else d)
+            status = s.get('dist_status')
+            if status == 'inactive':
+                m.range = float('nan')
+            elif status == 'too-far':
+                m.range = float('inf')
+            elif status == 'too-close':
+                m.range = float('-inf')
+            else:
+                d = _f(s['dist'])
+                m.range = float('-inf') if d < lo else (float('inf') if d > hi else d)
             return m
         if kind == 'motors':
             m = M['gs_interfaces/msg/MotorsRpm']()
             m.header = self._header(t)
-            fsm = str(s['fsm'])
-            rpm = 0.0 if fsm == 'IDLE' else (9000.0 if fsm == 'PREFLIGHT' else 21000.0)
-            m.rpm = [rpm, rpm, rpm, rpm]
+            m.rpm = [float(rpm) for rpm in s['motors_rpm']]
             return m
         if kind == 'battery':
             m = M['sensor_msgs/msg/BatteryState']()
             m.voltage = _f(s['battery'])
             m.temperature = 30.0
-            for name in ('current', 'charge', 'capacity', 'design_capacity', 'percentage'):
+            m.current = -_f(s.get('battery_current', float('nan')))
+            for name in ('charge', 'capacity', 'design_capacity', 'percentage'):
                 setattr(m, name, float('nan'))
             m.present = True
             return m
@@ -310,7 +332,18 @@ class _PioneerNode(Node):
             return M['std_msgs/msg/Float32'](data=_f(s['rpy'][2]))
         if kind == 'lps_status':
             return M['gs_interfaces/msg/NavStatus'](status=3)
-        return None  # gnss: модуля в симуляторе нет - топики созданы, данных нет
+        if kind == 'gnss' and s.get('gnss') is not None:
+            if topic.endswith('/global/position'):
+                latitude, longitude, altitude = s['gnss']
+                return M['gs_interfaces/msg/PointGPS'](
+                    header=self._header(t), latitude=latitude, longitude=longitude, altitude=altitude)
+            if topic.endswith('/global/velocity'):
+                x, y, z = s['gnss_velocity']
+                return M['geometry_msgs/msg/Vector3'](x=x, y=y, z=z)
+            if topic.endswith('/global/status'):
+                return M['gs_interfaces/msg/NavStatus'](status=3)
+            return M['gs_interfaces/msg/SatellitesGPS'](header=self._header(t), satellites=8)
+        return None
 
     # ---- подписки
     def _on_rc(self, msg):
@@ -426,9 +459,17 @@ class _PioneerNode(Node):
     async def _h_go_global(self, req, res):
         if req.frame_id not in ('base_link', 'map'):
             return self._deny(res, "go_to_global_point: frame_id должен быть 'base_link' или 'map'")
-        if int(self.board['Flight_com_navSystem']) != 0:
+        if int(self._board_value('Flight_com_navSystem')) != 0:
             return self._deny(res, 'Команда может быть выполнена только когда установлена система навигации GPS')
-        return self._deny(res, 'Модуль навигации GNSS в симуляторе отсутствует: полёт по глобальным координатам невозможен')
+        flying, _ = self._flying()
+        if flying and bool(_js.ros2_go_global(self._drone, _f(req.latitude), _f(req.longitude), _f(req.altitude),
+                                             _math.radians(_f(req.yaw)), req.frame_id == 'base_link')):
+            self._last_yaw = _f(req.yaw)
+            self._target_active = True
+            self._decel_sent = False
+            res.success = True
+            return res
+        return self._deny(res, 'Модуль навигации GNSS недоступен или полёт по глобальным координатам отклонён')
 
     async def _h_yaw(self, req, res):
         flying, s = self._flying()
@@ -453,64 +494,103 @@ class _PioneerNode(Node):
             self.get_logger().error('board/restart: перезагрузка автопилота в полёте запрещена')
             return res
         self.board = dict(_BOARD_PARAMS)
+        reset = getattr(_js, 'ros2_reset_params', None)
+        if reset is not None:
+            reset(self._drone)
         self.get_logger().info('Автопилот перезагружен: параметры возвращены к значениям по умолчанию')
         return res
+
+    def _runtime_param(self, name):
+        read = getattr(_js, 'ros2_get_param', None)
+        return read(self._drone, name) if read is not None else None
+
+    def _board_value(self, name):
+        active = self._runtime_param(name)
+        return _f(active) if active is not None else self.board.get(name)
+
+    def _record_param(self, name, value=None, writing=False, accepted=True):
+        record = getattr(_js, 'ros2_record_param', None)
+        if record is not None:
+            record(self._drone, name, value, writing, accepted)
 
     async def _h_get_param(self, req, res):
         if req.update:
             self.get_logger().info('Словарь параметров автопилота перечитан')
-        if req.name in self.board:
-            res.value = _f(self.board[req.name])
+        value = self._board_value(req.name)
+        self._record_param(req.name, value, accepted=value is not None)
+        if value is not None:
+            res.value = value
             res.status = True
             return res
         return self._deny(res, 'Параметр автопилота не найден: %s' % req.name, 'status')
 
-    def _board_set(self, name, value):
-        if name == 'Flight_com_navSystem':
+    def _board_writable(self, name, value, allow_nav=False):
+        if name == 'Flight_com_navSystem' and not allow_nav:
             self.get_logger().error('Систему навигации меняйте сервисом navigation/set_system, а не set_param')
             return False
-        if name not in self.board:
+        if name not in self.board and self._runtime_param(name) is None:
             self.get_logger().error('Параметр автопилота не найден: %s' % name)
             return False
-        self.board[name] = _f(value)
+        if not _math.isfinite(value):
+            self.get_logger().error('Параметр %s должен быть конечным числом' % name)
+            return False
+        validate = getattr(_js, 'ros2_validate_param', None)
+        if validate is not None and self._runtime_param(name) is not None and not validate(name, value):
+            self.get_logger().error('Автопилот отклонил параметр %s' % name)
+            return False
+        return True
+
+    def _board_set(self, name, value, allow_nav=False):
+        value = _f(value)
+        if not self._board_writable(name, value, allow_nav):
+            return False
+        if self._runtime_param(name) is not None and not _js.ros2_set_param(self._drone, name, value):
+            self.get_logger().error('Автопилот отклонил параметр %s' % name)
+            return False
+        self.board[name] = value
         return True
 
     async def _h_set_param(self, req, res):
         res.status = self._board_set(req.name, req.value)
+        self._record_param(req.name, req.value, writing=True, accepted=res.status)
         return res
 
     async def _h_get_parameters(self, req, res):
         P = _MSG_CLASSES['gs_interfaces/msg/Parameter']
-        res.params = [P(name=n, value=_f(v)) for n, v in self.board.items()]
+        res.params = [P(name=n, value=self._board_value(n)) for n in self.board]
         res.status = True
         return res
 
     async def _h_set_parameters(self, req, res):
         for item in req.params:
-            if item.name == 'Flight_com_navSystem' or item.name not in self.board:
+            if not self._board_writable(item.name, _f(item.value)):
                 self.get_logger().error('set_parameters: параметр %s нельзя записать, ни один параметр не изменён' % item.name)
                 res.status = False
                 return res
         for item in req.params:
-            self._board_set(item.name, item.value)
+            if not self._board_set(item.name, item.value):
+                res.status = False
+                return res
         res.status = True
         return res
 
     async def _h_get_system(self, req, res):
-        res.navigation = _NAV_NAMES[int(self.board['Flight_com_navSystem'])]
+        value = self._board_value('Flight_com_navSystem')
+        self._record_param('navigation/get_system', value)
+        res.navigation = _NAV_NAMES[int(value)]
         res.status = True
         return res
 
     async def _h_set_system(self, req, res):
+        names = {v: k for k, v in _NAV_NAMES.items()}
         s = _state(self._drone)
         if s is not None and str(s['fsm']) not in ('IDLE', 'PREFLIGHT') and not self._p('nav_system_change_in_flight'):
+            self._record_param('Flight_com_navSystem', names.get(req.navigation), writing=True, accepted=False)
             return self._deny(res, 'navigation/set_system: смена системы навигации в полёте отклонена (nav_system_change_in_flight: false)', 'status')
-        names = {v: k for k, v in _NAV_NAMES.items()}
         if req.navigation not in names:
             return self._deny(res, "navigation/set_system: допустимы GPS, LPS, OPT, получено '%s'" % req.navigation, 'status')
-        # В симуляторе навигация физически всегда LPS: меняется значение параметра, полёт - нет.
-        self.board['Flight_com_navSystem'] = float(names[req.navigation])
-        res.status = True
+        res.status = self._board_set('Flight_com_navSystem', names[req.navigation], allow_nav=True)
+        self._record_param('Flight_com_navSystem', names[req.navigation], writing=True, accepted=res.status)
         return res
 
     # ---- полезная нагрузка
@@ -696,7 +776,7 @@ async def _r_topic_echo(drone, name, count=1, timeout_sec=5.0, type=None):
         end = _sim_time(drone) + float(timeout_sec)
         while len(out) < int(count) and _sim_time(drone) < end:
             while sub._queue and len(out) < int(count):
-                msg = sub._queue.popleft()
+                msg, _ = sub._queue.popleft()
                 out.append({'msg': message_to_dict(msg), 'yaml': message_to_yaml(msg)})
             if len(out) < int(count):
                 await _asyncio.sleep(0.01)

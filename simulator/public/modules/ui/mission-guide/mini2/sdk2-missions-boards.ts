@@ -31,20 +31,25 @@ export const BOARD_MISSIONS: Sdk2Mission[] = [
         goal: 'Прочитать несколько параметров автопилота по их настоящим именам и убедиться, что опечатка в имени даёт None.',
         steps: [
             'У автопилота около 230 параметров, и имена у них строгие: `Flight_com_maxAltitude` (потолок), `Copter_pos_vMax` (максимальная скорость), `Copter_motorCheckTime` (время проверки моторов).',
-            'Имя, которого нет в автопилоте, `get_param` не считает ошибкой: он печатает «Параметр … не найден» и возвращает `None`. Так бывает, например, с именем `Copter_com_takeoffAlt`: настоящий параметр высоты взлёта называется `Flight_com_takeoffAlt`.',
+            'Для неизвестного имени `get_param` возвращает `None`. Например, высота взлёта называется `Flight_com_takeoffAlt`, а имя `Copter_com_takeoffAlt` — опечатка.',
             'Вместо `___` впишите имя параметра максимальной скорости: `Copter_pos_vMax`.',
-            'Нажмите «Проверить полёт»: потолок 4.0, скорость 1.0, время проверки 10.0, а по неверному имени — None.'
+            'Нажмите «Проверить полёт»: журнал покажет действующие значения потолка, скорости и времени проверки моторов. Для неверного имени появится None.'
         ],
         hint: 'Имя начинается с Copter_pos_, а заканчивается на vMax: «v» — скорость, «Max» — максимум.',
-        outcome: 'Вы знаете, что параметры читают по точному имени, и проверяете результат на None. Значения в симуляторе взяты у настоящего Мини 2.',
+        outcome: 'Вы читаете действующие параметры по точным именам и проверяете результат на None.',
         starter: groundProgram({ body: 'print("Потолок:", pioneer.get_param("Flight_com_maxAltitude"))\nprint("Скорость:", pioneer.get_param("___"))\nprint("Проверка моторов:", pioneer.get_param("Copter_motorCheckTime"))\nprint("С опечаткой:", pioneer.get_param("Copter_com_takeoffAlt"))' }),
         answers: ['Copter_pos_vMax'], waitMs: 30000,
         check: (g) => {
             g.basics(false).noArm();
-            g.expectText('Потолок:', '4.0', 'Flight_com_maxAltitude на борту равен 4.');
-            g.expectText('Скорость:', '1.0', 'Copter_pos_vMax на борту равен 1.');
-            g.expectText('Проверка моторов:', '10.0', 'Copter_motorCheckTime на борту равен 10.');
-            g.expectText('С опечаткой:', 'None', 'Параметра Copter_com_takeoffAlt нет: настоящий называется Flight_com_takeoffAlt.');
+            const fields = {
+                'Потолок:': 'Flight_com_maxAltitude',
+                'Скорость:': 'Copter_pos_vMax',
+                'Проверка моторов:': 'Copter_motorCheckTime',
+                'С опечаткой:': 'Copter_com_takeoffAlt'
+            };
+            for (const [label, name] of Object.entries(fields)) {
+                g.expectParameterPrint(label, g.parameterEvents(name, 'sdk2')[0], `Выведите результат pioneer.get_param("${name}").`);
+            }
         }
     }
 ];

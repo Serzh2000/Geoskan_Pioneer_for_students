@@ -18,7 +18,7 @@ export type AutopilotParameterDefinition = {
 };
 
 export type AutopilotAuditStatus = 'applied' | 'rejected';
-export type AutopilotAuditSource = 'manual' | 'file-import' | 'reset';
+export type AutopilotAuditSource = 'manual' | 'file-import' | 'reset' | 'migration';
 
 export type AutopilotAuditEntry = {
     id: string;

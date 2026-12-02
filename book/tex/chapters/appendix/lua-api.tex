@@ -13,7 +13,7 @@ ap.push(Ev.MCE\_LANDING) & посадка; ответ --- \texttt{Ev.COPTER\_LAN
 ap.push(Ev.ENGINES\_ARM) & запуск моторов без взлёта (проверка) \\
 ap.push(Ev.ENGINES\_DISARM) & немедленное выключение моторов \\
 ap.goToLocalPoint(x, y, z [, t]) & полёт в точку (метры); необязательное \texttt{t} --- за сколько секунд долететь, без него --- со скоростью \texttt{Copter\_pos\_vMax}; ответ --- \texttt{Ev.POINT\_REACHED} \\
-ap.goToPoint(lat, lon, alt) & полёт в точку GPS: широта и долгота, умноженные на $10^7$, высота в метрах (для полётов на улице) \\
+ap.goToPoint(lat, lon, alt) & полёт в точку GPS. В симуляторе широта и долгота задаются целыми в единицах $10^{-7}$ градуса WGS84, высота в метрах над взлётом. Нужна активная ГНСС. Пример в разделе~\ref{sec:lua-gps-waypoint}. \\
 ap.updateYaw(rad) & курс в радианах; \texttt{math.rad(deg)} для перевода \\
 \bottomrule
 \end{tabularx}
@@ -25,7 +25,7 @@ ap.updateYaw(rad) & курс в радианах; \texttt{math.rad(deg)} для 
 \toprule
 Ev.ENGINES\_STARTED & моторы запущены после предстарта \\
 Ev.TAKEOFF\_COMPLETE & взлёт завершён \\
-Ev.POINT\_REACHED & точка \texttt{goToLocalPoint} достигнута \\
+Ev.POINT\_REACHED & достигнута точка \texttt{goToLocalPoint} или \texttt{goToPoint} \\
 Ev.POINT\_DECELERATION & дрон начал торможение перед точкой \\
 Ev.COPTER\_LANDED & дрон сел \\
 Ev.LOW\_VOLTAGE1 / LOW\_VOLTAGE2 & батарея разряжена: предупреждение / пора садиться \\

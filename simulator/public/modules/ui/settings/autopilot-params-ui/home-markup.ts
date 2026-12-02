@@ -1,3 +1,5 @@
+import { TEACHING_MAX_ALTITUDE_M } from '../../../autopilot/parameter-schema.js';
+import { legacyTeachingCeiling, MAX_ALTITUDE_PARAMETER } from '../autopilot-params-model/storage.js';
 import type { AutopilotSettingsState } from '../autopilot-params-model.js';
 import { escapeHtml, formatDateTime, getStatusLabel, pluralize } from './helpers.js';
 import { AUTOPILOT_PRESETS } from './presets.js';
@@ -56,7 +58,7 @@ function profileStrip(params: Common) {
     return `
         <section class="autopilot-profile" aria-label="Текущий профиль">
             <div class="autopilot-profile__main">
-                <span class="autopilot-profile__label">Сейчас открыт профиль</span>
+                <span class="autopilot-profile__label">Текущий профиль</span>
                 <strong class="autopilot-profile__name">${escapeHtml(params.state.sourceFileName || 'не загружен')}</strong>
                 <span class="autopilot-profile__facts">${pluralize(params.summary.total, 'параметр', 'параметра', 'параметров')} · изменено ${params.changedCount} · обновлён ${escapeHtml(formatDateTime(params.state.updatedAt))}</span>
             </div>
@@ -76,17 +78,22 @@ export function renderAutopilotParamsHome(params: Common) {
         <div class="autopilot-home">
             <div class="autopilot-home__inner">
                 ${flashBlock(params.flash)}
+                <h3 class="autopilot-home__heading" tabindex="-1" data-view-heading>Профиль и обмен</h3>
                 ${profileStrip(params)}
-                <h3 class="autopilot-home__heading" tabindex="-1" data-view-heading>Что вы хотите сделать?</h3>
-                <div class="autopilot-home__three">
-                    ${card({ action: 'drone-read', size: 'big', icon: 'read', title: 'Прочитать настройки с дрона', text: 'Подключиться к настоящему Пионеру и взять его параметры автопилота. Они откроются в окне, их можно посмотреть и сохранить в файл.', disabled: params.isDroneBusy })}
-                    ${card({ action: 'pick:to-drone', size: 'big', icon: 'write', title: 'Загрузить настройки в дрон', text: 'Записать на дрон готовый набор, файл или профиль, открытый в окне. Перед записью покажем, что изменится.' })}
-                    ${card({ action: 'pick:to-sim', size: 'big', icon: 'sim', title: 'Применить настройки в симуляторе', text: 'Выбрать готовый набор или файл, чтобы виртуальный дрон летал с этими параметрами.' })}
+                ${legacyTeachingCeiling(params.state) === 'ambiguous' ? `
+                    <div class="autopilot-flash autopilot-flash--info">
+                        <span class="autopilot-flash__text">В вашем профиле сохранён потолок 50 м от точки старта.</span>
+                        <button type="button" class="autopilot-action-btn autopilot-action-btn--ghost" data-set-param="${MAX_ALTITUDE_PARAMETER}" data-set-value="${TEACHING_MAX_ALTITUDE_M}">Применить учебный потолок ${TEACHING_MAX_ALTITUDE_M} м</button>
+                    </div>` : ''}
+                <div class="autopilot-profile-actions">
+                    ${card({ action: 'pick:to-sim', icon: 'sim', title: 'Загрузить профиль в симулятор', text: 'Из файла .properties, готового набора или мастера настройки.' })}
+                    ${card({ action: 'export', icon: 'file', title: 'Скачать профиль', text: 'Текущие значения в файле .properties.' })}
+                    ${card({ action: 'drone-read', icon: 'read', title: 'Прочитать с дрона', text: 'Открыть параметры подключённого по USB Пионера.', disabled: params.isDroneBusy })}
+                    ${card({ action: 'pick:to-drone', icon: 'write', title: 'Записать на дрон', text: 'Выбрать профиль и проверить изменения перед записью по USB.' })}
                 </div>
                 ${progressBlock(params.isDroneBusy)}
                 <div class="autopilot-home__links">
-                    <button type="button" class="autopilot-link" data-action="open-editor">${svg('set', 16)}<span>Посмотреть и изменить параметры вручную${params.changedCount ? ` (изменено ${params.changedCount})` : ''}</span></button>
-                    <button type="button" class="autopilot-link" data-action="export">Скачать профиль в файл</button>
+                    ${params.sourceWritable ? `<button type="button" class="autopilot-link" data-action="save-source"${params.isSavingSource || !params.isSourceDirty ? ' disabled' : ''}>Сохранить в исходный файл</button>` : ''}
                     <button type="button" class="autopilot-link autopilot-link--danger" data-action="reset">Сбросить к шаблону</button>
                 </div>
                 ${fileInput(params.fileInputId)}
@@ -112,7 +119,7 @@ export function renderAutopilotParamsPick(params: Common & { mode: PickMode }) {
     const sourceCards = toDrone
         ? ''
         : `${card({ action: 'drone-read', icon: 'drone', title: 'Профиль с дрона', text: 'Подключиться к настоящему дрону и взять его параметры.', disabled: params.isDroneBusy })}
-           ${card({ action: 'reload-source', icon: 'refresh', title: 'Исходный профиль', text: 'Вернуть профиль, который лежит на диске, без правок.', disabled: params.isLoadingSource })}`;
+           ${card({ action: 'reload-source', icon: 'refresh', title: 'Загрузить исходный профиль', text: 'Заменить текущие настройки симулятора значениями из исходного файла.', disabled: params.isLoadingSource })}`;
     return `
         <div class="autopilot-home">
             <div class="autopilot-home__inner">

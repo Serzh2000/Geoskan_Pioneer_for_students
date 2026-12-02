@@ -6,6 +6,8 @@ import type { TrainingProfile } from '../../../environment/training/layout.js';
 import { OBJECT_TYPE } from '../../../shared/object-types.js';
 import { APRILTAG_32, COLOR_PAD } from './evaluation/vision-color.js';
 import { createPerson, placePerson, poseNow } from '../../../world/actors.js';
+import { MAP_TYPE } from '../../../environment/kudrovo/plan.js';
+import { ACADEMY_GPS_LESSON, ACADEMY_GPS_TARGET } from './gps-lesson.js';
 
 export type AcademySceneEvidence = { number: number; profile: string; seed: number; sameSeedRepeats: number; differentSeeds: number; intact: boolean };
 let owned: THREE.Object3D | null = null;
@@ -61,6 +63,17 @@ export function prepareAcademyScene(number: number, seed: number): boolean {
     const original = envGroup.children.filter(object => object.userData.type !== OBJECT_TYPE.GROUND);
     original.forEach(object => { envGroup.remove(object); parked.push(object); });
     terrain.userData.academyLesson = number;
+    if (number === ACADEMY_GPS_LESSON) {
+        terrain.userData.teachingGnssDatum = MAP_TYPE;
+        const marker = new THREE.Mesh(
+            new THREE.RingGeometry(.24, .36, 40),
+            new THREE.MeshBasicMaterial({ color: '#fbbf24', side: THREE.DoubleSide })
+        );
+        marker.name = 'academy-gps-target';
+        marker.position.set(ACADEMY_GPS_TARGET.x, ACADEMY_GPS_TARGET.y, .015);
+        marker.raycast = () => {}; // Ground paint has no physical or rangefinder surface.
+        terrain.add(marker);
+    }
     terrain.userData.label = `Учебная сцена · урок ${number} · seed ${seed}`;
     if (number === 42 || number === 59) {
         // Урок 59: частный двухэтажный дом реального размера (5.4×5.2 м), а не уменьшенная многоэтажка.

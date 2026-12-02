@@ -1,4 +1,5 @@
 import { FLY_TO, flightProgram, groundProgram, type Sdk2Mission } from './sdk2-mission-kit.js';
+import { NAV_SYSTEM_NAMES } from './sdk2-grade.js';
 
 /** Блоки 4–9: события, скорости, датчики, подсветка, груз и захват, пульт RC. */
 const D = { group: 'events', groupTitle: '04. События автопилота' };
@@ -195,9 +196,9 @@ pioneer.subscribe(on_event)
         goal: 'Читать то, чего может не быть: GPS в помещении отвечает None, и программа должна это пережить.',
         steps: [
             'Датчик, которого нет или данных ещё нет, возвращает `None`, а не ноль. Нельзя считать «нет данных» нулём: сначала проверяют `is None`.',
-            'В симуляторе навигация — LPS. Поэтому `get_global_position_gps()` возвращает None.',
+            '`get_global_position_gps()` возвращает None без доступных данных ГНСС. С учебным ГНСС в «Кудрово» метод может вернуть координаты.',
             'Вместо `___` впишите значение, которое означает отсутствие данных: `None`.',
-            'Нажмите «Проверить полёт»: «Навигация: LPS», «LPS: OK», «GPS: нет данных».'
+            'Нажмите «Проверить полёт»: журнал покажет выбранную систему, «LPS: OK» и результат чтения GPS.'
         ],
         hint: 'Сравнение с None пишется через is: gps is None. Не через ==.',
         outcome: 'Программа различает «ноль» и «нет данных». Это защищает от тихих ошибок в расчётах.',
@@ -205,9 +206,14 @@ pioneer.subscribe(on_event)
         answers: ['None'], waitMs: 30000,
         check: (g) => {
             g.basics(false).noArm();
-            g.expectText('Навигация:', 'LPS', 'Систему читает get_nav_system().name.');
+            g.expectParameterPrint('Навигация:', g.parameterEvents('get_nav_system', 'sdk2')[0], 'Систему читает get_nav_system().name.', NAV_SYSTEM_NAMES);
             g.expectText('LPS:', 'OK', 'Статус читает get_nav_status_lps().name.');
-            g.expectText('GPS:', 'нет данных', 'GPS в симуляторе отвечает None: сравните с None через is.');
+            const gps = g.texts('GPS:');
+            const coordinate = '[+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][+-]?\\d+)?';
+            const tuple = new RegExp(`^\\(\\s*${coordinate}\\s*,\\s*${coordinate}\\s*,\\s*${coordinate}\\s*\\)$`);
+            if (!gps.some((value) => value === 'нет данных' || tuple.test(value))) {
+                g.fail('Нет результата чтения GPS', 'Ожидается сообщение об отсутствии данных или три координаты.', 'Сравните ответ get_global_position_gps() с None через is.');
+            }
         }
     },
     {
@@ -241,19 +247,17 @@ pioneer.subscribe(on_event)
             'Параметры автопилота читает `get_param(имя)` и пишет `set_param(имя, значение)`. Первое чтение печатает «Загрузка словаря» — это нормально.',
             'Хорошая привычка: запомнить старое значение и вернуть его в конце. Тогда программа не оставит дрон в изменённом состоянии.',
             'Вместо `___` впишите новую высоту взлёта: 0.8.',
-            'Нажмите «Проверить полёт»: было 0.4, записано True, стало 0.8, вернули 0.4, а у несуществующего параметра — None.'
+            'Нажмите «Проверить полёт»: журнал покажет исходное значение, запись 0.8, восстановление исходного значения и None для неизвестного имени.'
         ],
         hint: 'Новое значение — число 0.8. Старое значение сохраняется в переменной old, и в конце оно же записывается обратно.',
         outcome: 'Параметры правят осторожно: прочитал, записал, вернул. В симуляторе известны не все параметры, неизвестные возвращают None.',
-        starter: groundProgram({ body: 'NAME = "Flight_com_takeoffAlt"\nold = pioneer.get_param(NAME)\nprint("Было:", old)\nok = pioneer.set_param(NAME, ___)\nprint("Записано:", ok)\nprint("Стало:", pioneer.get_param(NAME))\npioneer.set_param(NAME, old)\nprint("Вернули:", pioneer.get_param(NAME))\nprint("Нет такого:", pioneer.get_param("No_such_param"))' }),
+        starter: groundProgram({ body: 'NAME = "Flight_com_takeoffAlt"\nold = pioneer.get_param(NAME)\nprint("Было:", old)\ntry:\n    print("Записано:", pioneer.set_param(NAME, ___))\n    print("Стало:", pioneer.get_param(NAME))\nfinally:\n    pioneer.set_param(NAME, old)\nprint("Вернули:", pioneer.get_param(NAME))\nprint("Нет такого:", pioneer.get_param("No_such_param"))' }),
         answers: ['0.8'], waitMs: 30000,
         check: (g) => {
             g.basics(false).noArm();
-            g.expectText('Было:', '0.4', 'Читайте параметр Flight_com_takeoffAlt через get_param.');
+            g.expectTakeoffParameterRoundTrip('sdk2', ['Было:', 'Стало:', 'Вернули:']);
             g.expectText('Записано:', 'True', 'set_param возвращает True, если параметр принят.');
-            g.expectText('Стало:', '0.8', 'После set_param(..., 0.8) get_param вернёт 0.8.');
-            g.expectText('Вернули:', '0.4', 'В конце запишите старое значение обратно.');
-            g.expectText('Нет такого:', 'None', 'Неизвестный параметр get_param возвращает None.');
+            g.expectParameterPrint('Нет такого:', g.parameterEvents('No_such_param', 'sdk2')[0], 'Неизвестный параметр get_param возвращает None.');
         }
     },
     {

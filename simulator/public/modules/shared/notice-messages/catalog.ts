@@ -6,6 +6,8 @@
  * Rules: title up to ~6 words; the message says what happened, why and the one
  * next step; never blame the student; backticks mark inline code.
  */
+import type { LongFlightNotice } from '../../core/mission-notices.js';
+import type { DroneModelId } from '../../core/drone-models.js';
 import { explainLuaSyntaxError } from './lua-errors.js';
 import { code, type NoticeAction, type NoticeText } from './types.js';
 
@@ -15,6 +17,41 @@ import { code, type NoticeAction, type NoticeText } from './types.js';
  * 32 "Получаем уведомление" (callback and events), 46 "Подтверждаем точку" (the next point after POINT_REACHED).
  */
 export const GUIDE_LESSON = { command: 3, timer: 29, events: 32, confirmPoint: 46 } as const;
+
+const flightDistanceFormat = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 1 });
+
+export function longFlightNotice(notice: LongFlightNotice): NoticeText {
+    const seconds = Math.ceil(notice.seconds);
+    const minutes = Math.floor(seconds / 60);
+    const remainder = seconds % 60;
+    const duration = [minutes ? `${minutes} мин` : '', remainder || !minutes ? `${remainder} с` : ''].filter(Boolean).join(' ');
+    const estimate = `${notice.droneName} летит к точке на расстоянии ${flightDistanceFormat.format(notice.distance)} м. Ожидаемое время в симуляции — около ${duration}.`;
+    const advice = notice.commandSeconds === undefined
+        ? `Участок можно ускорить параметром ${code(notice.speedParameter)}. Изменения вступят в силу при следующем запуске программы.`
+        : 'Длительность задана в команде. Чтобы сократить перелёт, измените время в программе.';
+    return {
+        title: 'Долгий перелёт',
+        message: `${estimate} ${advice}`,
+        level: 'info',
+        actions: [{ kind: 'open-autopilot-parameter', label: 'Открыть параметры АП', parameter: notice.speedParameter }]
+    };
+}
+
+export function altitudeSourceNotice(name: string, model: DroneModelId): NoticeText {
+    const mini = model === 'pioneer-mini2';
+    const language = mini ? 'python' : 'lua';
+    const limit = mini ? 'Рабочая высота оптической навигации Mini 2 в этом упражнении — до 4 м.'
+        : 'Лазер платы расширения Базового Пионера измеряет до 4 м до поверхности.';
+    return {
+        title: 'Как измерить высоту выше 4 м',
+        message: `${name}. ${limit} Пока программа использует только ближний датчик, в этом упражнении дрон начнёт терять высоту. Для набора используйте барометр или спутниковую навигацию.`,
+        level: 'warn',
+        actions: [
+            { kind: 'open-altitude-example', label: 'Пример с барометром', language, source: 'barometer' },
+            { kind: 'open-altitude-example', label: 'Пример с ГНСС', language, source: 'gnss' }
+        ]
+    };
+}
 
 /** A button that opens learning mode at the mission about this matter. */
 export function openLessonAction(lesson: number): NoticeAction {

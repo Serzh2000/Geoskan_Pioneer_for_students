@@ -13,7 +13,7 @@ export type SectionKey = 'flight' | 'sensors' | 'hardware' | 'system';
 export type ParamsView = 'home' | 'pick' | 'wizard' | 'preview' | 'editor';
 /** Второй шаг «откуда взять настройки»: для записи на дрон или для симулятора. */
 export type PickMode = 'to-drone' | 'to-sim';
-export type FilterMode = 'all' | 'documented' | 'changed' | 'invalid';
+export type FilterMode = 'all' | 'simulated' | 'documented' | 'changed' | 'invalid';
 
 export type SectionMeta = {
     title: string;

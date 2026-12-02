@@ -193,7 +193,6 @@ Gpio = {A = 1, B = 2, C = 3, D = 4, E = 5, INPUT = 0, OUTPUT = 1, ALTFU = 2, new
 end}
 Uart = {new = function() return {write = function() end, bytesToRead = function() return 0 end, read = function() return '' end, setBaudRate = function() end} end}
 Spi = {new = function() return {write = function() end, read = function() return '' end, exchange = function() return '' end} end}
-if ap.goToLocalPoint then ap.goToPoint = function(lat, lon, alt) ap.goToLocalPoint((lon - 304206500) * 0.01, (lat - 600859810) * 0.01, alt) end end
 `)) !== lua.LUA_OK) throw new Error('Lesson API initialization failed: ' + to_jsstring(lua.lua_tostring(L, -1)));
         const status = lauxlib.luaL_dostring(L, to_luastring(code + `
 if callback and _phase=='PREFLIGHT' and not update_clock then callback(Ev.ENGINES_STARTED) end

@@ -84,7 +84,7 @@ describe('python pioneer-js-bridge (pioneer_arm / pioneer_takeoff / pioneer_land
 
         expect(result).toBe(true);
         expect(drone.fsmState).toBe('TAKEOFF_PROCESS');
-        expect(drone.target_pos.z).toBeGreaterThanOrEqual(1);
+        expect(drone.target_pos.z).toBeCloseTo(0.4);
     });
 
     test('pioneer_takeoff() is rejected (not thrown) when called before pioneer_arm()', () => {
@@ -94,6 +94,34 @@ describe('python pioneer-js-bridge (pioneer_arm / pioneer_takeoff / pioneer_land
 
         expect(result).toBe(false);
         expect(drone.fsmState).toBe('IDLE');
+    });
+
+    test('SDK 2 and ROS 2 share the effective takeoff setting for one drone', () => {
+        const key = 'Flight_com_takeoffAlt';
+        const mini = createDroneState('param-bridge-mini2', 'Mini 2', 0, 0, 0, 'pioneer-mini2');
+
+        expect(w.pioneer2_get_param(mini.id, key)).toBeCloseTo(0.4);
+        expect(w.pioneer2_set_param(mini.id, key, 2.4)).toBe(true);
+        expect(w.ros2_get_param(mini.id, key)).toBe(2.4);
+        expect(w.pioneer2_get_param(drone.id, key)).toBeCloseTo(0.4);
+        expect(w.ros2_set_param(mini.id, key, -1)).toBe(false);
+        expect(w.ros2_arm(mini.id)).toBe(true);
+        expect(w.ros2_takeoff(mini.id)).toBe(true);
+        expect(mini.target_pos.z).toBeCloseTo(2.4);
+        w.ros2_reset_params(mini.id);
+        expect(w.pioneer2_get_param(mini.id, key)).toBeCloseTo(0.4);
+    });
+
+    test('SDK 2 reads navigation changes from the panel baseline and from ROS 2 for the same drone', () => {
+        const key = 'Flight_com_navSystem';
+        syncAutopilotRuntimeFromValues({ [key]: 1 });
+        expect(w.pioneer2_get_param(drone.id, key)).toBe(1);
+        syncAutopilotRuntimeFromValues({ [key]: 2 });
+        expect(w.pioneer2_get_param(drone.id, key)).toBe(2);
+        expect(w.ros2_set_param(drone.id, key, 0)).toBe(true);
+        expect(w.pioneer2_get_param(drone.id, key)).toBe(0);
+        w.ros2_reset_params(drone.id);
+        expect(w.pioneer2_get_param(drone.id, key)).toBe(2);
     });
 
     test('pioneer_land() moves an airborne drone into LANDING_PROCESS', () => {

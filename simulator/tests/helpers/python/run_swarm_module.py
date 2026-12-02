@@ -122,7 +122,7 @@ class Drone:
     def state(self):
         self.update()
         return {
-            'fsm': self.fsm, 'status': self.status, 'time': self.t, 'pos': list(self.pos), 'vel': list(self.vel),
+            'fsm': self.fsm, 'status': self.status, 'time': self.t, 'pos': list(self.pos), 'altitude': self.pos[2], 'vel': list(self.vel),
             'accel': [0.0, 0.0, 9.81], 'gyro': [0.0, 0.0, 0.0], 'rpy': [0.0, 0.0, self.yaw], 'battery': self.battery,
             'low1': False, 'low2': False,
         }

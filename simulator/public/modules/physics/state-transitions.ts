@@ -42,7 +42,7 @@ export function resolveGroundContact(simState: DroneState, id: string, _prevPos:
     simState.pos.z = ground;
     const fallHeight = apex - ground;
 
-    if (shouldCrashOnGroundImpact(fallHeight, verticalImpactSpeed, totalImpactSpeed)) {
+    if (shouldCrashOnGroundImpact(fallHeight, verticalImpactSpeed, totalImpactSpeed, id)) {
         applyCrashState(
             simState,
             id,
@@ -80,7 +80,7 @@ export function updateDisarmedFallState(simState: DroneState, id: string, dt: nu
     );
     simState.pos.z = ground;
 
-    if (shouldCrashOnGroundImpact(apex - ground, verticalImpactSpeed, totalImpactSpeed)) {
+    if (shouldCrashOnGroundImpact(apex - ground, verticalImpactSpeed, totalImpactSpeed, id)) {
         apexZ.delete(simState);
         simState.status = 'CRASHED';
         simState.running = false;

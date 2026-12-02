@@ -1,6 +1,5 @@
 import { currentDroneId, currentScriptLanguage, drones, setCurrentScriptLanguage, type ScriptLanguage } from '../core/state.js';
 import { renderApiDocs } from '../ui/api-docs/index.js';
-import { refreshFileList } from '../ui/controls/file-controls.js';
 import { log } from '../shared/logging/logger.js';
 import {
     getEditorValue,
@@ -40,7 +39,6 @@ function applyScriptLanguage(lang: ScriptLanguage): void {
     setEditorLanguage(lang);
     setEditorValue(getSavedEditorDraft(lang) || (lang === 'lua' ? drone.script : drone.pythonScript));
     renderApiDocs(lang);
-    refreshFileList(lang);
     syncScriptLanguageSelect();
 }
 
@@ -81,7 +79,6 @@ export function enforceDroneScriptLanguage(): void {
     if (supportsLanguage(drone.model, currentScriptLanguage)) {
         // Справочник и примеры Python у Мини 2 свои (pioneer_sdk2).
         renderApiDocs(currentScriptLanguage);
-        refreshFileList(currentScriptLanguage);
         // У каждого дрона своя библиотека Python: пункт списка следует за выбранным дроном.
         syncScriptLanguageSelect();
         return;
@@ -92,7 +89,6 @@ export function enforceDroneScriptLanguage(): void {
         setCurrentScriptLanguage(language);
         setEditorLanguage(language);
         renderApiDocs(language);
-        refreshFileList(language);
         syncScriptLanguageSelect();
     } else {
         applyScriptLanguage(profile.languages[0]);
@@ -108,9 +104,6 @@ export function initScriptLanguageSelector(): void {
     if (savedLanguage && savedLanguage !== currentScriptLanguage) {
         setCurrentScriptLanguage(savedLanguage);
     }
-    // initUI() already populated the file list, but too early to know about a
-    // language restored from storage just above — correct it here.
-    refreshFileList(currentScriptLanguage);
 
     // Blockly — третье значение этого же списка, а не отдельный переключатель.
     // Включённость режима восстанавливает initEditor() из сессии редактора
@@ -174,7 +167,6 @@ export function initScriptLanguageSelector(): void {
             syncScriptLanguageSelect();
             syncLanguageOptionsForDrone(langSelect);
             renderApiDocs(currentScriptLanguage);
-            refreshFileList(currentScriptLanguage);
             window.dispatchEvent(new CustomEvent('drone-language-changed'));
         };
 
@@ -183,7 +175,6 @@ export function initScriptLanguageSelector(): void {
                 // Таргет компиляции — текущий currentScriptLanguage: он не
                 // сбрасывается при входе в Blockly и выходе из него.
                 setBlocklyEditorEnabled(true);
-                refreshFileList(currentScriptLanguage);
                 log(`Режим Blockly, таргет: ${currentScriptLanguage.toUpperCase()}`, 'info');
             }
             finishLanguageChange();
@@ -214,7 +205,6 @@ export function initScriptLanguageSelector(): void {
         const code = getSavedEditorDraft(lang) || (lang === 'lua' ? selectedDrone.script : selectedDrone.pythonScript);
         setEditorValue(code);
         renderApiDocs(lang);
-        refreshFileList(lang);
         finishLanguageChange();
         log(`Язык скрипта: ${lang === 'python' ? (droneSdk(selectedDrone) === 'pioneer_sdk2' ? 'PYTHON · SDK2' : 'PYTHON · SDK1') : lang.toUpperCase()}`, 'info');
     });

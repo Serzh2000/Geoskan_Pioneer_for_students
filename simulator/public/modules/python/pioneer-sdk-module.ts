@@ -196,7 +196,7 @@ class Pioneer:
         # Это те же данные, что отдаёт get_optical_flow(), в виде словаря.
         flow_x, flow_y, quality = self.get_optical_flow()
         interval = 0.02
-        distance = js.pioneer_get_dist_sensor_data(self._id)
+        distance = js.pioneer_get_optical_range(self._id)
         return {'integration_time_us': 20000, 'integrated_x': flow_x * interval, 'integrated_y': flow_y * interval,
                 'distance': distance, 'integrated_xgyro': 0.0, 'integrated_ygyro': 0.0, 'integrated_zgyro': 0.0,
                 'temperature': 0, 'quality': quality}
@@ -205,14 +205,13 @@ class Pioneer:
         return bool(js.pioneer_led_control(self._id, led_id, r, g, b))
 
     def reboot_board(self):
-        # Перезагрузка полётного контроллера: моторы выключаются, как после disarm().
         self.log('sending REBOOT_BOARD ...')
-        return bool(js.pioneer_disarm(self._id))
+        return bool(js.pioneer_reboot_board(self._id))
 
     def lua_script_upload(self, lua_source):
         # На дроне скрипт записывается в память автопилота, а запускается командой lua_script_control('Start').
-        js.pioneer_lua_script_upload(self._id, str(lua_source))
-        self.log('Lua-скрипт загружен на дрон (в симуляторе: сохранён как скрипт этого дрона)')
+        if js.pioneer_lua_script_upload(self._id, str(lua_source)):
+            self.log('Lua-скрипт загружен на дрон (в симуляторе: записан в виртуальный автопилот)')
 
     def raspberry_poweroff(self):
         self.log('sending RPi_POWEROFF ...')

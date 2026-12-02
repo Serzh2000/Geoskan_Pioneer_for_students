@@ -260,12 +260,13 @@ export async function loadMainBlocklyXml(xml: string): Promise<void> {
 
 // Загружает в редактор блоков готовую программу (JSON-сериализация Blockly) —
 // так открываются примеры из examples-blocks/.
-export async function loadMainBlocklyJson(json: string): Promise<void> {
+export async function loadMainBlocklyJson(json: string, signal?: AbortSignal): Promise<void> {
     if (!editorIndexState.blocklyEnabled) {
         setBlocklyEditorEnabled(true);
     }
 
     await ensureBlocklyWorkspace(currentScriptLanguage);
+    signal?.throwIfAborted();
     const workspace = editorIndexState.blocklyWorkspace;
     if (!workspace) {
         return;

@@ -36,8 +36,8 @@
 \verb|land()| & сесть и ждать \verb|COPTER_LANDED|; \verb|bool| & да; на земле возвращается сразу \\
 \verb|go_to_local_point(x, y, z,| \verb|yaw=None, time=0)| & лететь в точку, м; единицы курса --- см.\ врезку в разделе о координатах; не ждёт & да, курс в градусах \\
 \verb|go_to_local_point_body_fixed(x, y, z,| \verb|yaw=None, time=0)| & лететь на смещение от текущего положения & да \\
-\verb|go_to_global_point(latitude,| \verb|longitude, altitude, yaw=0)| & лететь в точку GPS: градусы, градусы, м над уровнем моря; только навигация GPS & пояснение и \verb|False| \\
-\verb|go_to_global_point_relative(| \verb|latitude_offset, longitude_offset,| \verb|altitude_offset, yaw=0)| & лететь в точку GPS по смещению от текущего положения & пояснение и \verb|False| \\
+\verb|go_to_global_point(latitude,| \verb|longitude, altitude, yaw=0)| & лететь в точку GPS: градусы, градусы, м от высотного датума; только навигация GPS & в «Кудрово» с GPS; иначе \verb|False| \\
+\verb|go_to_global_point_relative(| \verb|latitude_offset, longitude_offset,| \verb|altitude_offset, yaw=0)| & лететь по смещению от текущего положения & в «Кудрово» с GPS; иначе \verb|False| \\
 \verb|point_reached()| & \verb|True| один раз после прибытия & да \\
 \verb|point_deceleration()| & \verb|True| один раз, когда дрон тормозит перед точкой & да \\
 \verb|set_manual_speed(vx, vy, vz,| \verb|yaw_rate, interval=1.0)| & скорость, м/с и рад/с, на \verb|interval| секунд; \verb|yaw_rate| не больше 1.82 & да \\
@@ -100,15 +100,15 @@
 \textbf{Метод} & \textbf{Что делает} & \textbf{Симулятор} \\
 \midrule
 \endhead
-\verb|get_nav_system(update=False)| & \verb|NavSystem|: \verb|GPS|, \verb|LPS| или \verb|OPT| & да (всегда LPS) \\
+\verb|get_nav_system(update=False)| & \verb|NavSystem|: \verb|GPS|, \verb|LPS| или \verb|OPT| & да, по профилю автопилота \\
 \verb|get_nav_status_lps()| & \verb|NavStatus| локальной навигации & да (\verb|OK|) \\
 \verb|get_local_position_lps()| & (x, y, z), м & да \\
 \verb|get_local_velocity_lps()| & (vx, vy, vz), м/с & да \\
 \verb|get_local_yaw_lps()| & курс, градусы, $-180\ldots180$ & да \\
-\verb|get_nav_status_gps()| & \verb|NavStatus| GPS & \verb|None| и сообщение \\
-\verb|get_global_position_gps()| & (широта, долгота, высота) & \verb|None| и сообщение \\
-\verb|get_global_velocity_gps()| & (север, восток, вертикаль), м/с & \verb|None| и сообщение \\
-\verb|get_satellites_count()| & (спутники GPS, спутники ГЛОНАСС) & \verb|None| и сообщение \\
+\verb|get_nav_status_gps()| & \verb|NavStatus| GPS & с решением ГНСС; иначе \verb|None| \\
+\verb|get_global_position_gps()| & (широта, долгота, высота) & с решением ГНСС; иначе \verb|None| \\
+\verb|get_global_velocity_gps()| & (север, восток, вертикаль), м/с & с решением ГНСС; иначе \verb|None| \\
+\verb|get_satellites_count()| & (спутники GPS, спутники ГЛОНАСС) & с решением ГНСС; иначе \verb|None| \\
 \verb|get_param(name, update=False)| & параметр автопилота или \verb|None| & все 232 параметра Мини~2 \\
 \verb|set_param(name, value)| & записать параметр; \verb|bool| & только для известных \\
 \bottomrule
@@ -213,7 +213,7 @@ RC-каналы игнорируются & не выставлены парам�
 
 \subsection{Карта примеров: симулятор или дрон}
 
-Файлы лежат в каталоге \texttt{examples/python-onboard/pioneer\_sdk2/} и в симуляторе в списке примеров Мини~2. Столбец «Симулятор» показывает, что вы увидите при запуске в симуляторе. Примеры проходят автоматическую проверку на модели библиотеки; в самом симуляторе запускайте их сами.
+Файлы лежат в каталоге \texttt{examples/python-onboard/pioneer\_sdk2/} и доступны в мастере «Примеры» при выборе модели «Пионер Мини~2» и языка Python SDK2. Для спутникового маршрута включите фильтр «Модуль ГНСС». Столбец «Симулятор» показывает, что вы увидите при запуске в симуляторе. Примеры проходят автоматическую проверку на модели библиотеки; в самом симуляторе запускайте их сами.
 
 {\footnotesize
 \begin{longtable}{@{}>{\ttfamily\raggedright\arraybackslash}p{0.30\linewidth}>{\raggedright\arraybackslash}p{0.34\linewidth}>{\raggedright\arraybackslash}p{0.26\linewidth}@{}}
@@ -353,5 +353,5 @@ sdk2\_09\_safe\_start & навигация, состояние & да \\
     \item Груз: \verb|cargo_*| --- магнит Базового, \verb|grab_*| --- захват Мини~2; скорость захвата задавайте явно.
     \item Пульт RC: нужен набор параметров, каналы шлют постоянно; \verb|rc_sdk1_to_sdk2| на 0.11.0 считает неверно.
     \item Видео: \verb|Camera| $\to$ \verb|ImageViewer| $\to$ браузер, в \verb|finally| --- \verb|viewer.close()| и \verb|camera.stop()|; запись и фото --- \verb|RecorderControl|; наклон камеры --- \verb|ServoCamera().set_angle(angle)|, от $-80$ до $30^\circ$.
-    \item В симуляторе Мини~2 добавляется на панели \ui{Рой}; GPS, магнитный захват, запись файлов и большинство параметров там недоступны.
+    \item В симуляторе Мини~2 добавляется на панели \ui{Рой}; учебный GPS доступен в «Кудрово». Магнитный захват и запись файлов недоступны.
 \end{itemize}

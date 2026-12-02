@@ -9,7 +9,8 @@ import { mini2Ready, runMini2Program, withMini2Python } from './helpers/mini2-ru
 
 /** ROS 2 — по тексту программы (как раннер в браузере); соседей роя задаёт сама миссия. */
 const optionsOf = (mission: { scene?: string; swarm?: { neighbours: Array<{ code?: string }> } } | undefined, code: string) => ({
-    markers: mission?.scene === 'markers', people: mission?.scene === 'people', ros2: /^[ \t]*(?:from|import)[ \t]+rclpy\b/m.test(code), neighbours: mission?.swarm?.neighbours
+    markers: mission?.scene === 'markers', people: mission?.scene === 'people', ros2: /^[ \t]*(?:from|import)[ \t]+rclpy\b/m.test(code), neighbours: mission?.swarm?.neighbours,
+    parameters: mission?.scene === 'kudrovo' ? { Flight_com_navSystem: 0 } : undefined
 });
 const grade = (id: string, code: string, markers = false) => {
     const mission = SDK2_MISSIONS.find((item) => item.id === id);
@@ -110,6 +111,69 @@ describe('эталонные решения sdk2 в рантайме симул�
 
 describe('сообщения об ошибках', () => {
     const mission = (id: string) => SDK2_MISSIONS.find((item) => item.id === id)!;
+
+    withMini2Python('спутниковый урок отклоняет местный маршрут, подмену показания и неверную высоту', () => {
+        const id = 'sdk2-gps-flight';
+        const code = solutionOf(mission(id));
+        const variants = [
+            [code.replace(/pioneer\.go_to_global_point_relative\([^\n]*\)/, '(pioneer.go_to_local_point(1, 2, 5.4, 0) is None)')
+                .replace('pioneer.get_global_position_gps()', '(59.9022198, 30.5012524, 5.4)'), 'Относительный GPS-маршрут не подтверждён'],
+            [code.replace('pioneer.get_global_position_gps()', '(59.9022198, 30.5012524, 5.4)'), 'Координаты после прилёта не подтверждены'],
+            [code.replace(/, 5, 0\):/, ', 2, 0):'), 'Относительный GPS-маршрут не подтверждён'],
+            [code.replace('    pioneer.land()\n    in_air = False', '    in_air = False'), 'Посадка не подтверждена']
+        ];
+        for (const [variant, error] of variants) {
+            const result = grade(id, variant);
+            expect(result.run.error).toBeNull();
+            expect(result.evaluation.solved).toBe(false);
+            expect(result.evaluation.diagnostics.map(({ title }) => title)).toContain(error);
+        }
+    });
+
+    withMini2Python('sdk2-nav принимает показания подключённого ГНСС и отсутствие данных', () => {
+        const id = 'sdk2-nav';
+        const code = solutionOf(mission(id));
+        const parameters = { Flight_com_navSystem: 0 };
+        for (const [gnssConnected, text] of [[false, 'GPS: нет данных'], [true, 'GPS: (59.9022018, 30.5012345, 0.0)']] as const) {
+            const run = runMini2Program(code, { parameters, gnssConnected });
+            expect(run.error).toBeNull();
+            expect(run.events).toContainEqual(expect.objectContaining({ kind: 'print', text }));
+            expect(gradeSdk2Mission(id, run.samples, run.events).solved).toBe(true);
+        }
+    });
+
+    withMini2Python('миссии параметров учитывают действующие значения, сохраняют настройки и работают с OPT и GPS', () => {
+        const parameters = {
+            Flight_com_maxAltitude: 50, Copter_pos_vMax: 0.4, Copter_motorCheckTime: 9,
+            Flight_com_takeoffAlt: 1.275, Flight_com_navSystem: 2
+        };
+        for (const id of ['sdk2-board-param-names', 'sdk2-params', 'sdk2-nav', 'sdk2-safe-start', 'sdk2-ros2-params', 'sdk2-ros2-nav-system']) {
+            const code = solutionOf(mission(id));
+            const run = runMini2Program(code, { ...optionsOf(mission(id), code), parameters });
+            const result = gradeSdk2Mission(id, run.samples, run.events);
+            expect({ id, error: run.error, solved: result.solved, errors: result.diagnostics.filter((item) => item.kind === 'error') })
+                .toEqual({ id, error: null, solved: true, errors: [] });
+            if (id.includes('params')) {
+                expect(run.events.filter((event) => event.kind === 'param-write').map((event) => event.value)).toEqual([0.8, 1.275]);
+            }
+        }
+        const id = 'sdk2-ros2-nav-system';
+        const code = solutionOf(mission(id));
+        const gps = runMini2Program(code, { ros2: true, parameters: { ...parameters, Flight_com_navSystem: 0 } });
+        expect(gps.error).toBeNull();
+        expect(gradeSdk2Mission(id, gps.samples, gps.events).solved).toBe(true);
+
+        const sdkNav = 'sdk2-nav';
+        const gpsWithoutReceiver = runMini2Program(solutionOf(mission(sdkNav)), { parameters: { ...parameters, Flight_com_navSystem: 0 } });
+        expect(gpsWithoutReceiver.error).toBeNull();
+        expect(gradeSdk2Mission(sdkNav, gpsWithoutReceiver.samples, gpsWithoutReceiver.events).solved).toBe(true);
+
+        const board = 'sdk2-board-param-names';
+        const hardcoded = solutionOf(mission(board)).replace('pioneer.get_param("Copter_pos_vMax")', '0.4');
+        const wrong = runMini2Program(hardcoded, { parameters });
+        expect(wrong.error).toBeNull();
+        expect(gradeSdk2Mission(board, wrong.samples, wrong.events).solved).toBe(false);
+    });
 
     withMini2Python('пустая программа и программа без финальной строки не засчитываются, а причина названа', () => {
         const empty = grade('sdk2-takeoff-land', 'print("Опыт завершён")');

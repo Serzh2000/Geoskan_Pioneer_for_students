@@ -323,7 +323,7 @@ export const pythonApiDocs: Record<string, ApiDoc> = {
         insertText: 'get_autopilot_version()'
     },
     'Pioneer.lua_script_upload': {
-        desc: 'Загрузить Lua-скрипт в память дрона (на настоящем дроне он компилируется и записывается по MAVLink FTP). Запускается он командой lua_script_control("Start"). В симуляторе текст сохраняется как скрипт этого дрона.',
+        desc: 'Загрузить Lua-скрипт в виртуальную память автопилота. Загрузка сама по себе не запускает Lua и не меняет черновик редактора. Программу можно запустить командой lua_script_control("Start") или настроить автозапуск после перезагрузки через Lua_scriptDelayMs.',
         syntax: 'pioneer.lua_script_upload(lua_source)',
         params: 'lua_source (str) - текст Lua-программы',
         returns: 'None',
@@ -332,7 +332,7 @@ export const pythonApiDocs: Record<string, ApiDoc> = {
         insertText: 'lua_script_upload(${1:lua_source})'
     },
     'Pioneer.reboot_board': {
-        desc: 'Перезагрузить полётный контроллер. В симуляторе моторы выключаются, как после disarm().',
+        desc: 'Перезагрузить виртуальный полётный контроллер на земле. Ранее загруженная бортовая Lua-программа стартует после Lua_scriptDelayMs миллисекунд симуляции, если Modules_lua включён. Нулевая задержка отключает автозапуск.',
         syntax: 'pioneer.reboot_board() -> bool',
         params: 'нет',
         returns: 'bool',

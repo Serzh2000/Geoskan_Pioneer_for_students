@@ -1,0 +1,52 @@
+<xml xmlns="https://developers.google.com/blockly/xml">
+  <project name="06_gnss_availability" />
+  <variables>
+    <variable id="var_спутники">спутники</variable>
+  </variables>
+  <block type="start_block" deletable="false" movable="false" x="10" y="10">
+    <next>
+      <block type="variables_set">
+        <field name="VAR" id="var_спутники">спутники</field>
+        <value name="VALUE">
+          <block type="get_global_position" />
+        </value>
+        <next>
+          <block type="controls_if">
+            <mutation else="1" />
+            <value name="IF0">
+              <block type="logic_compare">
+                <field name="OP">EQ</field>
+                <value name="A">
+                  <block type="variables_get">
+                    <field name="VAR" id="var_спутники">спутники</field>
+                  </block>
+                </value>
+                <value name="B">
+                  <block type="logic_null" />
+                </value>
+              </block>
+            </value>
+            <statement name="DO0">
+              <block type="text_print">
+                <value name="TEXT">
+                  <block type="text">
+                    <field name="TEXT">ГНСС: позиции пока нет</field>
+                  </block>
+                </value>
+              </block>
+            </statement>
+            <statement name="ELSE">
+              <block type="text_print">
+                <value name="TEXT">
+                  <block type="text">
+                    <field name="TEXT">ГНСС: позиция доступна</field>
+                  </block>
+                </value>
+              </block>
+            </statement>
+          </block>
+        </next>
+      </block>
+    </next>
+  </block>
+</xml>

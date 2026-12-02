@@ -58,12 +58,10 @@ _FLYING = ("FLYING_HOVER", "FLYING_MOVING")
 
 # Словарь параметров автопилота (get_param / set_param): имена и значения настоящего
 # Мини 2 (232 параметра, autopilot-params-mini2.ts). Неизвестного имени у борта нет, как и
-# у настоящего SDK: get_param вернёт None, set_param - False. Значения живут до конца
-# программы и не меняют полёт, кроме RC-набора (см. send_rc_channels): настройки
-# автопилота в панели симулятора set_param не трогает. Flight_com_takeoffAlt взят 0.4 (у борта 0.5),
-# потому что симулятор взлетает на 0.4 м; Flight_com_navSystem взят 1 (LPS, навигация симулятора), у борта 2 (OPT).
+# у настоящего SDK: get_param вернёт None, set_param - False. Поддерживаемые параметры
+# читаются из симулятора и изменяются для выбранного дрона. Остальные значения храним в экземпляре SDK.
 _PARAMS = {k: float(v) for k, v in ${JSON.stringify({ ...MINI2_AUTOPILOT_PARAMS, Flight_com_takeoffAlt: 0.4, Flight_com_navSystem: 1 })}.items()}
-# Навигация симулятора всегда LPS: этот параметр менять нельзя.
+# Эта настройка доступна через профиль симулятора и отдельный сервис ROS 2.
 _PARAMS_LOCKED = ("Flight_com_navSystem",)
 # Набор из README, при котором автопилот слушает send_rc_channels.
 _RC_PARAMS = {
@@ -133,7 +131,6 @@ class Pioneer:
         if self._board is not None:
             self._param_values["Flight_com_navSystem"] = 2.0
         self._params_loaded = False
-        self._nav_system = None
         self._rc_channels = [0, 0, 0, 0, 1, 0, 1, 0]
         self._rc_value = 0
         self.field_watcher = []
@@ -368,7 +365,6 @@ class Pioneer:
         self._go(px + wx, py + wy, pz + float(z), new_yaw, time)
 
     # Как в SDK: сначала проверка порядка команд, потом система навигации.
-    # У симулятора навигация LPS, поэтому полёт по GPS-координатам невозможен.
     def go_to_global_point(self, latitude, longitude, altitude, yaw=0):
         if not self.__check_allowed("flight"):
             self.__print_log("Команда полета в точку проигнорирована: коптер еще не в воздухе")
@@ -376,7 +372,8 @@ class Pioneer:
         if self.get_nav_system() != NavSystem.GPS:
             self.__print_log("Команда может быть выполнена только когда установлена система навигации GPS")
             return False
-        return False
+        return bool(_js.pioneer2_go_global(self._id, float(latitude), float(longitude),
+                                          float(altitude), _math.radians(float(yaw)), False))
 
     def go_to_global_point_relative(self, latitude_offset, longitude_offset, altitude_offset, yaw=0):
         if not self.__check_allowed("flight"):
@@ -385,7 +382,8 @@ class Pioneer:
         if self.get_nav_system() != NavSystem.GPS:
             self.__print_log("Команда может быть выполнена только когда установлена система навигации GPS")
             return False
-        return False
+        return bool(_js.pioneer2_go_global(self._id, float(latitude_offset), float(longitude_offset),
+                                          float(altitude_offset), _math.radians(float(yaw)), True))
 
     def point_reached(self):
         if self._flags[Event.POINT_REACHED]:
@@ -459,19 +457,17 @@ class Pioneer:
         return (m[6], m[7], m[8])
 
     def get_mag(self):
-        yaw = self._motion()[11]
-        return (round(0.2 * _math.cos(yaw), 3), round(-0.2 * _math.sin(yaw), 3), -0.45)
+        return tuple(round(float(component), 3) for component in _js.pioneer2_mag(self._id).to_py())
 
     def get_altitude(self):
-        return round(float(_js.pioneer2_snapshot(self._id).to_py()[8]), 3)
+        return round(float(_js.pioneer2_baro_altitude(self._id)), 3)
 
     def get_dist_sensor_data(self):
-        return float(_js.pioneer_get_dist_sensor_data(self._id))
+        value = _js.pioneer_get_dist_sensor_data(self._id)
+        return None if value is None else float(value)
 
     def get_motors_rpm(self):
-        fsm = self._fsm()
-        rpm = 0.0 if fsm == "IDLE" else (9000.0 if fsm == "PREFLIGHT" else 21000.0)
-        return [rpm, rpm, rpm, rpm]
+        return [float(rpm) for rpm in _js.pioneer2_motors_rpm(self._id).to_py()]
 
     def get_local_position_lps(self):
         pos = _js.pioneer_get_local_position_lps(self._id).to_py()
@@ -486,32 +482,38 @@ class Pioneer:
         return round((deg + 180.0) % 360.0 - 180.0, 2)
 
     def get_nav_system(self, update=False):
-        if self._nav_system is None or update:
-            self._nav_system = NavSystem(int(self.get_param("Flight_com_navSystem", update)))
-        return self._nav_system
+        system = NavSystem(int(self.get_param("Flight_com_navSystem", update)))
+        self._record_param("get_nav_system", system.value)
+        return system
 
     def get_nav_status_lps(self):
         return NavStatus.OK
 
     def get_optical_data(self):
-        flow_x, flow_y, quality = _js.pioneer_get_optical_flow(self._id).to_py()
-        return (flow_x, flow_y, self.get_dist_sensor_data())
+        flow_x, flow_y, _ = _js.pioneer_get_optical_flow(self._id).to_py()
+        distance = _js.pioneer_get_optical_range(self._id)
+        return (flow_x, flow_y, None if distance is None else float(distance))
 
     def _no_gps(self, value):
-        self.__print_log("Модуль навигации не установлен")
+        self.__print_log("Данные ГНСС недоступны")
         return value
 
     def get_nav_status_gps(self):
-        return self._no_gps(None)
+        return NavStatus.OK if _js.pioneer2_gps_has_fix(self._id) else self._no_gps(None)
 
     def get_global_position_gps(self):
-        return self._no_gps(None)
+        position = _js.pioneer2_gps_position(self._id)
+        return self._no_gps(None) if position is None else tuple(position.to_py())
 
     def get_global_velocity_gps(self):
-        return self._no_gps(None)
+        velocity = _js.pioneer2_gps_velocity(self._id)
+        if velocity is None:
+            return self._no_gps(None)
+        east, north, up = velocity.to_py()
+        return (north, east, up)
 
     def get_satellites_count(self):
-        return self._no_gps(None)
+        return (8, 0) if _js.pioneer2_gps_has_fix(self._id) else self._no_gps(None)
 
     def get_ranger_data(self):
         if self._board is not None and not self._board.get("ranger"):
@@ -524,20 +526,40 @@ class Pioneer:
         self.__print_log("-> Загрузка словаря автопилота ...")
         self._params_loaded = True
 
+    def _runtime_param(self, name):
+        read = getattr(_js, "pioneer2_get_param", None)
+        return read(self._id, name) if read is not None else None
+
+    def _record_param(self, name, value=None, writing=False, accepted=True):
+        record = getattr(_js, "pioneer2_record_param", None)
+        if record is not None:
+            record(self._id, name, value, writing, accepted)
+
+    def _parameter_value(self, name):
+        active = self._runtime_param(name)
+        return float(active) if active is not None else self._param_values.get(name)
+
     def get_param(self, name, update=False):
         if not self._params_loaded or update:
             self.__load_params()
-        if name in self._param_values:
-            return self._param_values[name]
-        return None
+        value = self._parameter_value(name)
+        self._record_param(name, value, accepted=value is not None)
+        return value
 
     def set_param(self, name, value):
         try:
             if not self._params_loaded:
                 self.__load_params()
-            if name in self._param_values and name not in _PARAMS_LOCKED:
+            active = self._runtime_param(name)
+            if name not in _PARAMS_LOCKED and (active is not None or name in self._param_values):
+                number = float(value)
+                if not _math.isfinite(number):
+                    raise ValueError("Parameter must be finite")
+                if active is not None and not _js.pioneer2_set_param(self._id, name, number):
+                    raise ValueError("The autopilot rejected the parameter")
                 self.__print_log(f"-> Установка параметра: {name} {value}")
-                self._param_values[name] = float(value)
+                self._param_values[name] = number
+                self._record_param(name, number, writing=True)
                 return True
         except Exception:
             pass
@@ -549,11 +571,11 @@ class Pioneer:
             if not self._board.get("board_reboot"):
                 self.__print_log(f"Перезагрузка платы {self._board.get('board_name')} запрещена")
                 return False
-            # Настоящий SDK шлёт SystemCommand.REBOOT и закрывает связь; в симуляторе борт не
-            # перезагружается, программа продолжает работать.
             self.__print_log("-> Перезагрузка платы автопилота")
-            self.__print_log("Перезагрузка завершена")
-            return True
+            accepted = bool(_js.pioneer_reboot_board(self._id))
+            if accepted:
+                self.__print_log("Перезагрузка завершена")
+            return accepted
         self.__print_log("Перезагрузка платы Pioneer Mini 2 запрещена")
         return False
 
@@ -580,8 +602,11 @@ class Pioneer:
         # get_rc_channel читает восьмой канал (тумблер SWA): положение 0 / 1 / 2.
         self._rc_value = int(round(channel_8))
         # Автопилот слушает RC только при наборе параметров из README и в воздухе.
-        listens = all(self._param_values.get(k) == v for k, v in _RC_PARAMS.items())
-        if listens and self._state == FlyState.IN_SKY:
+        listens = all(self._parameter_value(k) == v for k, v in _RC_PARAMS.items())
+        # SWC=0 оставляет автопилот в MISSION. Положения SWC=1 и SWC=2
+        # профиля программного RC назначены на LOITER и принимают стики.
+        slot = int(round(channel_5))
+        if listens and slot in (1, 2) and self._state == FlyState.IN_SKY:
             # Канал 1: 1 - вправо; канал 2: -1 - вперёд; канал 3: 1 - вверх; канал 4: 1 - влево.
             yaw_rate = max(-1.82, min(1.82, ch[3] / 32760.0))
             self._speed(ch[0] / 32760.0, -ch[1] / 32760.0, 0.5 * ch[2] / 32760.0, yaw_rate, 0.5, True)

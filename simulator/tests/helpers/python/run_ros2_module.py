@@ -120,8 +120,9 @@ class World:
         mini2 = self.model == 'pioneer-mini2'
         return {
             'fsm': self.fsm, 'status': self.status, 'time': self.now(),
-            'pos': list(self.pos), 'vel': [0, 0, 0], 'accel': [0, 0, 9.8], 'gyro': [0, 0, 0],
+            'pos': list(self.pos), 'altitude': self.pos[2], 'vel': [0, 0, 0], 'accel': [0, 0, 9.8], 'gyro': [0, 0, 0],
             'rpy': [0, 0, self.yaw], 'battery': self.battery, 'low1': False, 'low2': False,
+            'motors_rpm': [0.0] * 4 if self.fsm == 'IDLE' else [15100.0, 15200.0, 15300.0, 15400.0],
             'dist': self.pos[2], 'flow': [0, 0], 'ranger': [1, 2, 3, 4, self.pos[2]], 'ranger_hw': mini2,
             'rc8': self.rc[7], 'model': self.model, 'distance': self.distance(), 'led_count': self.led_count,
         }
@@ -205,6 +206,9 @@ class JS(types.ModuleType):
         if yaw is not None:
             world.yaw = yaw
         return True
+
+    def ros2_go_global(self, *_args):
+        return False
 
     def ros2_speed(self, _id, vx, vy, vz, yaw_rate, interval, body):
         world.update()

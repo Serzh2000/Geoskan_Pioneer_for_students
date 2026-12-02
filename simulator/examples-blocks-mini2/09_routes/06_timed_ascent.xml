@@ -1,0 +1,155 @@
+<xml xmlns="https://developers.google.com/blockly/xml">
+  <project name="06_timed_ascent" />
+  <variables>
+    <variable id="var_старт">старт</variable>
+  </variables>
+  <block type="start_block" deletable="false" movable="false" x="10" y="10">
+    <next>
+      <block type="preflight">
+        <next>
+          <block type="take_off">
+            <next>
+              <block type="variables_set">
+                <field name="VAR" id="var_старт">старт</field>
+                <value name="VALUE">
+                  <block type="get_time" />
+                </value>
+                <next>
+                  <block type="go_local_point">
+                    <value name="X">
+                      <block type="math_number">
+                        <field name="NUM">0.5</field>
+                      </block>
+                    </value>
+                    <value name="Y">
+                      <block type="math_number">
+                        <field name="NUM">0</field>
+                      </block>
+                    </value>
+                    <value name="Z">
+                      <block type="math_number">
+                        <field name="NUM">1</field>
+                      </block>
+                    </value>
+                    <value name="YAW">
+                      <block type="math_number">
+                        <field name="NUM">0</field>
+                      </block>
+                    </value>
+                    <value name="TIME">
+                      <block type="math_number">
+                        <field name="NUM">0</field>
+                      </block>
+                    </value>
+                    <next>
+                      <block type="waiting_for_point">
+                        <next>
+                          <block type="text_print">
+                            <value name="TEXT">
+                              <block type="text_join">
+                                <mutation items="2" />
+                                <value name="ADD0">
+                                  <block type="text">
+                                    <field name="TEXT">Первый участок: </field>
+                                  </block>
+                                </value>
+                                <value name="ADD1">
+                                  <block type="math_arithmetic">
+                                    <field name="OP">MINUS</field>
+                                    <value name="A">
+                                      <block type="get_time" />
+                                    </value>
+                                    <value name="B">
+                                      <block type="variables_get">
+                                        <field name="VAR" id="var_старт">старт</field>
+                                      </block>
+                                    </value>
+                                  </block>
+                                </value>
+                              </block>
+                            </value>
+                            <next>
+                              <block type="variables_set">
+                                <field name="VAR" id="var_старт">старт</field>
+                                <value name="VALUE">
+                                  <block type="get_time" />
+                                </value>
+                                <next>
+                                  <block type="go_local_point">
+                                    <value name="X">
+                                      <block type="math_number">
+                                        <field name="NUM">2.5</field>
+                                      </block>
+                                    </value>
+                                    <value name="Y">
+                                      <block type="math_number">
+                                        <field name="NUM">0</field>
+                                      </block>
+                                    </value>
+                                    <value name="Z">
+                                      <block type="math_number">
+                                        <field name="NUM">1</field>
+                                      </block>
+                                    </value>
+                                    <value name="YAW">
+                                      <block type="math_number">
+                                        <field name="NUM">0</field>
+                                      </block>
+                                    </value>
+                                    <value name="TIME">
+                                      <block type="math_number">
+                                        <field name="NUM">0</field>
+                                      </block>
+                                    </value>
+                                    <next>
+                                      <block type="waiting_for_point">
+                                        <next>
+                                          <block type="text_print">
+                                            <value name="TEXT">
+                                              <block type="text_join">
+                                                <mutation items="2" />
+                                                <value name="ADD0">
+                                                  <block type="text">
+                                                    <field name="TEXT">Второй участок: </field>
+                                                  </block>
+                                                </value>
+                                                <value name="ADD1">
+                                                  <block type="math_arithmetic">
+                                                    <field name="OP">MINUS</field>
+                                                    <value name="A">
+                                                      <block type="get_time" />
+                                                    </value>
+                                                    <value name="B">
+                                                      <block type="variables_get">
+                                                        <field name="VAR" id="var_старт">старт</field>
+                                                      </block>
+                                                    </value>
+                                                  </block>
+                                                </value>
+                                              </block>
+                                            </value>
+                                            <next>
+                                              <block type="landing" />
+                                            </next>
+                                          </block>
+                                        </next>
+                                      </block>
+                                    </next>
+                                  </block>
+                                </next>
+                              </block>
+                            </next>
+                          </block>
+                        </next>
+                      </block>
+                    </next>
+                  </block>
+                </next>
+              </block>
+            </next>
+          </block>
+        </next>
+      </block>
+    </next>
+  </block>
+</xml>

@@ -5,6 +5,7 @@ import type { SettingsRuntimeState } from '../runtime-state.js';
 import type { ChannelKey, PrimaryChannelKey } from '../types.js';
 import { applyModeRangesFromObserved, getAuxRange, getModeObservedPositions, getObservedStats } from '../input/ranges.js';
 import { readRefRcValue } from '../input/values.js';
+import { markPhysicalRcOwner } from '../../../autopilot/rc-input.js';
 import {
     applyPrimaryAxisMappingForCurrentMode,
     createAuxOptions,
@@ -149,6 +150,7 @@ export function createGamepadSettingsController(dom: SettingsDomRefs, state: Set
         const previousIndex = state.activeGamepadIndex;
         const previousId = state.activeGamepadId;
         simSettings.gamepadConnected = gamepad !== null;
+        markPhysicalRcOwner(gamepad ? drones[currentDroneId] : undefined);
         state.activeGamepadIndex = gamepad?.index ?? null;
         state.activeGamepadId = gamepad?.id ?? null;
 
@@ -243,6 +245,7 @@ export function createGamepadSettingsController(dom: SettingsDomRefs, state: Set
         drone.rcChannels[5] = arm;
         drone.rcChannels[6] = magnet;
         drone.rcChannels[7] = magnet;
+        markPhysicalRcOwner(drone);
 
         if (panelOpen) {
             updateBar(dom, 'roll', roll);

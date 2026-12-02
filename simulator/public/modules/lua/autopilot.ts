@@ -6,6 +6,8 @@ import { applyGoToLocalPointRequest, getCommandSource, queueMceCommand } from '.
 import { emitMissingCallbackMission } from '../core/mission-notices.js';
 import { describeCommandId, pushLuaRuntimeLog } from './diagnostics.js';
 import { allowLuaMissionCommand } from './mission-guard.js';
+import { recordLearningEvent } from '../core/learning-journal.js';
+import { requestTeachingGnssTarget } from '../sensors/teaching-navigation.js';
 
 function ensureLuaMissionCommandAllowed(simState: ReturnType<typeof getDroneFromLua>, apiName: string) {
     if (allowLuaMissionCommand(simState)) return true;
@@ -22,7 +24,7 @@ function ensureLuaMissionCommandAllowed(simState: ReturnType<typeof getDroneFrom
     return false;
 }
 
-export const ap_push = function(L: any) {
+export const ap_push = function(L: unknown) {
     if (fengari.lua.lua_gettop(L) < 1) return 0;
     const event = fengari.lua.lua_tointeger(L, 1);
     const simState = getDroneFromLua(L);
@@ -40,25 +42,27 @@ export const ap_push = function(L: any) {
     return 0;
 };
 
-export const ap_goToPoint = function(L: any) {
-    if (fengari.lua.lua_gettop(L) < 3) return 0;
+export const ap_goToPoint = function(L: unknown) {
+    if (fengari.lua.lua_gettop(L) < 3) {
+        fengari.lua.lua_pushboolean(L, false);
+        return 1;
+    }
     const lat = fengari.lua.lua_tonumber(L, 1);
     const lon = fengari.lua.lua_tonumber(L, 2);
     const alt = fengari.lua.lua_tonumber(L, 3);
     const simState = getDroneFromLua(L);
-    if (!ensureLuaMissionCommandAllowed(simState, 'ap.goToPoint(...)')) return 0;
-    const accepted = applyGoToLocalPointRequest(simState, {
-        x: (lon - 304206500) * 0.01,
-        y: (lat - 600859810) * 0.01,
-        z: alt
-    });
-    if (accepted) {
+    const target = ensureLuaMissionCommandAllowed(simState, 'ap.goToPoint(...)')
+        ? requestTeachingGnssTarget(simState, lat / 1e7, lon / 1e7, alt, 'takeoff') : null;
+    const accepted = target !== null && applyGoToLocalPointRequest(simState, target, { teachingGnss: true });
+    if (accepted && target) {
+        recordLearningEvent(simState.id, { kind: 'gps-waypoint', time: simState.current_time, target });
         log(`[Lua AP] ap.goToPoint(${lat}, ${lon}, ${alt}) - Полет GPS запущен; FSM=${simState.fsmState}`, 'info');
     }
-    return 0;
+    fengari.lua.lua_pushboolean(L, accepted);
+    return 1;
 };
 
-export const ap_goToLocalPoint = function(L: any) {
+export const ap_goToLocalPoint = function(L: unknown) {
     if (fengari.lua.lua_gettop(L) < 3) return 0;
     const x = fengari.lua.lua_tonumber(L, 1);
     const y = fengari.lua.lua_tonumber(L, 2);
@@ -74,21 +78,14 @@ export const ap_goToLocalPoint = function(L: any) {
     // Раньше точка отсчитывалась от места старта дрона, а позиция — нет, и
     // «прочитать позицию и лететь на метр дальше» улетало мимо.
     const target = { x, y, z };
-    const accepted = applyGoToLocalPointRequest(simState, target);
-    if (accepted) {
-        // The flight follows a trajectory that takes `time` seconds (see
-        // updateAutoFlight); without it the drone flies at Copter_pos_vMax.
-        simState.timedGoTo = time > 0
-            ? { to: { ...target }, duration: time, from: null, startTime: null }
-            : null;
-    }
+    const accepted = applyGoToLocalPointRequest(simState, target, { duration: time });
     if (accepted && getCommandSource(simState) !== 'timer') {
         log(`[Lua AP] ap.goToLocalPoint(${x.toFixed(2)}, ${y.toFixed(2)}, ${z.toFixed(2)})${time > 0 ? ' за ' + time + 'с' : ''}; FSM=${simState.fsmState}`, 'info');
     }
     return 0;
 };
 
-export const ap_updateYaw = function(L: any) {
+export const ap_updateYaw = function(L: unknown) {
     if (fengari.lua.lua_gettop(L) < 1) return 0;
     const yaw = fengari.lua.lua_tonumber(L, 1);
     const simState = getDroneFromLua(L);

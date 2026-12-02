@@ -1,5 +1,6 @@
 import { jest } from '@jest/globals';
 import { beginLearningCapture, finishLearningCapture } from '../public/modules/core/learning-journal.js';
+import { bodyPlanarToWorld, worldPlanarToBody } from '../public/modules/physics/frames.js';
 
 describe('drone FSM validation', () => {
     let MCECommands: typeof import('../public/modules/autopilot/mce-events.js').MCECommands;
@@ -179,7 +180,7 @@ describe('drone FSM validation', () => {
 
     test('blocks PREFLIGHT without RC when Copter_flyWithoutRc requires a radio link', () => {
         syncAutopilotRuntimeFromValues({
-            Copter_flyWithoutRc: 1
+            Copter_flyWithoutRc: 0
         });
 
         expect(enterPreflight(drone)).toBe(false);
@@ -335,6 +336,7 @@ describe('drone FSM validation', () => {
     });
 
     test('processes PREFLIGHT then TAKEOFF through queued MCE commands', () => {
+        const startingHeight = drone.pos.z;
         queueMceCommand(drone, MCECommands.MCE_PREFLIGHT, 'direct');
         beginEventCallbackPhase(drone);
         queueMceCommand(drone, MCECommands.MCE_TAKEOFF, 'direct');
@@ -344,12 +346,12 @@ describe('drone FSM validation', () => {
 
         processCommandQueue(drone, drone.id);
         expect(drone.fsmState).toBe('TAKEOFF_PROCESS');
-        expect(drone.target_pos.z).toBeGreaterThanOrEqual(1);
+        expect(drone.target_pos.z).toBeCloseTo(startingHeight + 0.4);
     });
 
-    test('limits climb rate during TAKEOFF_PROCESS by Copter_pos_vTakeoff', () => {
+    test('uses the takeoff speed independently of the route climb limit', () => {
         syncAutopilotRuntimeFromValues({
-            Copter_pos_vUp: 3,
+            Copter_pos_vUp: 0.1,
             Copter_pos_vTakeoff: 0.2
         });
         drone.fsmState = 'TAKEOFF_PROCESS';
@@ -364,9 +366,9 @@ describe('drone FSM validation', () => {
         expect(drone.pos.z).toBeCloseTo(0.2, 5);
     });
 
-    test('limits descent rate near ground during LANDING_PROCESS by Copter_pos_vLanding', () => {
+    test('uses the final landing speed independently of the route descent limit', () => {
         syncAutopilotRuntimeFromValues({
-            Copter_pos_vDown: 3,
+            Copter_pos_vDown: 0.05,
             Copter_pos_vLanding: 0.1,
             Flight_com_landingAlt: 0.3
         });
@@ -380,6 +382,157 @@ describe('drone FSM validation', () => {
 
         expect(drone.vel.z).toBeCloseTo(-0.1, 5);
         expect(drone.pos.z).toBeCloseTo(0.1, 5);
+    });
+
+    test('adds the approach descent speed above the final landing height', () => {
+        syncAutopilotRuntimeFromValues({
+            Copter_pos_vDown: 0.05,
+            Copter_pos_vLanding: 0.1,
+            Copter_pos_vDesc: 0.4,
+            Flight_com_landingAlt: 0.3
+        });
+        drone.fsmState = 'LANDING_PROCESS';
+        drone.pos.z = 2;
+        drone.target_pos.z = 0;
+        drone.vel.z = 0;
+
+        updateActiveFlight(drone, drone.id, 1, true, () => []);
+
+        expect(drone.vel.z).toBeCloseTo(-0.5);
+    });
+
+    test('a position tilt limit constrains both the attitude and the available acceleration in AUTO', () => {
+        syncAutopilotRuntimeFromValues({
+            Copter_pos_aMax: 10,
+            Copter_pos_vMax: 5,
+            Copter_pos_maxAttitude: 0.05
+        });
+        drone.fsmState = 'FLYING_MOVING';
+        drone.pos = { x: 0, y: 0, z: 2 };
+        drone.target_pos = { x: 20, y: 20, z: 2 };
+        drone.vel = { x: 0, y: 0, z: 0 };
+
+        for (let tick = 0; tick < 120; tick += 1) {
+            updateActiveFlight(drone, drone.id, 1 / 120, true, () => []);
+        }
+
+        expect(Math.hypot(drone.vel.x, drone.vel.y)).toBeCloseTo(9.81 * Math.tan(0.05));
+        expect(Math.hypot(drone.orientation.pitch, drone.orientation.roll)).toBeCloseTo(0.05);
+    });
+
+    test.each([
+        ['Flight_com_navMaxRoll', 2, 20, 0],
+        ['Flight_com_navMaxPitch', 2, 0, -20],
+        ['Flight_com_navMinPitch', -2, 0, 20]
+    ] as const)('%s limits acceleration and tilt in the body frame at a rotated heading', (key, limit, right, forward) => {
+        const yaw = 0.73;
+        const run = (angle: number) => {
+            syncAutopilotRuntimeFromValues({ Copter_pos_aMax: 3, Copter_pos_vMax: 5, [key]: angle });
+            drone.fsmState = 'FLYING_MOVING';
+            drone.pos = { x: 0, y: 0, z: 2 };
+            drone.target_pos = { ...bodyPlanarToWorld(right, forward, yaw), z: 2 };
+            drone.vel = { x: 0, y: 0, z: 0 };
+            drone.orientation = { roll: 0, pitch: 0, yaw };
+            drone.target_yaw = yaw;
+            for (let tick = 0; tick < 120; tick += 1) {
+                updateActiveFlight(drone, drone.id, 1 / 120, true, () => []);
+            }
+            return {
+                speed: worldPlanarToBody(drone.vel.x, drone.vel.y, yaw),
+                tilt: right ? drone.orientation.roll : drone.orientation.pitch
+            };
+        };
+        const constrained = run(limit);
+        const nominal = run(Math.sign(limit) * 40);
+        const movement = right ? 'right' : 'forward';
+        const crossMovement = right ? 'forward' : 'right';
+        expect(Math.abs(constrained.speed[movement])).toBeCloseTo(9.81 * Math.tan(2 * Math.PI / 180));
+        expect(constrained.speed[crossMovement]).toBeCloseTo(0);
+        expect(constrained.tilt).toBeCloseTo(limit * Math.PI / 180);
+        expect(Math.abs(nominal.speed[movement])).toBeGreaterThan(2 * Math.abs(constrained.speed[movement]));
+    });
+
+    test('AUTO starts braking earlier when the opposite pitch limit reduces braking authority', () => {
+        const yaw = 0.73;
+        const run = (navMaxPitch: number) => {
+            syncAutopilotRuntimeFromValues({ Copter_pos_aMax: 3, Copter_pos_vMax: 2, Flight_com_navMaxPitch: navMaxPitch });
+            drone.fsmState = 'FLYING_MOVING';
+            drone.pos = { x: 0, y: 0, z: 2 };
+            drone.target_pos = { ...bodyPlanarToWorld(0, 2, yaw), z: 2 };
+            drone.vel = { ...bodyPlanarToWorld(0, 1, yaw), z: 0 };
+            drone.orientation = { roll: 0, pitch: 0, yaw };
+            drone.target_yaw = yaw;
+
+            for (let tick = 0; tick < 12; tick += 1) {
+                updateActiveFlight(drone, drone.id, 1 / 120, true, () => []);
+            }
+            return worldPlanarToBody(drone.vel.x, drone.vel.y, yaw).forward;
+        };
+        expect(run(1)).toBeLessThan(1);
+        expect(run(40)).toBeGreaterThan(1);
+    });
+
+    test('the position pole adjusts planar tracking without changing the route climb', () => {
+        const run = (positionK: number) => {
+            syncAutopilotRuntimeFromValues({ Copter_pos_k: positionK });
+            drone.verticalController = undefined;
+            drone.fsmState = 'FLYING_MOVING';
+            drone.pos = { x: 0, y: 0, z: 2 };
+            drone.target_pos = { x: 0.4, y: 0, z: 3 };
+            drone.vel = { x: 0, y: 0, z: 0 };
+
+            for (let tick = 0; tick < 60; tick += 1) {
+                updateActiveFlight(drone, drone.id, 1 / 120, true, () => []);
+            }
+            return { ...drone.pos };
+        };
+        const slow = run(0.2);
+        const nominal = run(1);
+
+        expect(nominal.x).toBeGreaterThan(slow.x);
+        expect(nominal.z).toBeCloseTo(slow.z);
+    });
+
+    test('vertical P and setpoint weighting change the first step, while I corrects a sustained velocity error', () => {
+        const run = (p: number, i: number, b: number, ticks: number) => {
+            syncAutopilotRuntimeFromValues({ Copter_alt_p: p, Copter_alt_i: i, Copter_alt_b: b, Copter_alt_maxDelta: 0, Copter_pos_vUp: 1 });
+            drone.verticalController = undefined;
+            drone.fsmState = 'FLYING_HOVER';
+            drone.pos = { x: 0, y: 0, z: 2 };
+            drone.target_pos = { ...drone.pos };
+            drone.vel = { x: 0, y: 0, z: 0 };
+            drone.manualVelocity = { x: 0, y: 0, z: 1, expiresAt: Infinity };
+
+            for (let tick = 0; tick < ticks; tick += 1) {
+                updateActiveFlight(drone, drone.id, 1 / 120, true, () => []);
+            }
+            return drone.vel.z;
+        };
+        expect(run(1, 0, 0.5, 1)).toBeGreaterThan(run(0.2, 0, 0.5, 1));
+        expect(run(1, 0, 0.75, 1)).toBeGreaterThan(run(1, 0, 0.25, 1));
+        expect(run(1, 5, 0.5, 120)).toBeGreaterThan(0.9);
+        expect(run(1, 0, 0.5, 120)).toBeLessThan(0.5);
+    });
+
+    test('vertical I uses the reachable command and drops its climb correction on landing', () => {
+        syncAutopilotRuntimeFromValues({ Copter_alt_p: 0, Copter_alt_i: 20, Copter_pos_vUp: 0.1 });
+        drone.fsmState = 'FLYING_HOVER';
+        drone.pos = { x: 0, y: 0, z: 2 };
+        drone.target_pos = { ...drone.pos };
+        drone.vel = { x: 0, y: 0, z: 0 };
+        drone.manualVelocity = { x: 0, y: 0, z: 100, expiresAt: Infinity };
+
+        for (let tick = 0; tick < 600; tick += 1) {
+            updateActiveFlight(drone, drone.id, 1 / 120, true, () => []);
+        }
+        expect(drone.vel.z).toBeCloseTo(0.1);
+        expect(drone.verticalController?.integral).toBeCloseTo(0.4);
+
+        drone.fsmState = 'LANDING_PROCESS';
+        drone.manualVelocity = null;
+        updateActiveFlight(drone, drone.id, 1 / 120, true, () => []);
+        expect(drone.verticalController?.phase).toBe('LANDING_APPROACH');
+        expect(drone.verticalController?.integral).toBeLessThan(0);
     });
 
     test('rejects two conflicting MCE commands issued in the same tick (direct/Lua source)', () => {

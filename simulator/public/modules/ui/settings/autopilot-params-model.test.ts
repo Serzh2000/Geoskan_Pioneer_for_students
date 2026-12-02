@@ -1,4 +1,7 @@
 import { jest } from '@jest/globals';
+import { TEACHING_MAX_ALTITUDE_M } from '../../autopilot/parameter-schema.js';
+import { renderAutopilotParamsHome } from './autopilot-params-ui/home-markup.js';
+import type { AutopilotAuditSource } from './autopilot-params-model/types.js';
 
 async function importFreshModel() {
     jest.resetModules();
@@ -6,11 +9,59 @@ async function importFreshModel() {
 }
 
 describe('autopilot-params-model', () => {
+    test.each([
+        { label: 'прежний встроенный профиль после сброса', sourceFileName: 'Встроенный шаблон', change: 'reset', altitude: 50, expected: TEACHING_MAX_ALTITUDE_M, offer: false },
+        { label: 'явная ручная установка прежнего значения', sourceFileName: 'Встроенный шаблон', change: 'manual', altitude: 50, expected: 50, offer: false },
+        { label: 'другое явное ограничение', sourceFileName: 'Встроенный учебный профиль', altitude: 35, expected: 35, offer: false },
+        { label: 'неоднозначный встроенный профиль', sourceFileName: 'Встроенный учебный профиль', altitude: 50, expected: 50, offer: true },
+        { label: 'архивный профиль', sourceFileName: 'pio-classic-newopt-stable-1.6.7178-1.properties', altitude: 50, expected: 50, offer: false },
+        { label: 'явно импортированный файл Мини 2', sourceFileName: 'mini2.properties', altitude: 4, expected: 4, offer: false }
+    ] as Array<{ label: string; sourceFileName: string; altitude: number; expected: number; offer: boolean; change?: AutopilotAuditSource }>)(
+        'миграция учебного потолка: $label',
+        async ({ sourceFileName, altitude, expected, offer, change }) => {
+            const key = 'Flight_com_maxAltitude';
+            const updatedAt = '2026-10-01T10:00:00.000Z';
+            const storageKey = 'geoskan_autopilot_parameters_v1';
+            const local = new Map([[storageKey, JSON.stringify({
+                values: { [key]: altitude, Copter_pos_vMax: 1.7 },
+                author: 'QA', sourceFileName, importedAt: sourceFileName.endsWith('.properties') ? updatedAt : null, updatedAt,
+                auditLog: change ? [{ parameterKey: key, source: change, status: 'applied', previousValue: 25, nextValue: altitude }] : []
+            })]]);
+            const previousStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+            Object.defineProperty(globalThis, 'localStorage', {
+                configurable: true,
+                value: { getItem: (name: string) => local.get(name), setItem: (name: string, value: string) => local.set(name, value) }
+            });
+            try {
+                const model = await importFreshModel();
+                const runtime = await import('../../autopilot/params-runtime.js');
+                const state = model.loadAutopilotTemplateFromText('Flight_com_maxAltitude=50', 'archive.properties', true);
+                expect(state.values).toMatchObject({ [key]: expected, Copter_pos_vMax: 1.7 });
+                expect(runtime.getAutopilotRuntimeConfig().mission.maxAltitude).toBe(expected);
+                const home = renderAutopilotParamsHome({
+                    state, summary: model.getAutopilotValidationSummary(), changedCount: 0, fileInputId: 'test',
+                    flash: null, isDroneBusy: false, isLoadingSource: false, isSavingSource: false, isSourceDirty: false, sourceWritable: false
+                });
+                expect(home.includes(`Применить учебный потолок ${TEACHING_MAX_ALTITUDE_M} м`)).toBe(offer);
+                const active = offer ? model.updateAutopilotParameter(key, String(TEACHING_MAX_ALTITUDE_M), 'QA').state : state;
+                const reloaded = await importFreshModel();
+                expect(reloaded.getAutopilotSettingsState().values).toMatchObject({
+                    [key]: offer ? TEACHING_MAX_ALTITUDE_M : expected, Copter_pos_vMax: 1.7
+                });
+                expect(active.sourceFileName).toBe(sourceFileName);
+            } finally {
+                if (previousStorage) Object.defineProperty(globalThis, 'localStorage', previousStorage);
+                else Reflect.deleteProperty(globalThis, 'localStorage');
+            }
+        }
+    );
+
     test('loads built-in template definitions', async () => {
         const model = await importFreshModel();
         const defs = model.getAutopilotParameterDefinitions();
         const summary = model.getAutopilotValidationSummary();
 
+        expect(model.getAutopilotSettingsState().values.Flight_com_maxAltitude).toBe(TEACHING_MAX_ALTITUDE_M);
         expect(defs.length).toBeGreaterThan(150);
         expect(defs.find((item) => item.key === 'Copter_man_attScale')?.source).toBe('documentation');
         expect(summary.total).toBe(defs.length);
@@ -83,6 +134,28 @@ describe('autopilot-params-model', () => {
         ]);
         expect(state.values.Telemetry_stream).toBe(9);
         expect(state.sourceFileName).toBe('source.properties');
+    });
+
+    test('automatic source loading preserves the built-in and the saved active profiles', async () => {
+        const model = await importFreshModel();
+        const initial = model.getAutopilotSettingsState();
+        const source = 'Flight_com_takeoffAlt=0.3\nFlight_com_navSystem=1';
+        const autoLoad = () => model.loadAutopilotTemplateFromText(source, 'source.properties', true);
+
+        expect(autoLoad()).toMatchObject({
+            sourceFileName: initial.sourceFileName,
+            values: { Flight_com_takeoffAlt: initial.values.Flight_com_takeoffAlt }
+        });
+        expect(model.importAutopilotProperties('Flight_com_takeoffAlt=1.6\nSerial_name=ttyS1', 'local.properties', 'QA').ok).toBe(true);
+        expect(autoLoad()).toMatchObject({
+            sourceFileName: 'local.properties',
+            values: { Flight_com_takeoffAlt: 1.6 },
+            rawExtras: { Serial_name: 'ttyS1' }
+        });
+        expect(model.loadAutopilotTemplateFromText(source, 'source.properties')).toMatchObject({
+            sourceFileName: 'source.properties',
+            values: { Flight_com_takeoffAlt: 0.3 }
+        });
     });
 
     test('skips bad entries with warnings and still applies the good ones', async () => {

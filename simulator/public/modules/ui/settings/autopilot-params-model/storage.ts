@@ -1,5 +1,18 @@
 import type { AutopilotSettingsState } from './types.js';
 
+export const MAX_ALTITUDE_PARAMETER = 'Flight_com_maxAltitude';
+const TRAINING_PROFILE_NAMES = new Set(['Встроенный шаблон', 'Встроенный учебный профиль']);
+
+export function legacyTeachingCeiling(state: AutopilotSettingsState) {
+    if (!state.sourceFileName || !TRAINING_PROFILE_NAMES.has(state.sourceFileName)
+        || state.importedAt !== null || state.values[MAX_ALTITUDE_PARAMETER] !== 50) return null;
+
+    // У старого профиля нет признака ручной правки. Пустая история может быть очищенной.
+    const lastChange = state.auditLog.find((entry) => entry?.parameterKey === MAX_ALTITUDE_PARAMETER && entry.status === 'applied');
+    if (!lastChange) return 'ambiguous';
+    return lastChange.source === 'reset' && lastChange.nextValue === 50 ? 'default' : null;
+}
+
 export function cloneAutopilotState(state: AutopilotSettingsState): AutopilotSettingsState {
     return {
         values: { ...state.values },

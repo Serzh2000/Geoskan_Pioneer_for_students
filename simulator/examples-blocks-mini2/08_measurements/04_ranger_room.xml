@@ -1,0 +1,125 @@
+<xml xmlns="https://developers.google.com/blockly/xml">
+  <project name="04_ranger_room" />
+  <variables>
+    <variable id="var_пакет">пакет</variable>
+  </variables>
+  <block type="start_block" deletable="false" movable="false" x="10" y="10">
+    <next>
+      <block type="variables_set">
+        <field name="VAR" id="var_пакет">пакет</field>
+        <value name="VALUE">
+          <block type="ranger_data" />
+        </value>
+        <next>
+          <block type="text_print">
+            <value name="TEXT">
+              <block type="text_join">
+                <mutation items="2" />
+                <value name="ADD0">
+                  <block type="text">
+                    <field name="TEXT">Вокруг свободно: </field>
+                  </block>
+                </value>
+                <value name="ADD1">
+                  <block type="logic_operation">
+                    <field name="OP">AND</field>
+                    <value name="A">
+                      <block type="logic_operation">
+                        <field name="OP">AND</field>
+                        <value name="A">
+                          <block type="logic_compare">
+                            <field name="OP">GT</field>
+                            <value name="A">
+                              <block type="ranger_value">
+                                <field name="side">0</field>
+                                <value name="DATA">
+                                  <block type="variables_get">
+                                    <field name="VAR" id="var_пакет">пакет</field>
+                                  </block>
+                                </value>
+                              </block>
+                            </value>
+                            <value name="B">
+                              <block type="math_number">
+                                <field name="NUM">1</field>
+                              </block>
+                            </value>
+                          </block>
+                        </value>
+                        <value name="B">
+                          <block type="logic_compare">
+                            <field name="OP">GT</field>
+                            <value name="A">
+                              <block type="ranger_value">
+                                <field name="side">1</field>
+                                <value name="DATA">
+                                  <block type="variables_get">
+                                    <field name="VAR" id="var_пакет">пакет</field>
+                                  </block>
+                                </value>
+                              </block>
+                            </value>
+                            <value name="B">
+                              <block type="math_number">
+                                <field name="NUM">1</field>
+                              </block>
+                            </value>
+                          </block>
+                        </value>
+                      </block>
+                    </value>
+                    <value name="B">
+                      <block type="logic_operation">
+                        <field name="OP">AND</field>
+                        <value name="A">
+                          <block type="logic_compare">
+                            <field name="OP">GT</field>
+                            <value name="A">
+                              <block type="ranger_value">
+                                <field name="side">2</field>
+                                <value name="DATA">
+                                  <block type="variables_get">
+                                    <field name="VAR" id="var_пакет">пакет</field>
+                                  </block>
+                                </value>
+                              </block>
+                            </value>
+                            <value name="B">
+                              <block type="math_number">
+                                <field name="NUM">1</field>
+                              </block>
+                            </value>
+                          </block>
+                        </value>
+                        <value name="B">
+                          <block type="logic_compare">
+                            <field name="OP">GT</field>
+                            <value name="A">
+                              <block type="ranger_value">
+                                <field name="side">3</field>
+                                <value name="DATA">
+                                  <block type="variables_get">
+                                    <field name="VAR" id="var_пакет">пакет</field>
+                                  </block>
+                                </value>
+                              </block>
+                            </value>
+                            <value name="B">
+                              <block type="math_number">
+                                <field name="NUM">1</field>
+                              </block>
+                            </value>
+                          </block>
+                        </value>
+                      </block>
+                    </value>
+                  </block>
+                </value>
+              </block>
+            </value>
+          </block>
+        </next>
+      </block>
+    </next>
+  </block>
+</xml>

@@ -1,5 +1,6 @@
 import { emitScriptFailure } from './mission-notices.js';
 import type { DroneState, ScriptLanguage } from './state-types.js';
+import { finishScriptRun } from './script-runs.js';
 
 /**
  * Shared "a script run just died" wrapper used by every Lua/Python runtime
@@ -9,7 +10,6 @@ import type { DroneState, ScriptLanguage } from './state-types.js';
  * createScriptFailureError, etc.) and passing it in here.
  */
 export function failScriptRun(drone: DroneState, language: ScriptLanguage, error: unknown): void {
-    drone.running = false;
-    drone.status = 'ОШИБКА';
+    finishScriptRun(drone, language, 'ОШИБКА');
     emitScriptFailure(language, error);
 }

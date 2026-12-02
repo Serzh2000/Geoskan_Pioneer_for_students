@@ -51,22 +51,7 @@
 #editor-panel .editor-model-seg .pk-seg__btn:disabled:not(.is-active) { opacity: .5; cursor: not-allowed; }
 #editor-panel .editor-model-seg[data-model='pioneer-mini2'] .pk-seg__btn.is-active { background: #2f7de1; }
 #editor-panel .editor-toolbar__select--lang { flex: 0 0 120px; width: 120px; color: var(--pc-accent, var(--ed-accent)); }
-#editor-panel #file-selector { flex: 1 1 104px; width: 104px; max-width: 320px; min-width: 104px; font-weight: 500; color: var(--ed-text); }
-/* Examples come from the API server; when it is not running the field says so and stays quiet. */
-#editor-panel #file-selector[data-state='offline'] { color: var(--ed-muted); font-style: normal; cursor: help; opacity: 1; }
-
-/* A stable caption keeps unavailable examples readable without expanding the picker. */
-#editor-panel .editor-examples-status {
-    flex: 0 0 auto;
-    min-height: 24px;
-    margin: 0;
-    padding: 2px 12px 6px;
-    color: var(--ed-muted);
-    font-size: 12px;
-    line-height: 16px;
-    text-wrap: pretty;
-}
-#editor-panel .editor-examples-status:empty { visibility: hidden; }
+#editor-panel #open-example-wizard { flex: 0 0 auto; }
 
 /* File actions use the same buttons inside a disclosure. */
 #editor-panel .editor-toolbar__btn {

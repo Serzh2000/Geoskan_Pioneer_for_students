@@ -13,6 +13,8 @@
  * notification center next to the journal button (see editor-terminal.ts).
  */
 import { EDITOR_DRAWER_OPEN_EVENT, announceEditorDrawerOpen, setEditorDrawerState } from './editor-drawers.js';
+import { openAutopilotParameter } from '../settings/autopilot-params-ui.js';
+import { renderApiDocs } from '../api-docs/index.js';
 import type { NoticeAction, NoticeLevel } from '../../shared/notice-messages/types.js';
 import {
     FALLBACK_TITLES,
@@ -100,6 +102,17 @@ function runNoticeAction(action: NoticeAction) {
     }
     if (action.kind === 'open-guide') {
         (window as any).openLearningMission?.(action.lesson);
+        return;
+    }
+    if (action.kind === 'open-autopilot-parameter') openAutopilotParameter(action.parameter);
+    if (action.kind === 'open-altitude-example') {
+        if (!document.querySelector('#editor-panel.active')) (window as any).openPanel?.('editor-panel');
+        if (document.getElementById('editor-docs')?.hidden) document.getElementById('editor-docs-toggle-btn')?.click();
+        const entry = action.language === 'python'
+            ? (action.source === 'gnss' ? 'Pioneer.go_to_global_point_relative' : 'Pioneer.get_altitude')
+            : (action.source === 'gnss' ? 'ap.goToPoint' : 'Sensors.altitude');
+        renderApiDocs(action.language, { entry, sdk: 'pioneer_sdk2' });
+        document.querySelector<HTMLElement>('#editor-docs .api-entry.is-expanded')?.scrollIntoView?.({ block: 'nearest' });
     }
 }
 

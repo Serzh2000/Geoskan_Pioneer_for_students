@@ -1,4 +1,5 @@
-import { drones, currentDroneId, simSettings } from '../../core/state.js';
+import { drones, currentDroneId } from '../../core/state.js';
+import { readActiveRcChannels } from '../../autopilot/rc-input.js';
 import { getCameraMode } from '../../scene/core/camera-mode-state.js';
 
 const STATS_UPDATE_INTERVAL_MS = 50;
@@ -201,7 +202,7 @@ function updateTelemetry(speed: number): void {
 // Состояние автопилота видно в шапке; отдельная строка нужна, когда пульт сообщает свой режим.
 function updateFlightMode(): void {
     const drone = drones[currentDroneId];
-    const hasData = Boolean(simSettings.gamepadConnected && drone?.flightMode);
+    const hasData = Boolean(drone?.flightMode && readActiveRcChannels(drone));
 
     if (hudStatMode && lastHudModeVisible !== hasData) {
         hudStatMode.hidden = !hasData;

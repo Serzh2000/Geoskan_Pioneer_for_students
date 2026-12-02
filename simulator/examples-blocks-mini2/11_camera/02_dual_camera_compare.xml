@@ -1,0 +1,57 @@
+<xml xmlns="https://developers.google.com/blockly/xml">
+  <project name="02_dual_camera_compare" />
+  <variables>
+    <variable id="var_нижняя">нижняя</variable>
+    <variable id="var_основная">основная</variable>
+  </variables>
+  <block type="start_block" deletable="false" movable="false" x="10" y="10">
+    <next>
+      <block type="variables_set">
+        <field name="VAR" id="var_основная">основная</field>
+        <value name="VALUE">
+          <block type="cam_get_cv_frame">
+            <field name="choice">CameraType.MAIN</field>
+          </block>
+        </value>
+        <next>
+          <block type="imshow">
+            <value name="frame">
+              <block type="variables_get">
+                <field name="VAR" id="var_основная">основная</field>
+              </block>
+            </value>
+            <value name="name">
+              <block type="text">
+                <field name="TEXT">front_view</field>
+              </block>
+            </value>
+            <next>
+              <block type="variables_set">
+                <field name="VAR" id="var_нижняя">нижняя</field>
+                <value name="VALUE">
+                  <block type="cam_get_cv_frame">
+                    <field name="choice">CameraType.OPT</field>
+                  </block>
+                </value>
+                <next>
+                  <block type="imshow">
+                    <value name="frame">
+                      <block type="variables_get">
+                        <field name="VAR" id="var_нижняя">нижняя</field>
+                      </block>
+                    </value>
+                    <value name="name">
+                      <block type="text">
+                        <field name="TEXT">bottom_view</field>
+                      </block>
+                    </value>
+                  </block>
+                </next>
+              </block>
+            </next>
+          </block>
+        </next>
+      </block>
+    </next>
+  </block>
+</xml>

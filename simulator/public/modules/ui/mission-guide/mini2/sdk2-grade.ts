@@ -11,6 +11,7 @@ import type { DroneSample } from '../evaluation/text/trace.js';
  * Каждая миссия описывает ожидание функцией `check(g)`, а `Sdk2Grader` даёт для неё готовые примитивы.
  */
 export const SDK2_DONE_MESSAGE = 'Опыт завершён';
+export const NAV_SYSTEM_NAMES = ['GPS', 'LPS', 'OPT'] as const;
 
 export type Point = [x: number, y: number, z?: number];
 export type LedColor = 'off' | 'red' | 'green' | 'blue' | 'yellow' | 'orange' | 'white' | 'magenta' | 'cyan' | 'other';
@@ -148,6 +149,40 @@ export class Sdk2Grader {
         const value = this.text(label);
         if (value === null) this.fail(`Нет строки «${label}»`, 'Строка не напечатана.', fix);
         else if (value !== expected) this.fail(`Строка «${label}» не совпала`, `Ожидалось «${expected}», напечатано «${value}».`, fix);
+        return this;
+    }
+
+    parameterEvents(key: string, source: NonNullable<LearningEvent['paramSource']>, kind: 'param-read' | 'param-write' = 'param-read'): LearningEvent[] {
+        return this.events.filter((event) => event.kind === kind && event.paramSource === source && event.text === key);
+    }
+
+    expectParameterPrint(label: string, reading: LearningEvent | undefined, fix: string, labels?: readonly string[]): this {
+        if (!reading) {
+            this.fail(`Нет чтения для «${label}»`, 'В журнале нет чтения этого параметра.', fix);
+        } else if (reading.value === undefined) {
+            this.expectText(label, 'None', fix);
+        } else if (labels) {
+            this.expectText(label, labels[reading.value] ?? '', fix);
+        } else {
+            const text = this.text(label);
+            if (!text || Number(text) !== reading.value) {
+                this.fail(`Строка «${label}» не совпала`, `Прочитано ${reading.value}, напечатано «${text ?? ''}».`, fix);
+            }
+        }
+        return this;
+    }
+
+    expectTakeoffParameterRoundTrip(source: 'sdk2' | 'ros2', labels: [string, string, string]): this {
+        const key = 'Flight_com_takeoffAlt';
+        const [initial, updated, restored] = this.parameterEvents(key, source);
+        const writes = this.parameterEvents(key, source, 'param-write').filter((event) => event.accepted);
+        this.expectParameterPrint(labels[0], initial, 'Прочитайте параметр Flight_com_takeoffAlt.');
+        this.expectParameterPrint(labels[1], updated, 'Прочитайте Flight_com_takeoffAlt после записи 0.8.');
+        this.expectParameterPrint(labels[2], restored, 'Прочитайте Flight_com_takeoffAlt после восстановления.');
+        if (initial?.value === undefined || updated?.value !== 0.8 || restored?.value !== initial.value
+            || writes[0]?.value !== 0.8 || writes[1]?.value !== initial.value) {
+            this.fail('Изменение параметра не подтверждено', 'Ожидались чтение, запись 0.8 и восстановление прочитанного значения.', 'Сохраните первое прочитанное значение и запишите его обратно после опыта.');
+        }
         return this;
     }
 

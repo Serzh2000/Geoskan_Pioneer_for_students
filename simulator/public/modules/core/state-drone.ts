@@ -68,7 +68,11 @@ export function createDroneRecord(
         orientation: { roll: 0, pitch: 0, yaw: 0 },
         battery: 100,
         batteryVoltage: BATTERY_FULL_VOLTAGE,
+        batteryCurrent: 0,
+        batteryTerminalVoltage: BATTERY_FULL_VOLTAGE,
+        escTemperature: 25,
         batteryChargeMah: BATTERY_CAPACITY_MAH,
+        batteryChargeEstimateErrorMah: 0,
         batteryLowVoltage1Notified: false,
         batteryLowVoltage2Notified: false,
         batteryDepletedNotified: false,
@@ -78,6 +82,7 @@ export function createDroneRecord(
         flightMode: 'AUTO',
         rcChannels: [1500, 1500, 1000, 1500, 1000, 1000, 1000, 1000],
         previousRcArmActive: null,
+        rcRearmBlocked: false,
         magnetGripper: {
             active: false,
             attachedObjectId: null
@@ -110,6 +115,7 @@ export function createDroneRecord(
 
 export function resetDroneRuntimeState(drone: DroneState) {
     drone.running = false;
+    drone.pendingLuaBoot = undefined;
     drone.luaHasEventCallback = false;
     drone.luaHandlesEnginesStarted = false;
     drone.luaHandlesPointReached = false;
@@ -121,7 +127,11 @@ export function resetDroneRuntimeState(drone: DroneState) {
     drone.gyro = { x: 0, y: 0, z: 0 };
     drone.battery = 100;
     drone.batteryVoltage = BATTERY_FULL_VOLTAGE;
+    drone.batteryCurrent = 0;
+    drone.batteryTerminalVoltage = BATTERY_FULL_VOLTAGE;
+    drone.escTemperature = 25;
     drone.batteryChargeMah = BATTERY_CAPACITY_MAH;
+    drone.batteryChargeEstimateErrorMah = 0;
     drone.batteryLowVoltage1Notified = false;
     drone.batteryLowVoltage2Notified = false;
     drone.batteryDepletedNotified = false;
@@ -137,12 +147,15 @@ export function resetDroneRuntimeState(drone: DroneState) {
     drone.leds = Array.from({ length: 29 }, () => ({ r: 0, g: 0, b: 0, w: 0 }));
     drone.rcChannels = [1500, 1500, 1000, 1500, 1000, 1000, 1000, 1000];
     drone.previousRcArmActive = null;
+    drone.rcRearmBlocked = false;
     drone.magnetGripper.active = false;
     drone.magnetGripper.attachedObjectId = null;
     drone.pendingLocalPoint = false;
     drone.pendingLocalPointSource = null;
     drone.pendingLocalPointTarget = null;
     drone.timedGoTo = null;
+    drone.verticalController = undefined;
+    drone.liftoffZ = null;
     drone.pointReachedFlag = false;
     drone.traceSampleAccumulator = 0;
     drone.printBubbleText = '';

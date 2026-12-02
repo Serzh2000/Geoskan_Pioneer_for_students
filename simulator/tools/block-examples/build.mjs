@@ -9,6 +9,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { program, resetVariables } from './dsl.mjs';
 import { examples } from './examples.mjs';
+import { writeClassicPractice } from './build-classic-practice.mjs';
 
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const outDir = path.join(projectRoot, 'examples-blocks');
@@ -30,4 +31,5 @@ for (const example of examples) {
 }
 fs.mkdirSync(path.dirname(expectPath), { recursive: true });
 fs.writeFileSync(expectPath, `${JSON.stringify(expectations, null, 2)}\n`, 'utf8');
+writeClassicPractice(projectRoot);
 console.log(`[block-examples] ${expectations.length} примеров -> ${outDir}`);

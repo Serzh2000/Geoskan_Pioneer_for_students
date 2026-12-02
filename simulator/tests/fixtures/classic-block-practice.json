@@ -1,0 +1,622 @@
+[
+  {
+    "file": "08_practice/practice_ground_battery.json",
+    "targets": [
+      "lua",
+      "python"
+    ],
+    "points": [],
+    "lands": false,
+    "seconds": 24,
+    "observe": [
+      "Батарея готова"
+    ]
+  },
+  {
+    "file": "08_practice/practice_ground_coordinates.json",
+    "targets": [
+      "lua",
+      "python"
+    ],
+    "points": [],
+    "lands": false,
+    "seconds": 24,
+    "observe": [
+      "Начало координат"
+    ]
+  },
+  {
+    "file": "08_practice/practice_countdown.json",
+    "targets": [
+      "lua",
+      "python"
+    ],
+    "points": [],
+    "lands": true,
+    "seconds": 24,
+    "observe": [
+      "Отсчёт 3",
+      "Отсчёт 2",
+      "Отсчёт 1"
+    ]
+  },
+  {
+    "file": "08_practice/practice_east_north.json",
+    "targets": [
+      "lua",
+      "python"
+    ],
+    "points": [
+      [
+        1,
+        0,
+        1
+      ],
+      [
+        1,
+        1,
+        1
+      ]
+    ],
+    "lands": true,
+    "seconds": 24,
+    "observe": [
+      "Первая ось",
+      "Вторая ось"
+    ]
+  },
+  {
+    "file": "08_practice/practice_negative_coordinates.json",
+    "targets": [
+      "lua",
+      "python"
+    ],
+    "points": [
+      [
+        -1,
+        -0.7,
+        0.8
+      ]
+    ],
+    "lands": true,
+    "seconds": 24,
+    "observe": [
+      "Обе координаты отрицательны"
+    ]
+  },
+  {
+    "file": "08_practice/practice_cruise_then_climb.json",
+    "targets": [
+      "lua",
+      "python"
+    ],
+    "points": [
+      [
+        0.8,
+        -0.4,
+        0.7
+      ],
+      [
+        0.8,
+        -0.4,
+        1.8
+      ]
+    ],
+    "lands": true,
+    "seconds": 24,
+    "observe": [
+      "Верхний эшелон"
+    ]
+  },
+  {
+    "file": "08_practice/practice_crossing_route.json",
+    "targets": [
+      "lua",
+      "python"
+    ],
+    "points": [
+      [
+        0.5,
+        0,
+        1
+      ],
+      [
+        0.5,
+        0.8,
+        1
+      ],
+      [
+        0.5,
+        0,
+        1
+      ],
+      [
+        -0.5,
+        0,
+        1
+      ]
+    ],
+    "lands": true,
+    "seconds": 24,
+    "observe": [
+      "Коридор пройден"
+    ]
+  },
+  {
+    "file": "08_practice/practice_facing_target.json",
+    "targets": [
+      "lua",
+      "python"
+    ],
+    "points": [
+      [
+        0.75,
+        0.2,
+        1
+      ]
+    ],
+    "lands": true,
+    "seconds": 24,
+    "observe": [
+      "Курс восточного поворота"
+    ]
+  },
+  {
+    "file": "08_practice/practice_distance_pythagoras.json",
+    "targets": [
+      "lua",
+      "python"
+    ],
+    "points": [
+      [
+        0.6,
+        0.8,
+        1
+      ]
+    ],
+    "lands": true,
+    "seconds": 24,
+    "observe": [
+      "Расстояние около метра"
+    ]
+  },
+  {
+    "file": "08_practice/practice_midpoint.json",
+    "targets": [
+      "lua",
+      "python"
+    ],
+    "points": [
+      [
+        0.5,
+        1,
+        0.9
+      ]
+    ],
+    "lands": true,
+    "seconds": 24,
+    "observe": [
+      "Середина маршрута"
+    ]
+  },
+  {
+    "file": "08_practice/practice_save_home.json",
+    "targets": [
+      "lua",
+      "python"
+    ],
+    "points": [
+      [
+        0.6,
+        0.9,
+        1
+      ],
+      [
+        0,
+        0,
+        0.8
+      ]
+    ],
+    "lands": true,
+    "seconds": 24,
+    "observe": [
+      "Возврат к своим координатам"
+    ]
+  },
+  {
+    "file": "08_practice/practice_list_route.json",
+    "targets": [
+      "lua",
+      "python"
+    ],
+    "points": [
+      [
+        0.3,
+        0.7,
+        0.75
+      ],
+      [
+        0.8,
+        0.7,
+        0.75
+      ],
+      [
+        0.8,
+        -0.3,
+        0.75
+      ]
+    ],
+    "lands": true,
+    "seconds": 24,
+    "observe": [
+      "Участок 1",
+      "Участок 2",
+      "Участок 3"
+    ]
+  },
+  {
+    "file": "08_practice/practice_lower_limit.json",
+    "targets": [
+      "lua",
+      "python"
+    ],
+    "points": [
+      [
+        0,
+        0.5,
+        0.65
+      ]
+    ],
+    "lands": true,
+    "seconds": 24,
+    "observe": [
+      "Высота поднята до минимума"
+    ]
+  },
+  {
+    "file": "08_practice/practice_flight_clock.json",
+    "targets": [
+      "lua",
+      "python"
+    ],
+    "points": [
+      [
+        0,
+        0,
+        0.8
+      ],
+      [
+        0.9,
+        0,
+        0.8
+      ]
+    ],
+    "lands": true,
+    "seconds": 24,
+    "observe": [
+      "Время перелёта измерено"
+    ]
+  },
+  {
+    "file": "08_practice/practice_range_pair.json",
+    "targets": [
+      "lua",
+      "python"
+    ],
+    "points": [
+      [
+        0,
+        0,
+        0.6
+      ],
+      [
+        0,
+        0,
+        1.4
+      ]
+    ],
+    "lands": true,
+    "seconds": 24,
+    "observe": [
+      "Дальность выросла"
+    ]
+  },
+  {
+    "file": "08_practice/practice_range_average.json",
+    "targets": [
+      "lua",
+      "python"
+    ],
+    "points": [
+      [
+        0,
+        0,
+        0.9
+      ]
+    ],
+    "lands": true,
+    "seconds": 24,
+    "observe": [
+      "Средняя дальность выше порога"
+    ]
+  },
+  {
+    "file": "08_practice/practice_position_difference.json",
+    "targets": [
+      "lua",
+      "python"
+    ],
+    "points": [
+      [
+        -0.5,
+        0,
+        0.8
+      ],
+      [
+        0.6,
+        0,
+        0.8
+      ]
+    ],
+    "lands": true,
+    "seconds": 24,
+    "observe": [
+      "Сдвиг больше 0,8 м"
+    ]
+  },
+  {
+    "file": "08_practice/practice_light_landing.json",
+    "targets": [
+      "lua",
+      "python"
+    ],
+    "points": [],
+    "lands": true,
+    "seconds": 24,
+    "observe": [
+      "Синий после посадки"
+    ],
+    "led": [
+      "255,0,0",
+      "0,255,0",
+      "0,0,255"
+    ]
+  },
+  {
+    "file": "08_practice/practice_one_led.json",
+    "targets": [
+      "lua",
+      "python"
+    ],
+    "points": [],
+    "lands": false,
+    "seconds": 24,
+    "observe": [
+      "Первый огонь включён"
+    ],
+    "led": [
+      "0,0,255",
+      "255,0,0"
+    ],
+    "extraLed": "led 1 0,0,255"
+  },
+  {
+    "file": "08_practice/practice_two_beacons.json",
+    "targets": [
+      "lua",
+      "python"
+    ],
+    "points": [
+      [
+        0.7,
+        0,
+        0.8
+      ],
+      [
+        -0.7,
+        0,
+        0.8
+      ]
+    ],
+    "lands": true,
+    "seconds": 24,
+    "observe": [
+      "Зоны показаны цветом"
+    ],
+    "led": [
+      "0,255,0",
+      "255,0,0"
+    ]
+  },
+  {
+    "file": "08_practice/practice_two_conditions.json",
+    "targets": [
+      "lua",
+      "python"
+    ],
+    "points": [
+      [
+        0.8,
+        0,
+        0.85
+      ]
+    ],
+    "lands": true,
+    "seconds": 24,
+    "observe": [
+      "Оба условия выполнены"
+    ]
+  },
+  {
+    "file": "08_practice/practice_separate_thresholds.json",
+    "targets": [
+      "lua",
+      "python"
+    ],
+    "points": [
+      [
+        0,
+        0,
+        1
+      ]
+    ],
+    "lands": true,
+    "seconds": 24,
+    "observe": [
+      "Средняя зона"
+    ]
+  },
+  {
+    "file": "08_practice/practice_barometer_ladder.json",
+    "targets": [
+      "lua"
+    ],
+    "points": [
+      [
+        0,
+        0,
+        0.8
+      ],
+      [
+        0,
+        0,
+        1.7
+      ]
+    ],
+    "lands": true,
+    "seconds": 24,
+    "observe": [
+      "Барометр подтвердил подъём"
+    ]
+  },
+  {
+    "file": "08_practice/practice_vertical_speed.json",
+    "targets": [
+      "lua"
+    ],
+    "points": [
+      [
+        0,
+        0,
+        1.3
+      ]
+    ],
+    "lands": true,
+    "seconds": 24,
+    "observe": [
+      "Подъём зафиксирован"
+    ]
+  },
+  {
+    "file": "08_practice/practice_acceleration_ground.json",
+    "targets": [
+      "lua"
+    ],
+    "points": [],
+    "lands": false,
+    "seconds": 24,
+    "observe": [
+      "Акселерометр видит g"
+    ]
+  },
+  {
+    "file": "08_practice/practice_arrival_counter.json",
+    "targets": [
+      "lua"
+    ],
+    "points": [
+      [
+        0.6,
+        0,
+        0.8
+      ],
+      [
+        0.6,
+        -0.6,
+        0.8
+      ]
+    ],
+    "lands": true,
+    "seconds": 24,
+    "observe": [
+      "Приняты два события прибытия"
+    ]
+  },
+  {
+    "file": "08_practice/practice_motors_event.json",
+    "targets": [
+      "lua"
+    ],
+    "points": [],
+    "lands": true,
+    "seconds": 24,
+    "observe": [
+      "Моторы запущены",
+      "Цикл завершён"
+    ],
+    "led": [
+      "0,255,0",
+      "0,0,0"
+    ]
+  },
+  {
+    "file": "08_practice/practice_timed_leg.json",
+    "targets": [
+      "lua"
+    ],
+    "points": [
+      [
+        0,
+        0,
+        0.9
+      ],
+      [
+        0.6,
+        0.2,
+        0.9
+      ]
+    ],
+    "lands": true,
+    "seconds": 24,
+    "observe": [
+      "Длительность участка измерена"
+    ]
+  },
+  {
+    "file": "08_practice/practice_optical_limit.json",
+    "targets": [
+      "lua"
+    ],
+    "points": [
+      [
+        0,
+        0,
+        0.8
+      ],
+      [
+        0,
+        0,
+        6.4
+      ]
+    ],
+    "lands": true,
+    "seconds": 60,
+    "observe": [
+      "Пол вне диапазона оптики"
+    ]
+  },
+  {
+    "file": "08_practice/practice_gnss_fix.json",
+    "targets": [
+      "lua"
+    ],
+    "points": [],
+    "lands": true,
+    "seconds": 24,
+    "observe": [
+      "До маршрута нет решения",
+      "ГНСС подтвердил координаты"
+    ],
+    "gps": true
+  }
+]

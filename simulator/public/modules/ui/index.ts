@@ -37,14 +37,14 @@ import { initWorkspaceView } from './workspace-view.js';
 import { initMobileEditorViewport } from './mobile-editor-viewport.js';
 import type { BuildingConfig, MarkerMapOptions, VehicleConfig } from '../environment/obstacles.js';
 import type { AddObjectOptions } from '../scene/objects/object-manager.js';
-import { currentScriptLanguage } from '../core/state.js';
+import type { DroneModelId, ExamplesSet } from '../core/drone-models.js';
 
 export interface UICallbacks {
     onEditorResize?: () => void;
     onRun: () => void;
     onStop: () => void;
     onRestart: () => void;
-    onFileSelect: (path: string) => void;
+    onFileSelect: (path: string, set: ExamplesSet, model: DroneModelId, signal?: AbortSignal) => Promise<void>;
     onLocalFileLoad: (name: string, content: string) => void;
     onSceneAction?: (type: string) => void;
     onSceneUpdate?: () => void;
@@ -151,5 +151,5 @@ export function initUI(callbacks: UICallbacks) {
     if (stopBtn) stopBtn.addEventListener('click', callbacks.onStop);
     if (restartBtn) restartBtn.addEventListener('click', callbacks.onRestart);
 
-    initFileControls(callbacks, currentScriptLanguage);
+    initFileControls(callbacks);
 }

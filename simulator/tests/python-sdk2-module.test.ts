@@ -4,16 +4,12 @@
  * (helpers/python/run_sdk2_module.py). Плюс: каждый публичный метод
  * настоящего pioneer_sdk2 0.11.0 есть в симуляторе и описан в справочнике.
  */
-import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { PIONEER_SDK2_PRELUDE } from '../public/modules/python/pioneer-sdk2-module.js';
 import { pythonSdk2ApiDocs } from '../public/modules/docs/python-sdk2-api-docs.js';
 import { MINI2_BOARD_CONFIG, RAZERO_BOARD_CONFIG } from '../public/modules/python/board-configs.js';
-import { findPython } from './helpers/python-sdk-harness.js';
-
-const RUNNER = path.join(process.cwd(), 'tests', 'helpers', 'python', 'run_sdk2_module.py');
+import { findPython, runSdk2Scenario as run } from './helpers/python-sdk-harness.js';
 
 /** Публичные методы класса Pioneer из pioneer_sdk2 0.11.0 (piosdk2.py). */
 const REAL_SDK2_PIONEER = [
@@ -38,22 +34,6 @@ const pioneerClassBody = (() => {
 
 const python = findPython();
 const pythonTest = python ? test : test.skip;
-
-/** Выполняет сценарий (корутина main) и возвращает строки вывода без журнала библиотеки. */
-function run(scenario: string): string[] {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pioneer-sdk2-'));
-    try {
-        fs.writeFileSync(path.join(dir, 'prelude.py'), PIONEER_SDK2_PRELUDE, 'utf8');
-        fs.writeFileSync(path.join(dir, 'scenario.py'), scenario, 'utf8');
-        const result = spawnSync(python!, [RUNNER, path.join(dir, 'prelude.py'), path.join(dir, 'scenario.py')], {
-            encoding: 'utf8', timeout: 60_000, env: { ...process.env, PYTHONIOENCODING: 'utf-8' }
-        });
-        if (result.status !== 0) throw new Error(`Python завершился с ошибкой:\n${result.stdout}\n${result.stderr}`);
-        return result.stdout.split(/\r?\n/).filter((line) => line.length > 0);
-    } finally {
-        fs.rmSync(dir, { recursive: true, force: true });
-    }
-}
 
 const PRE = `
 import json
@@ -96,6 +76,52 @@ describe('pioneer_sdk2: полнота относительно 0.11.0', () => {
 
 describe('pioneer_sdk2: поведение на настоящем Python', () => {
     if (!python) test('Python 3 не найден, тесты пропущены', () => undefined);
+
+    pythonTest('обороты всех моторов приходят из физики через мост', () => {
+        expect(run(`${PRE}
+    out(pioneer.get_motors_rpm())
+`)).toContain('OUT [1010.0, 1120.0, 1130.0, 1240.0]');
+    });
+
+    pythonTest('магнитометр читает независимый отсчёт из моста', () => {
+        expect(run(`${PRE}
+    out(pioneer.get_mag())
+`)).toContain('OUT (0.123, -0.013, -0.45)');
+    });
+
+    pythonTest('оптический поток возвращает собственную дальность при отсутствии лазерного отсчёта', () => {
+        expect(run(`${PRE}
+    js.pioneer_get_dist_sensor_data = lambda _id: None
+    js.pioneer_get_optical_flow = lambda _id: type("Flow", (), {"to_py": lambda self: [1.0, 2.0, 255]})()
+    js.pioneer_get_optical_range = lambda _id: 5.0
+    out(pioneer.get_dist_sensor_data(), pioneer.get_optical_data())
+`)).toContain('OUT None (1.0, 2.0, 5.0)');
+    });
+
+    pythonTest('синхронизирует полётные параметры борта и сохраняет локальные настройки экземпляра', () => {
+        const lines = run(`${PRE}
+    runtime = {"Flight_com_takeoffAlt": 0.4, "Flight_com_navSystem": 1.0, "Copter_man_rcMode0": 1.0}
+    js.pioneer2_get_param = lambda drone, key: runtime.get(key)
+    def set_runtime(drone, key, value):
+        if value <= 0:
+            return False
+        runtime[key] = value
+        return True
+    js.pioneer2_set_param = set_runtime
+    out("write", pioneer.set_param("Flight_com_takeoffAlt", 2.4), runtime["Flight_com_takeoffAlt"])
+    out("invalid", pioneer.set_param("Flight_com_takeoffAlt", -1.0), pioneer.get_param("Flight_com_takeoffAlt"))
+    out("board rc", pioneer.set_param("Copter_man_rcMode0", 6), runtime["Copter_man_rcMode0"], pioneer.get_param("Copter_man_rcMode0"))
+    second = P(logger=False)
+    out("second", second.get_param("Flight_com_takeoffAlt"), second.get_param("Copter_man_rcMode0"))
+    out("nav", pioneer.get_nav_system().name, pioneer.set_param("Flight_com_navSystem", 2))
+    runtime["Flight_com_navSystem"] = 2.0
+    out("new nav", pioneer.get_nav_system().name)
+`);
+        expect(lines.filter((line) => line.startsWith('OUT '))).toEqual([
+            'OUT write True 2.4', 'OUT invalid False 2.4', 'OUT board rc True 6.0 6.0',
+            'OUT second 2.4 6.0', 'OUT nav LPS False', 'OUT new nav OPT'
+        ]);
+    });
 
     pythonTest('Razero: board_config.json отключает Ranger и захват, go_to_local_point идёт по gtlp_version 1', () => {
         const lines = run(`${PRE}
@@ -182,6 +208,32 @@ describe('pioneer_sdk2: поведение на настоящем Python', () =
         expect(lines).toContain('OUT speed [1.0, 1.0, 0.0]');
     });
 
+    pythonTest('RC: SensorMux_rc включает виртуальные стики только в положениях LOITER', () => {
+        const lines = run(`${PRE}
+    runtime = {"Copter_man_rcMode0": 6.0, "Copter_man_rcMode1": 3.0, "Copter_man_rcMode2": 3.0,
+               "Copter_flyWithoutRc": 1.0, "SensorMux_rc": 0.0}
+    js.pioneer2_get_param = lambda drone, key: runtime.get(key)
+    def write(drone, key, value):
+        runtime[key] = value
+        return True
+    js.pioneer2_set_param = write
+    await pioneer.arm()
+    await pioneer.takeoff()
+    pioneer.send_rc_channels(channel_2=-1, channel_5=1)
+    out("mux off", len([c for c in calls if c[0] == "speed"]))
+    pioneer.set_param("SensorMux_rc", 2)
+    out("mux on", runtime["SensorMux_rc"])
+    pioneer.send_rc_channels(channel_2=-1, channel_5=0)
+    out("mission", len([c for c in calls if c[0] == "speed"]))
+    pioneer.send_rc_channels(channel_2=-1, channel_5=1)
+    pioneer.send_rc_channels(channel_2=-1, channel_5=2)
+    out("loiter", len([c for c in calls if c[0] == "speed"]))
+`);
+        expect(lines.filter((line) => line.startsWith('OUT '))).toEqual([
+            'OUT mux off 0', 'OUT mux on 2.0', 'OUT mission 0', 'OUT loiter 2'
+        ]);
+    });
+
     pythonTest('параметры: словарь грузится один раз, неизвестные - None и False, навигация закреплена', () => {
         const lines = run(`${PRE}
     pioneer.set_logger(True)
@@ -226,6 +278,24 @@ describe('pioneer_sdk2: поведение на настоящем Python', () =
             'OUT on land False', 'OUT armed RuntimeError', 'OUT in sky False', 'OUT in sky relative False']) {
             expect(lines).toContain(expected);
         }
+    });
+
+    pythonTest('GPS: подключённый виртуальный приёмник сохраняет форматы SDK2', () => {
+        expect(run(`${PRE}
+    js.pioneer2_get_param = lambda _id, key: 0 if key == "Flight_com_navSystem" else None
+    js.pioneer2_gps_has_fix = lambda _id: True
+    wrap = lambda value: type("Sample", (), {"to_py": lambda self: value})()
+    js.pioneer2_gps_position = lambda _id: wrap([59.9, 30.5, 6.4])
+    js.pioneer2_gps_velocity = lambda _id: wrap([2.0, 3.0, 1.0])
+    js.pioneer2_go_global = lambda _id, lat, lon, alt, yaw, relative: (lat, lon, alt, relative) == (0, 0, 6, True)
+    await pioneer.arm()
+    await pioneer.takeoff()
+    out(pioneer.go_to_global_point_relative(0, 0, 6, 0))
+    out(pioneer.get_nav_status_gps().name, pioneer.get_global_position_gps(),
+        pioneer.get_global_velocity_gps(), pioneer.get_satellites_count())
+`).filter(line => line.startsWith('OUT '))).toEqual([
+            'OUT True', 'OUT OK (59.9, 30.5, 6.4) (3.0, 2.0, 1.0) (8, 0)'
+        ]);
     });
 
     pythonTest('порядок команд как в piosdk2.py: команда прошлого этапа - False, следующего и чужого - RuntimeError', () => {

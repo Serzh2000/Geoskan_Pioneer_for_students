@@ -1,5 +1,6 @@
 import { DONE_LINE, type Sdk2Mission } from './sdk2-mission-kit.js';
 import { ROS_CALL, rosFlightProgram, rosGroundProgram } from './sdk2-ros2-kit.js';
+import { NAV_SYSTEM_NAMES } from './sdk2-grade.js';
 
 /**
  * Главы 14–17: ROS 2 внутри режима «Python · SDK2». Узел `ros_pioneer_node` (gs_core) запускает `rclpy.init()`,
@@ -175,7 +176,8 @@ def turn_to(angle):
         }),
         answers: ['90.0'], waitMs: 240000,
         check: (g) => {
-            g.basics(true).armOnce().takeoff().landing().route([[0, 1, 1], [-1, 1, 1], [-1, 0, 1], [0, 0, 1]]);
+            const height = g.takeoffDone?.pos?.z;
+            g.basics(true).armOnce().takeoff().landing().route([[0, 1, height], [-1, 1, height], [-1, 0, height], [0, 0, height]]);
             if (g.texts('Сторона').length !== 4) g.fail('Сторон не четыре', `Напечатано строк «Сторона» — ${g.texts('Сторона').length}.`, 'Печатайте номер стороны в цикле, по одной строке на сторону.');
         }
     },
@@ -493,7 +495,7 @@ node.create_timer(0.1, send_rc)
             '`board/get_param` (`GetParam`: `name`, `update`) возвращает `value` и `status`. `board/set_param` (`SetParam`: `name`, `value`) записывает параметр и отвечает `status`. Неизвестное имя даёт `status=False`.',
             'Параметр `Flight_com_takeoffAlt` — высота взлёта. Функция `read()` возвращает значение или `None`, если параметра нет.',
             'Вместо `___` впишите новое значение высоты взлёта: `0.8`.',
-            'Нажмите «Проверить полёт»: «Высота взлёта: 0.4», «Записали: True», «Теперь: 0.8», «Несуществующий: None». В конце программа возвращает 0.4.'
+            'Нажмите «Проверить полёт»: журнал покажет исходную высоту, запись 0.8, восстановление исходной высоты и None для неизвестного имени.'
         ],
         hint: 'Значение — обычное число с точкой: 0.8. Параметры автопилота числовые, вещественные.',
         outcome: 'Параметры автопилота читаются и записываются сервисами. Всегда возвращайте изменённое на место: параметры «липнут» к узлу.',
@@ -505,7 +507,7 @@ set_client = node.create_client(SetParam, '/geoscan/board/set_param')
 
 def read(name):
     response = call(get_client, GetParam.Request(name=name, update=False))
-    return round(response.value, 2) if response.status else None
+    return response.value if response.status else None
 
 
 def write(name, value):
@@ -513,19 +515,23 @@ def write(name, value):
 
 `,
             body: `NAME = 'Flight_com_takeoffAlt'
-print("Высота взлёта:", read(NAME))
-print("Записали:", write(NAME, ___))
-print("Теперь:", read(NAME))
+old = read(NAME)
+print("Высота взлёта:", old)
+try:
+    print("Записали:", write(NAME, ___))
+    print("Теперь:", read(NAME))
+finally:
+    write(NAME, old)
+print("Вернули:", read(NAME))
 print("Несуществующий:", read('No_such_param'))
-write(NAME, 0.4)    # вернуть как было`
+`
         }),
         answers: ['0.8'], waitMs: 30000,
         check: (g) => {
             g.basics(false).noArm();
-            g.expectText('Высота взлёта:', '0.4', 'Прочитайте параметр через board/get_param и напечатайте response.value.');
+            g.expectTakeoffParameterRoundTrip('ros2', ['Высота взлёта:', 'Теперь:', 'Вернули:']);
             g.expectText('Записали:', 'True', 'Запишите значение через board/set_param и напечатайте status.');
-            g.expectText('Теперь:', '0.8', 'После записи 0.8 повторное чтение должно вернуть 0.8.');
-            g.expectText('Несуществующий:', 'None', 'Для неизвестного имени get_param отвечает status=False: верните None.');
+            g.expectParameterPrint('Несуществующий:', g.parameterEvents('No_such_param', 'ros2')[0], 'Для неизвестного имени get_param отвечает status=False: верните None.');
         }
     },
     {
@@ -533,9 +539,9 @@ write(NAME, 0.4)    # вернуть как было`
         goal: 'Сменить систему навигации сервисом `navigation/set_system` на земле и убедиться, что в воздухе Мини 2 это запрещает.',
         steps: [
             '`navigation/get_system` возвращает текущую систему (`GPS`, `LPS`, `OPT`), `navigation/set_system` меняет её: систему нужно менять именно им, а не через `set_param`. На Мини 2 параметр узла `nav_system_change_in_flight` равен `false`, поэтому в полёте смена отклоняется.',
-            'Программа читает систему, на земле переключает её на `OPT` (успех), возвращает `LPS`, взлетает и пробует переключить снова — теперь отказ. Напечатайте, как всё прошло.',
-            'Вместо `___` впишите название системы, на которую переключаемся на земле: `OPT`.',
-            'Нажмите «Проверить полёт»: «Сейчас: LPS», «На земле: готово», «В воздухе: отказ». Дрон взлетает и садится.'
+            'Прочитайте текущую систему, на земле переключитесь на другую и верните прочитанную систему перед взлётом. В воздухе повторите попытку смены.',
+            'Вместо `___` впишите `OPT`. Если OPT уже выбран, программа проверит переключение на LPS.',
+            'Нажмите «Проверить полёт»: журнал покажет исходную систему, «На земле: готово» и «В воздухе: отказ».'
         ],
         hint: 'Допустимые значения — строки GPS, LPS и OPT, заглавными буквами. Для пробы подойдёт OPT: оптический поток.',
         outcome: 'Одни параметры борта можно менять когда угодно, другие — только на земле. Об отказе вы узнаёте из ответа сервиса, а не по исключению.',
@@ -553,16 +559,30 @@ def switch(name):
     return call(set_system, SetNavigationSystem.Request(navigation=name)).status
 
 `,
-            pre: `print("Сейчас:", current())
-print("На земле:", "готово" if switch('___') else "отказ")
-switch('LPS')    # вернуть как было
+            pre: `old = current()
+print("Сейчас:", old)
+preferred = '___'
+other = 'LPS' if old == preferred else preferred
+try:
+    print("На земле:", "готово" if switch(other) else "отказ")
+finally:
+    switch(old)
 `,
-            body: 'print("В воздухе:", "готово" if switch(\'OPT\') else "отказ")\nspin_for(1.0)'
+            body: 'print("В воздухе:", "готово" if switch(other) else "отказ")\nspin_for(1.0)'
         }),
         answers: ['OPT'], waitMs: 90000,
         check: (g) => {
             g.basics(true).armOnce().takeoff().landing();
-            g.order(['Сейчас: LPS', 'На земле: готово', 'В воздухе: отказ'], 'Переключайте систему сервисом set_system: на земле он готов, в воздухе отказывает.');
+            const key = 'Flight_com_navSystem';
+            const [initial] = g.parameterEvents('navigation/get_system', 'ros2');
+            g.expectParameterPrint('Сейчас:', initial, 'Выведите систему из ответа navigation/get_system.', NAV_SYSTEM_NAMES);
+            g.order(['На земле: готово', 'В воздухе: отказ'], 'Переключайте систему сервисом set_system: на земле он готов, в воздухе отказывает.');
+            const [ground, restore, airborne] = g.parameterEvents(key, 'ros2', 'param-write');
+            const other = initial?.value === 2 ? 1 : 2;
+            if (!initial || !ground?.accepted || ground.value !== other || !restore?.accepted || restore.value !== initial.value
+                || !airborne || airborne.accepted || airborne.value !== other) {
+                g.fail('Смена системы не подтверждена', 'Ожидались смена на земле, возврат исходной системы и отказ в воздухе.', 'Вызовите navigation/set_system для всех трёх действий.');
+            }
         }
     },
     {

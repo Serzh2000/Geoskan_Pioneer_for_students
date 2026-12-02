@@ -185,11 +185,14 @@ describe('Lua flight with the simulator bridge and timer scheduler', () => {
         `);
         let movedAt: number | null = null;
         let reachedAt: number | null = null;
+        let takeoffHeight: number | null = null;
         for (let tick = 0; tick < 120 * 40 && reachedAt === null; tick += 1) {
             updatePhysics(1 / 120);
+            if (takeoffHeight === null && drone.fsmState === 'FLYING_HOVER') takeoffHeight = drone.pos.z;
             if (movedAt === null && drone.fsmState === 'FLYING_MOVING') movedAt = drone.current_time;
             if (movedAt !== null && drone.fsmState === 'FLYING_HOVER') reachedAt = drone.current_time;
         }
+        expect(takeoffHeight).toBeCloseTo(0.4, 1);
         expect(movedAt).not.toBeNull();
         expect(reachedAt).not.toBeNull();
         // Point reached fires inside a small radius, so a slow flight ends a bit early.

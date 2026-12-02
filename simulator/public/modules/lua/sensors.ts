@@ -1,10 +1,14 @@
 import * as fengari from 'fengari-web';
-import { getDroneFromLua, simSettings } from '../core/state.js';
-import { getAutopilotRuntimeConfig } from '../autopilot/params-runtime.js';
-import { measureSurfaceBelow, readOpticalFlow } from '../sensors/downward.js';
+import { readAttitude } from '../sensors/attitude.js';
+import { getDroneFromLua } from '../core/state.js';
+import { readActiveRcChannels } from '../autopilot/rc-input.js';
+import { readOpticalFlow } from '../sensors/downward.js';
+import { readDownwardRangefinder } from '../sensors/rangefinder.js';
+import { readBarometer } from '../sensors/barometer.js';
 import { recordLearningEvent } from '../core/learning-journal.js';
+import { hasTeachingGnssFix, markAltitudeObservation, readTeachingGnssPosition } from '../sensors/teaching-navigation.js';
 
-export const sensors_pos = function(L: any) {
+export const sensors_pos = function(L: unknown) {
     const simState = getDroneFromLua(L);
     recordLearningEvent(simState.id, { kind: 'position', time: simState.current_time, pos: { ...simState.pos }, yaw: simState.orientation.yaw });
     fengari.lua.lua_pushnumber(L, simState.pos.x);
@@ -13,7 +17,7 @@ export const sensors_pos = function(L: any) {
     return 3;
 };
 
-export const sensors_vel = function(L: any) {
+export const sensors_vel = function(L: unknown) {
     const simState = getDroneFromLua(L);
     fengari.lua.lua_pushnumber(L, simState.vel.x);
     fengari.lua.lua_pushnumber(L, simState.vel.y);
@@ -21,7 +25,7 @@ export const sensors_vel = function(L: any) {
     return 3;
 };
 
-export const sensors_accel = function(L: any) {
+export const sensors_accel = function(L: unknown) {
     const simState = getDroneFromLua(L);
     fengari.lua.lua_pushnumber(L, simState.accel.x);
     fengari.lua.lua_pushnumber(L, simState.accel.y);
@@ -29,7 +33,7 @@ export const sensors_accel = function(L: any) {
     return 3;
 };
 
-export const sensors_gyro = function(L: any) {
+export const sensors_gyro = function(L: unknown) {
     const simState = getDroneFromLua(L);
     fengari.lua.lua_pushnumber(L, simState.gyro.x);
     fengari.lua.lua_pushnumber(L, simState.gyro.y);
@@ -37,57 +41,74 @@ export const sensors_gyro = function(L: any) {
     return 3;
 };
 
-export const sensors_orientation = function(L: any) {
-    const simState = getDroneFromLua(L);
-    fengari.lua.lua_pushnumber(L, simState.orientation.roll);
-    fengari.lua.lua_pushnumber(L, simState.orientation.pitch);
-    fengari.lua.lua_pushnumber(L, simState.orientation.yaw);
+export const sensors_orientation = function(L: unknown) {
+    const attitude = readAttitude(getDroneFromLua(L));
+    fengari.lua.lua_pushnumber(L, attitude.roll);
+    fengari.lua.lua_pushnumber(L, attitude.pitch);
+    fengari.lua.lua_pushnumber(L, attitude.yaw);
     return 3;
 };
 
 // Sensors.lpsYaw() из официального API: курс в системе позиционирования. В
 // симуляторе это тот же курс, что задаёт ap.updateYaw, — в радианах.
-export const sensors_lpsYaw = function(L: any) {
+export const sensors_lpsYaw = function(L: unknown) {
     fengari.lua.lua_pushnumber(L, getDroneFromLua(L).orientation.yaw);
     return 1;
 };
 
-// Sensors.altitude() — высота по барометру, в метрах. Барометр меряет высоту
-// над точкой включения, а не до ближайшей поверхности, как дальномер: над
-// крышей дальномер покажет мало, барометр — сколько пролетели вверх.
-export const sensors_altitude = function(L: any) {
-    fengari.lua.lua_pushnumber(L, getDroneFromLua(L).pos.z);
+// The simulated barometer uses the scene's vertical datum and measures in meters.
+export const sensors_altitude = function(L: unknown) {
+    const drone = getDroneFromLua(L);
+    markAltitudeObservation(drone, 'barometer');
+    fengari.lua.lua_pushnumber(L, readBarometer(drone));
     return 1;
 };
 
-// Distance to whatever is straight below - ground, a roof, a moving train.
-function rangeBelow(simState: any) {
-    const minHeight = getAutopilotRuntimeConfig().sensors.altMinHeight;
-    const range = measureSurfaceBelow(simState.pos).range;
-    return range >= minHeight ? range : 0;
-}
+export const sensors_gnssFix = function(L: unknown) {
+    fengari.lua.lua_pushboolean(L, hasTeachingGnssFix(getDroneFromLua(L)));
+    return 1;
+};
 
-export const sensors_range = function(L: any) {
+/** Teaching extension: WGS 84 angles in degrees and the map altitude in meters. */
+export const sensors_gnssPosition = function(L: unknown) {
     const drone = getDroneFromLua(L);
-    const value = rangeBelow(drone);
+    const position = readTeachingGnssPosition(drone);
+    if (!position) {
+        fengari.lua.lua_pushnil(L);
+        return 1;
+    }
+    markAltitudeObservation(drone, 'gnss');
+    recordLearningEvent(drone.id, { kind: 'gps-position', time: drone.current_time, gps: position, pos: { ...drone.pos } });
+    for (const coordinate of position) fengari.lua.lua_pushnumber(L, coordinate);
+    return 3;
+};
+
+export const sensors_range = function(L: unknown) {
+    const drone = getDroneFromLua(L);
+    const reading = readDownwardRangefinder(drone);
+    markAltitudeObservation(drone, 'laser');
+    const value = reading.meters ?? 0;
     recordLearningEvent(drone.id, { kind: 'range', time: drone.current_time, value, pos: { ...drone.pos } });
     fengari.lua.lua_pushnumber(L, value);
     return 1;
 };
 
-export const sensors_battery = function(L: any) {
+export const sensors_battery = function(L: unknown) {
     const simState = getDroneFromLua(L);
     fengari.lua.lua_pushnumber(L, simState.batteryVoltage);
     return 1;
 };
 
-export const sensors_tof = function(L: any) {
-    fengari.lua.lua_pushnumber(L, rangeBelow(getDroneFromLua(L)) * 1000);
+export const sensors_tof = function(L: unknown) {
+    const drone = getDroneFromLua(L);
+    const reading = readDownwardRangefinder(drone);
+    markAltitudeObservation(drone, 'laser');
+    fengari.lua.lua_pushnumber(L, (reading.meters ?? 0) * 1000);
     return 1;
 };
 
 /** flowX, flowY (rad/s, body frame), quality 0..255 - see sensors/downward.ts. */
-export const sensors_opticalFlow = function(L: any) {
+export const sensors_opticalFlow = function(L: unknown) {
     const reading = readOpticalFlow(getDroneFromLua(L));
     fengari.lua.lua_pushnumber(L, reading.flowX);
     fengari.lua.lua_pushnumber(L, reading.flowY);
@@ -99,16 +120,16 @@ function normalizeRcPwmToUnit(channel: number, neutral = 1500) {
     return Math.max(-1, Math.min(1, (channel - neutral) / 500));
 }
 
-export const sensors_rc = function(L: any) {
+export const sensors_rc = function(L: unknown) {
     const simState = getDroneFromLua(L);
-    if (!simSettings.gamepadConnected) {
+    const channels = readActiveRcChannels(simState);
+    if (!channels) {
         for (let i = 0; i < 8; i += 1) {
             fengari.lua.lua_pushnumber(L, 0);
         }
         return 8;
     }
 
-    const channels = simState.rcChannels ?? [];
     const getChannel = (idx: number, fallback: number) => {
         const value = channels[idx];
         return typeof value === 'number' ? value : fallback;

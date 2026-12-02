@@ -1,10 +1,14 @@
-import { simSettings, ensureDronePythonConnectionSettings } from '../core/state.js';
+import { drones, ensureDronePythonConnectionSettings } from '../core/state.js';
+import { writeVirtualRcFrame } from '../autopilot/rc-input.js';
 import { recordLearningEvent } from '../core/learning-journal.js';
+import { scriptRunToken } from '../core/script-runs.js';
+import { failScriptRun } from '../core/script-failure.js';
 import { setDroneCameraView } from './pioneer-js-bridge-camera-render.js';
-import { getAutopilotRuntimeConfig } from '../autopilot/params-runtime.js';
-import { measureSurfaceBelow, readOpticalFlow } from '../sensors/downward.js';
+import { readOpticalFlow } from '../sensors/downward.js';
+import { readDownwardRangefinder } from '../sensors/rangefinder.js';
+import { markAltitudeObservation } from '../sensors/teaching-navigation.js';
 import { vehicleGetState, vehicleSetSpeed, vehicleStart, vehicleStop } from '../vehicles/api.js';
-import { beginEventCallbackPhase } from '../autopilot/fsm-runtime.js';
+import { beginEventCallbackPhase, isAutopilotFailsafeActive } from '../autopilot/fsm-runtime.js';
 import { bodyPlanarToWorld } from '../physics/frames.js';
 import {
     applyGoToLocalPointRequest,
@@ -21,6 +25,7 @@ import { beginDisarmedFall, AIRBORNE_ALTITUDE_EPSILON } from '../physics/events.
 import { triggerLuaCallback } from '../lua/index.js';
 import { shouldDispatchLuaEvent } from '../lua/mission-guard.js';
 import { runLuaScript, stopLuaScript } from '../lua/runtime.js';
+import { rebootSimulatedBoard } from '../lua/board-boot.js';
 import {
     cancelledRuns,
     getDroneOrDefault,
@@ -41,7 +46,7 @@ import { installSdk2RuntimeAPI } from './pioneer-sdk2-bridge.js';
 import { installRknnRuntimeAPI } from './pioneer-rknn-bridge.js';
 import { installRos2RuntimeAPI } from './pioneer-ros2-bridge.js';
 import { installSwarmRuntimeAPI } from './pioneer-swarm-bridge.js';
-import { droneModelProfile } from '../core/drone-models.js';
+import { droneModelProfile, supportsLanguage } from '../core/drone-models.js';
 
 // Python scripts run synchronously between asyncio yields, same as a Lua chunk between
 // coroutine resumes, so a malformed numeric argument must not become NaN and silently
@@ -185,6 +190,9 @@ export function installJsRuntimeAPI() {
     w.pioneer_set_manual_speed = (id: string, vx: unknown, vy: unknown, vz: unknown, yaw_rate: unknown) => {
         if (w.py_is_cancelled(id)) throw new Error('PYTHON_CANCELLED');
         const d = getDroneOrDefault(id);
+        if (d.fsmState === 'IDLE' || d.fsmState === 'PREFLIGHT' || d.fsmState === 'LANDING_PROCESS' || isAutopilotFailsafeActive(d)) {
+            return false;
+        }
         const now = performance.now();
         const last = lastManualSpeedUpdateMs[id];
         const dt = last ? Math.min(0.1, (now - last) / 1000) : 0.05;
@@ -194,10 +202,6 @@ export function installJsRuntimeAPI() {
         const vyn = toFiniteNumber(vy, 0);
         const vzn = toFiniteNumber(vz, 0);
         const yrn = toFiniteNumber(yaw_rate, 0);
-
-        if (d.fsmState === 'IDLE' || d.fsmState === 'PREFLIGHT') {
-            return false;
-        }
 
         setDroneFsmState(d, isDroneMovingState(d) ? 'FLYING_MOVING' : 'FLYING_HOVER');
         d.pendingLocalPoint = false;
@@ -235,11 +239,16 @@ export function installJsRuntimeAPI() {
     w.pioneer_get_dist_sensor_data = (id: string) => {
         if (w.py_is_cancelled(id)) throw new Error('PYTHON_CANCELLED');
         const d = getDroneOrDefault(id);
-        const minHeight = getAutopilotRuntimeConfig().sensors.altMinHeight;
-        // Distance to whatever is straight below - ground, a roof, a moving train.
-        const range = measureSurfaceBelow(d.pos).range;
-        recordLearningEvent(id, { kind: 'range', time: d.current_time, value: range >= minHeight ? range : 0, pos: { ...d.pos } });
-        return range >= minHeight ? range : 0;
+        const { meters } = readDownwardRangefinder(d);
+        markAltitudeObservation(d, 'laser');
+        recordLearningEvent(id, { kind: 'range', time: d.current_time, value: meters ?? 0, pos: { ...d.pos } });
+        return meters;
+    };
+
+    w.pioneer_get_optical_range = (id: string) => {
+        if (w.py_is_cancelled(id)) throw new Error('PYTHON_CANCELLED');
+        const reading = readOpticalFlow(getDroneOrDefault(id));
+        return reading.quality > 0 ? reading.range : null;
     };
 
     w.pioneer_get_optical_flow = (id: string) => {
@@ -333,32 +342,31 @@ export function installJsRuntimeAPI() {
         channel_8: unknown
     ) => {
         if (w.py_is_cancelled(id)) throw new Error('PYTHON_CANCELLED');
-        const d = getDroneOrDefault(id);
+        const d = drones[id];
+        if (!d) return false;
         const nextValues = [channel_1, channel_2, channel_3, channel_4, channel_5, channel_6, channel_7, channel_8];
-        for (let i = 0; i < nextValues.length; i += 1) {
-            const raw = Number(nextValues[i]);
-            if (!Number.isFinite(raw) || raw === 0xFF) continue;
-            d.rcChannels[i] = Math.max(1000, Math.min(2000, raw));
-        }
-        // Python RC examples should drive the same manual-flight path as a connected transmitter.
-        simSettings.gamepadConnected = true;
+        writeVirtualRcFrame(d, nextValues);
         return true;
     };
 
     w.pioneer_lua_script_control = (id: string, command: unknown) => {
         if (w.py_is_cancelled(id)) throw new Error('PYTHON_CANCELLED');
         const droneId = String(id || w.SIM_DRONE_ID || '');
-        const drone = getDroneOrDefault(droneId);
+        const drone = drones[droneId];
+        if (!drone || !supportsLanguage(drone.model, 'lua')) return false;
         const action = String(command ?? '').trim().toLowerCase();
         if (action === 'start') {
-            if (!drone?.script) return false;
-            drone.running = true;
-            runLuaScript(drone.id, drone.script);
-            return true;
+            if (!drone.uploadedLuaScript?.trim()) return false;
+            try {
+                runLuaScript(drone.id, drone.uploadedLuaScript);
+                return Boolean(scriptRunToken(drone, 'lua'));
+            } catch (error) {
+                failScriptRun(drone, 'lua', error);
+                return false;
+            }
         }
         if (action === 'stop') {
             stopLuaScript(drone.id);
-            drone.running = false;
             return true;
         }
         return false;
@@ -367,8 +375,16 @@ export function installJsRuntimeAPI() {
     // pioneer_sdk.lua_script_upload(): скрипт записывается в память дрона; запускает его lua_script_control('Start').
     w.pioneer_lua_script_upload = (id: string, source: unknown) => {
         if (w.py_is_cancelled(id)) throw new Error('PYTHON_CANCELLED');
-        getDroneOrDefault(id).script = String(source ?? '');
+        const drone = drones[id];
+        if (!drone || !supportsLanguage(drone.model, 'lua')) return false;
+        drone.uploadedLuaScript = String(source ?? '');
         return true;
+    };
+
+    w.pioneer_reboot_board = (id: string) => {
+        if (w.py_is_cancelled(id)) throw new Error('PYTHON_CANCELLED');
+        const drone = drones[id];
+        return !!drone && rebootSimulatedBoard(drone);
     };
 
     w.pioneer_close_connection = (id: string) => {

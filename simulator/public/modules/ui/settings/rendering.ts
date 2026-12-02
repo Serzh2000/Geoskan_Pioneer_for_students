@@ -1,4 +1,5 @@
-import { simSettings, type AuxChannelRange, type GamepadInputRef } from '../../core/state.js';
+import { currentDroneId, simSettings, type AuxChannelRange, type GamepadInputRef } from '../../core/state.js';
+import { rcModeForSlot, rcSlotForChannel } from '../../autopilot/rc-modes.js';
 import { ALL_CHANNELS, CALIBRATION_DURATION_MS, PRIMARY_CHANNELS, clamp } from './constants.js';
 import type { SettingsDomRefs } from './dom.js';
 import type { SettingsRuntimeState, AutoStatusMode } from './runtime-state.js';
@@ -133,6 +134,9 @@ export function renderModeMeta(
     }
 
     const positions = getModePositions();
+    const slot = rcSlotForChannel(liveValue);
+    const assignment = slot && rcModeForSlot(slot, currentDroneId);
+    const mode = assignment ? ` · ${assignment.name}${assignment.mode ? '' : ' недоступен, режим не переключён'}` : '';
     if (positions.length === 0) {
         setTextIfChanged(dom.modeMetaEl, '\u0412\u043e \u0432\u0440\u0435\u043c\u044f \u043a\u0430\u043b\u0438\u0431\u0440\u043e\u0432\u043a\u0438 \u043f\u0435\u0440\u0435\u043a\u043b\u044e\u0447\u0438\u0442\u0435 \u0432\u0441\u0435 \u043f\u043e\u043b\u043e\u0436\u0435\u043d\u0438\u044f \u0442\u0443\u043c\u0431\u043b\u0435\u0440\u0430.');
         return;
@@ -142,7 +146,7 @@ export function renderModeMeta(
     const description = positions
         .map((position, index) => `${labels[index] ?? `P${index + 1}`}: ${position.centerRc}`)
         .join(' | ');
-    setTextIfChanged(dom.modeMetaEl, `\u041f\u043e\u043b\u043e\u0436\u0435\u043d\u0438\u0439: ${positions.length}. ${description}. LIVE ${liveValue}.`);
+    setTextIfChanged(dom.modeMetaEl, `\u041f\u043e\u043b\u043e\u0436\u0435\u043d\u0438\u0439: ${positions.length}. ${description}. LIVE ${liveValue}${mode}.`);
 }
 
 export function updateBar(dom: SettingsDomRefs, key: PrimaryChannelKey, value: number): void {

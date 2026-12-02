@@ -90,7 +90,9 @@ export function attachAutopilotParamsEvents(args: AttachAutopilotParamsEventsArg
             const filter = (element as HTMLElement).dataset.filter as FilterMode | undefined;
             if (!filter) return;
             args.setActiveFilter(filter);
+            if (filter !== 'all') args.setGroup(null);
             args.render();
+            scrollMainToTop();
         });
     });
 
@@ -107,7 +109,7 @@ export function attachAutopilotParamsEvents(args: AttachAutopilotParamsEventsArg
         if (result.ok) {
             args.drafts.delete(key);
             args.setSourceDirty(true);
-            args.setFlash({ kind: 'success', text: `Параметр ${key} успешно применен.` });
+            args.setFlash({ kind: 'success', text: `${key} сохранён в профиле. Дрон получит новое значение при следующем запуске программы.` });
         } else {
             args.drafts.set(key, { value: raw, error: result.error || 'Некорректное значение.' });
             args.setFlash({ kind: 'error', text: `Параметр ${key} не применен: ${result.error}` });

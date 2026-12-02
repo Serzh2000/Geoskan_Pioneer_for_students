@@ -10,7 +10,7 @@ import {
     js_diag_record_api_call
 } from './diagnostics.js';
 import { ap_push, ap_goToPoint, ap_goToLocalPoint, ap_updateYaw } from './autopilot.js';
-import { sensors_pos, sensors_vel, sensors_accel, sensors_gyro, sensors_orientation, sensors_range, sensors_battery, sensors_tof, sensors_rc, sensors_opticalFlow, sensors_lpsYaw, sensors_altitude } from './sensors.js';
+import { sensors_pos, sensors_vel, sensors_accel, sensors_gyro, sensors_orientation, sensors_range, sensors_battery, sensors_tof, sensors_rc, sensors_opticalFlow, sensors_lpsYaw, sensors_altitude, sensors_gnssFix, sensors_gnssPosition } from './sensors.js';
 import { mailbox_connect, mailbox_hasMessages, mailbox_myHullNumber, mailbox_receive, mailbox_send, mailbox_setHullNumber } from './mailbox.js';
 import { vehicle_setSpeed, vehicle_start, vehicle_state, vehicle_stop } from './vehicles.js';
 import { timer_callLater, timer_new, sys_time, sys_deltaTime, js_sleep } from './timers.js';
@@ -18,6 +18,7 @@ import { camera_requestMakeShot, camera_checkRequestShot, camera_requestRecordSt
 import { ledbar_fromHSV, js_init_leds, js_ledbar_set } from './leds.js';
 import { getLuaMissingGlobalConstantError } from './api-constants.js';
 import { LUA_SETUP_SCRIPT } from './setup-script.js';
+import { getAutopilotRuntimeConfig } from '../autopilot/params-runtime.js';
 
 export function extractLuaSyntaxLine(errorMsg: string): number | null {
     const match = errorMsg.match(/:(\d+):/);
@@ -68,6 +69,8 @@ function registerLuaBridgeFunctions(luaState: any) {
     lua.lua_register(luaState, 'js_sensors_opticalFlow', sensors_opticalFlow);
     lua.lua_register(luaState, 'js_sensors_lpsYaw', sensors_lpsYaw);
     lua.lua_register(luaState, 'js_sensors_altitude', sensors_altitude);
+    lua.lua_register(luaState, 'js_sensors_gnssFix', sensors_gnssFix);
+    lua.lua_register(luaState, 'js_sensors_gnssPosition', sensors_gnssPosition);
     lua.lua_register(luaState, 'js_vehicle_start', vehicle_start);
     lua.lua_register(luaState, 'js_vehicle_stop', vehicle_stop);
     lua.lua_register(luaState, 'js_vehicle_setSpeed', vehicle_setSpeed);
@@ -115,7 +118,13 @@ export function setupLuaBridgeForDrone(id: string) {
     lua.lua_pushstring(luaState, fengari.to_luastring(id));
     lua.lua_setglobal(luaState, fengari.to_luastring('__DRONE_ID__'));
 
-    const res = lauxlib.luaL_dostring(luaState, fengari.to_luastring(LUA_SETUP_SCRIPT));
+    const modules = getAutopilotRuntimeConfig(id).lua;
+    const globals = { math: modules.math, table: modules.table, string: modules.string, Gpio: modules.gpio, Uart: modules.uart, Spi: modules.spi };
+    const profileScript = Object.entries(globals).filter(([, enabled]) => !enabled).map(([name]) =>
+        `rawset(_G, "${name}", nil); package.loaded["${name}"] = nil`
+    );
+    if (!modules.string) profileScript.push('getmetatable("").__index = nil');
+    const res = lauxlib.luaL_dostring(luaState, fengari.to_luastring([LUA_SETUP_SCRIPT, ...profileScript].join('\n')));
     if (res !== 0) {
         const errVal = lua.lua_tostring(luaState, -1);
         console.error(`[Lua Bridge] Failed to setup environment for ${id}:`, luaToStr(errVal, luaState));

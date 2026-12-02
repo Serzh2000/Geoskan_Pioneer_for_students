@@ -32,6 +32,7 @@ const NUMBER_SHADOWS: Record<string, Record<string, number>> = {
     pioneer_set_manual_speed_body: { VX: 0, VY: 0, VZ: 0, YAW_RATE: 0 },
     pioneer_go_to_yaw: { X: 1, Y: 0, Z: 1, YAW: 90 },
     pioneer_go_to_time: { X: 1, Y: 0, Z: 1, TIME: 5 },
+    pioneer_go_to_gnss: { LATITUDE: 599022198, LONGITUDE: 305012524, Z: 1.3 },
     pioneer_go_to_body: { X: 1, Y: 0, Z: 0 },
     pioneer_every: { SECONDS: 0.1 },
     pioneer_after: { SECONDS: 1 },

@@ -1,0 +1,60 @@
+<xml xmlns="https://developers.google.com/blockly/xml">
+  <project name="05_grab_sequence" />
+  <variables />
+  <block type="start_block" deletable="false" movable="false" x="10" y="10">
+    <next>
+      <block type="grab_open">
+        <value name="SPEED">
+          <block type="math_number">
+            <field name="NUM">30</field>
+          </block>
+        </value>
+        <next>
+          <block type="sleep">
+            <value name="NAME">
+              <block type="math_number">
+                <field name="NUM">0.3</field>
+              </block>
+            </value>
+            <next>
+              <block type="grab_close">
+                <value name="SPEED">
+                  <block type="math_number">
+                    <field name="NUM">55</field>
+                  </block>
+                </value>
+                <next>
+                  <block type="sleep">
+                    <value name="NAME">
+                      <block type="math_number">
+                        <field name="NUM">0.3</field>
+                      </block>
+                    </value>
+                    <next>
+                      <block type="grab_open">
+                        <value name="SPEED">
+                          <block type="math_number">
+                            <field name="NUM">20</field>
+                          </block>
+                        </value>
+                        <next>
+                          <block type="text_print">
+                            <value name="TEXT">
+                              <block type="text">
+                                <field name="TEXT">Захват оставлен открытым</field>
+                              </block>
+                            </value>
+                          </block>
+                        </next>
+                      </block>
+                    </next>
+                  </block>
+                </next>
+              </block>
+            </next>
+          </block>
+        </next>
+      </block>
+    </next>
+  </block>
+</xml>

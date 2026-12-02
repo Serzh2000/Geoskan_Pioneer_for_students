@@ -3,11 +3,12 @@ import { log } from '../shared/logging/logger.js';
 import { luaToStr } from './utils.js';
 import { drones } from '../core/state.js';
 import { failScriptRun } from '../core/script-failure.js';
+import { canRunLua } from '../core/script-runs.js';
 import { createLuaRuntimeFailureError, rememberLuaErrorStack, setLuaExecutionPhase } from './diagnostics.js';
 
 export function runCoroutine(L: any, T: any, nresults: any, id: string, phase: string = 'main chunk') {
     const drone = drones[id];
-    if (!drone || !drone.running || !drone.luaState) return;
+    if (!drone || !drone.running || !canRunLua(drone)) return;
 
     const lua = fengari.lua;
     let status;

@@ -1,0 +1,319 @@
+{
+  "blocks": {
+    "languageVersion": 0,
+    "blocks": [
+      {
+        "type": "pioneer_start",
+        "x": 24,
+        "y": 24,
+        "next": {
+          "block": {
+            "type": "controls_if",
+            "extraState": {
+              "elseIfCount": 0,
+              "hasElse": false
+            },
+            "inputs": {
+              "IF0": {
+                "block": {
+                  "type": "logic_negate",
+                  "inputs": {
+                    "BOOL": {
+                      "block": {
+                        "type": "pioneer_gnss_fix"
+                      }
+                    }
+                  }
+                }
+              },
+              "DO0": {
+                "block": {
+                  "type": "text_print",
+                  "inputs": {
+                    "TEXT": {
+                      "block": {
+                        "type": "text",
+                        "fields": {
+                          "TEXT": "До маршрута нет решения"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "next": {
+              "block": {
+                "type": "pioneer_preflight",
+                "next": {
+                  "block": {
+                    "type": "pioneer_takeoff",
+                    "next": {
+                      "block": {
+                        "type": "pioneer_go_to_gnss",
+                        "inputs": {
+                          "LATITUDE": {
+                            "block": {
+                              "type": "math_number",
+                              "fields": {
+                                "NUM": 599022198
+                              }
+                            }
+                          },
+                          "LONGITUDE": {
+                            "block": {
+                              "type": "math_number",
+                              "fields": {
+                                "NUM": 305012524
+                              }
+                            }
+                          },
+                          "Z": {
+                            "block": {
+                              "type": "math_number",
+                              "fields": {
+                                "NUM": 1.3
+                              }
+                            }
+                          }
+                        },
+                        "next": {
+                          "block": {
+                            "type": "controls_if",
+                            "extraState": {
+                              "elseIfCount": 0,
+                              "hasElse": false
+                            },
+                            "inputs": {
+                              "IF0": {
+                                "block": {
+                                  "type": "pioneer_gnss_fix"
+                                }
+                              },
+                              "DO0": {
+                                "block": {
+                                  "type": "controls_if",
+                                  "extraState": {
+                                    "elseIfCount": 0,
+                                    "hasElse": false
+                                  },
+                                  "inputs": {
+                                    "IF0": {
+                                      "block": {
+                                        "type": "logic_operation",
+                                        "fields": {
+                                          "OP": "AND"
+                                        },
+                                        "inputs": {
+                                          "A": {
+                                            "block": {
+                                              "type": "logic_compare",
+                                              "fields": {
+                                                "OP": "GT"
+                                              },
+                                              "inputs": {
+                                                "A": {
+                                                  "block": {
+                                                    "type": "pioneer_gnss_position",
+                                                    "fields": {
+                                                      "AXIS": "LATITUDE"
+                                                    }
+                                                  }
+                                                },
+                                                "B": {
+                                                  "block": {
+                                                    "type": "math_number",
+                                                    "fields": {
+                                                      "NUM": 59.9
+                                                    }
+                                                  }
+                                                }
+                                              }
+                                            }
+                                          },
+                                          "B": {
+                                            "block": {
+                                              "type": "logic_operation",
+                                              "fields": {
+                                                "OP": "AND"
+                                              },
+                                              "inputs": {
+                                                "A": {
+                                                  "block": {
+                                                    "type": "logic_compare",
+                                                    "fields": {
+                                                      "OP": "GT"
+                                                    },
+                                                    "inputs": {
+                                                      "A": {
+                                                        "block": {
+                                                          "type": "pioneer_gnss_position",
+                                                          "fields": {
+                                                            "AXIS": "LONGITUDE"
+                                                          }
+                                                        }
+                                                      },
+                                                      "B": {
+                                                        "block": {
+                                                          "type": "math_number",
+                                                          "fields": {
+                                                            "NUM": 30.5
+                                                          }
+                                                        }
+                                                      }
+                                                    }
+                                                  }
+                                                },
+                                                "B": {
+                                                  "block": {
+                                                    "type": "logic_compare",
+                                                    "fields": {
+                                                      "OP": "GT"
+                                                    },
+                                                    "inputs": {
+                                                      "A": {
+                                                        "block": {
+                                                          "type": "pioneer_gnss_position",
+                                                          "fields": {
+                                                            "AXIS": "ALTITUDE"
+                                                          }
+                                                        }
+                                                      },
+                                                      "B": {
+                                                        "block": {
+                                                          "type": "math_number",
+                                                          "fields": {
+                                                            "NUM": 0.9
+                                                          }
+                                                        }
+                                                      }
+                                                    }
+                                                  }
+                                                }
+                                              }
+                                            }
+                                          }
+                                        }
+                                      }
+                                    },
+                                    "DO0": {
+                                      "block": {
+                                        "type": "text_print",
+                                        "inputs": {
+                                          "TEXT": {
+                                            "block": {
+                                              "type": "text",
+                                              "fields": {
+                                                "TEXT": "ГНСС подтвердил координаты"
+                                              }
+                                            }
+                                          }
+                                        },
+                                        "next": {
+                                          "block": {
+                                            "type": "text_print",
+                                            "inputs": {
+                                              "TEXT": {
+                                                "block": {
+                                                  "type": "text_join",
+                                                  "extraState": {
+                                                    "itemCount": 7
+                                                  },
+                                                  "inputs": {
+                                                    "ADD0": {
+                                                      "block": {
+                                                        "type": "text",
+                                                        "fields": {
+                                                          "TEXT": "ГНСС: "
+                                                        }
+                                                      }
+                                                    },
+                                                    "ADD1": {
+                                                      "block": {
+                                                        "type": "pioneer_gnss_position",
+                                                        "fields": {
+                                                          "AXIS": "LATITUDE"
+                                                        }
+                                                      }
+                                                    },
+                                                    "ADD2": {
+                                                      "block": {
+                                                        "type": "text",
+                                                        "fields": {
+                                                          "TEXT": ", "
+                                                        }
+                                                      }
+                                                    },
+                                                    "ADD3": {
+                                                      "block": {
+                                                        "type": "pioneer_gnss_position",
+                                                        "fields": {
+                                                          "AXIS": "LONGITUDE"
+                                                        }
+                                                      }
+                                                    },
+                                                    "ADD4": {
+                                                      "block": {
+                                                        "type": "text",
+                                                        "fields": {
+                                                          "TEXT": ", "
+                                                        }
+                                                      }
+                                                    },
+                                                    "ADD5": {
+                                                      "block": {
+                                                        "type": "pioneer_gnss_position",
+                                                        "fields": {
+                                                          "AXIS": "ALTITUDE"
+                                                        }
+                                                      }
+                                                    },
+                                                    "ADD6": {
+                                                      "block": {
+                                                        "type": "text",
+                                                        "fields": {
+                                                          "TEXT": " м"
+                                                        }
+                                                      }
+                                                    }
+                                                  }
+                                                }
+                                              }
+                                            }
+                                          }
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            },
+                            "next": {
+                              "block": {
+                                "type": "pioneer_land"
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    ]
+  },
+  "variables": [],
+  "workspaceComments": [
+    {
+      "text": "На «Кудрово» показывает отсутствие координат без модуля и читает широту, долготу и высоту после прибытия. Выберите Blockly → Lua.",
+      "x": 480,
+      "y": 24,
+      "width": 300,
+      "height": 150
+    }
+  ]
+}

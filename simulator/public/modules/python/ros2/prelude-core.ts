@@ -741,6 +741,7 @@ class Publisher:
         self._transient = qos.durability == DurabilityPolicy.TRANSIENT_LOCAL
         self._last = None
         self._destroyed = False
+        self._altitude_source = None
 
     def publish(self, msg):
         if self._destroyed:
@@ -751,7 +752,7 @@ class Publisher:
             self._last = _copy.deepcopy(msg)
         for sub in list(self.node._graph.subs.get(self.topic, ())):
             if sub.msg_type is self.msg_type and not sub._destroyed:
-                sub._push(msg)
+                sub._push(msg, self._altitude_source)
 
     def get_subscription_count(self):
         return sum(1 for s in self.node._graph.subs.get(self.topic, ()) if s.msg_type is self.msg_type)
@@ -774,8 +775,8 @@ class Subscription:
         self._queue = _collections.deque(maxlen=max(1, qos.depth) if qos.history == HistoryPolicy.KEEP_LAST else None)
         self._destroyed = False
 
-    def _push(self, msg):
-        self._queue.append(_copy.deepcopy(msg))
+    def _push(self, msg, altitude_source=None):
+        self._queue.append((_copy.deepcopy(msg), altitude_source))
 
     @property
     def topic_name(self):
@@ -1018,7 +1019,7 @@ class Node:
         if sub.qos_profile.durability == DurabilityPolicy.TRANSIENT_LOCAL:
             for pub in self._graph.pubs.get(sub.topic, ()):
                 if pub._last is not None and pub.msg_type is msg_type:
-                    sub._push(pub._last)
+                    sub._push(pub._last, pub._altitude_source)
         return sub
 
     def create_service(self, srv_type, srv_name, callback, *, qos_profile=None, callback_group=None, _handler=None):
@@ -1236,7 +1237,12 @@ class _Executor:
             if kind == 'timer':
                 await self._call(obj.callback())
             elif kind == 'sub':
-                await self._call(obj.callback(payload))
+                msg, altitude_source = payload
+                if obj.callback is not None:
+                    observe = getattr(_js, 'ros2_observe_altitude', None)
+                    if altitude_source is not None and not obj.node._internal and observe is not None:
+                        observe(obj.node._drone, altitude_source)
+                    await self._call(obj.callback(msg))
             else:
                 request, future = payload
                 response = obj.callback(request, obj.srv_type.Response())

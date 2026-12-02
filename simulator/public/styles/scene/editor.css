@@ -1,6 +1,7 @@
 /* Code workspace: each component has one owner, shared panel chrome comes from layout/panel-shell.css. */
 @import url('./editor/layout.css');
 @import url('./editor/toolbar.css');
+@import url('./editor/example-wizard.css');
 @import url('./editor/drawers.css');
 @import url('./editor/terminal.css');
 @import url('./editor/reference.css');

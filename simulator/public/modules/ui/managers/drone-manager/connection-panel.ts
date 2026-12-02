@@ -4,6 +4,7 @@ import { drones, ensureDronePythonConnectionSettings } from '../../../core/state
 import type { PioneerConnectionMethod, PythonExecutionTarget } from '../../../core/state.js';
 import { clearExternalBridgeQueue, isExternalBridgeEnabled, setExternalBridgeEnabled } from '../../../python/external-bridge.js';
 import { stopPythonScript } from '../../../python/index.js';
+import { scriptRunToken } from '../../../core/script-runs.js';
 import type { DroneManagerDom } from './dom.js';
 
 type ConnectionPanelOptions = {
@@ -218,7 +219,8 @@ export function createConnectionPanel(options: ConnectionPanelOptions) {
     };
 
     const resetExternalControlForDrone = async (droneId: string): Promise<void> => {
-        if (drones[droneId]?.running) {
+        const drone = drones[droneId];
+        if (drone && scriptRunToken(drone, 'python')) {
             stopPythonScript(droneId);
         }
         await setExternalBridgeEnabled(droneId, false);
@@ -279,7 +281,8 @@ export function createConnectionPanel(options: ConnectionPanelOptions) {
         dom.stopPythonBtn?.addEventListener('click', () => {
             const activeDroneId = getActiveDroneId();
             if (!activeDroneId) return;
-            if (!drones[activeDroneId]?.running) {
+            const drone = drones[activeDroneId];
+            if (!drone || !scriptRunToken(drone, 'python')) {
                 log(`Для ${drones[activeDroneId]?.name || activeDroneId} сейчас нет активного Python-выполнения.`, 'info');
                 return;
             }

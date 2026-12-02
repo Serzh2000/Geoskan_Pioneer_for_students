@@ -104,3 +104,11 @@ threshold (the Mini 2 keeps its old values):
 With pioneer_sdk2 there is no front camera: the front camera window shows NO SIGNAL and `Camera(CameraType.MAIN)`
 raises "NO SIGNAL ...". The FPV scene view is not affected. 640x480 is the stream mode assumed for the Radxa camera
 (the sensor itself is 3280x2464); change `RADXA_8M_219_SPEC` if the real stream differs.
+
+## GNSS accessories
+
+The two accessories share an editable [Blender source](../../../../tools/artwork/pioneer-gnss.blend). The [Blender generator](../../../../tools/build_pioneer_gnss.py) also exports separate GLBs for the two airframes. The live flight view and model preview use the virtual receiver's connection state.
+
+The Classic board mounts above the autopilot. Its model includes the ceramic antenna, the X1/X2 connectors and four corner fasteners. The outline and component positions follow product photographs. The earlier PCB photograph provides an independent view of the connectors. [GPS module manual](https://docs-beta.geoscan.ru/pioneer/modules/gps/gps.html) · [Mounting instructions](https://docs-beta.geoscan.ru/pioneer/modules/modules_main.html) · [Earlier PCB photograph](https://www.pvsm.ru/images/2017/06/27/geoskan-pioner-shkolnyi-kvadrokopter-13.jpg)
+
+The Mini 2 model mounts the white enclosure on the upper payload pad. The short cable ends in an angled Type-C plug. The product photograph identifies the accessory, while the top and side views locate the pad and port on the airframe. Enclosure dimensions and the cable bend are reconstructed from those views. [Accessory photograph](https://www.geoscan.ru/themes/geoscan/assets/products/tabs/pioneer-mini2/equip/gnss.jpg) · [Top view](https://www.geoscan.ru/sites/default/files/styles/png_to_jgp/public/2025-06/mini2__0004_0006_0.jpg?itok=gcBKPSWv) · [Side view](https://www.geoscan.ru/sites/default/files/styles/png_to_jgp/public/2025-06/mini2__0002_0008_0.jpg?itok=2GPu9wLJ) · [Mini 2 manual, page 9](https://download.geoscan.ru/pioneer/upload/Manual/pioneer_mini2_manual_ru.pdf#page=9)

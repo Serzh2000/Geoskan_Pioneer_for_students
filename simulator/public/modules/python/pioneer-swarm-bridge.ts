@@ -1,4 +1,6 @@
 import { droneSdk } from '../core/drone-models.js';
+import { readAttitude } from '../sensors/attitude.js';
+import { readBarometer } from '../sensors/barometer.js';
 import { drones } from '../core/state.js';
 import { simClock } from '../physics/sim-clock.js';
 import { log } from '../shared/logging/logger.js';
@@ -28,16 +30,19 @@ export function swarmUnitRows(): Array<{ drone: string; machine_id: string; name
 export function swarmStateOf(id: string) {
     const d = drones[id];
     if (!d) return null;
+    const attitude = readAttitude(d);
     return {
         fsm: String(d.fsmState),
         status: String(d.status),
         time: d.current_time,
         pos: [d.pos.x, d.pos.y, d.pos.z],
+        altitude: readBarometer(d),
         vel: [d.vel.x, d.vel.y, d.vel.z],
         accel: [d.accel.x, d.accel.y, d.accel.z],
         gyro: [d.gyro.x, d.gyro.y, d.gyro.z],
-        rpy: [d.orientation.roll, d.orientation.pitch, d.orientation.yaw],
+        rpy: [attitude.roll, attitude.pitch, attitude.yaw],
         battery: d.batteryVoltage,
+        battery_current: d.batteryCurrent,
         low1: Boolean(d.batteryLowVoltage1Notified),
         low2: Boolean(d.batteryLowVoltage2Notified)
     };

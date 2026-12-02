@@ -1,4 +1,5 @@
 import type { ApiDoc } from './api-docs-types.js';
+import { barometerPythonExample, gnssPythonExample } from './altitude-examples.js';
 
 /*
  * Справочник pioneer_sdk2 - библиотеки Пионера Мини 2 (PyPI pioneer-sdk2
@@ -214,7 +215,7 @@ export const pythonSdk2ApiDocs: Record<string, ApiDoc> = {
         'pioneer.get_altitude() -> float',
         'нет',
         'метры или None',
-        'h = pioneer.get_altitude()',
+        barometerPythonExample,
         'get_altitude()'
     ]),
     'Pioneer.get_dist_sensor_data': method([
@@ -276,7 +277,7 @@ export const pythonSdk2ApiDocs: Record<string, ApiDoc> = {
         'get_motors_rpm()'
     ]),
     'Pioneer.get_nav_system': method([
-        'Текущая система навигации: NavSystem.GPS, LPS или OPT; читается из параметра Flight_com_navSystem (в симуляторе - LPS).',
+        'Текущая система навигации дрона: NavSystem.GPS, LPS или OPT. Читается из эффективного параметра Flight_com_navSystem.',
         'pioneer.get_nav_system(update=False) -> NavSystem',
         'update - перечитать параметр из автопилота',
         'NavSystem',
@@ -334,7 +335,7 @@ export const pythonSdk2ApiDocs: Record<string, ApiDoc> = {
         'grab_stop()'
     ]),
     'Pioneer.get_param': method([
-        'Значение параметра автопилота по имени. Первый вызов (и вызов с update=True) печатает «-> Загрузка словаря автопилота ...». Нет такого параметра - None. В симуляторе известны только Flight_com_navSystem (1.0 - LPS), Flight_com_takeoffAlt и параметры RC из send_rc_channels. update=True читает значение заново; для знакомых имён результат тот же.',
+        'Прочитать параметр автопилота по имени. Для поддерживаемых полётных параметров возвращается текущее значение дрона. Другие известные значения берутся из словаря экземпляра SDK. Для неизвестного имени возвращается None.',
         'pioneer.get_param(name, update=False) -> float',
         'name - имя параметра; update - перечитать словарь параметров',
         'число или None',
@@ -374,7 +375,7 @@ export const pythonSdk2ApiDocs: Record<string, ApiDoc> = {
         'time()'
     ]),
     'Pioneer.reboot_board': method([
-        'Перезагрузка основной платы дрона. Для Мини 2 перезагрузка запрещена: печатает «Перезагрузка платы Pioneer Mini 2 запрещена» и возвращает False. В симуляторе всегда так.',
+        'Перезагрузить виртуальный автопилот Базового Пионера с Radxa на земле. Если Modules_lua включён и Lua_scriptDelayMs больше нуля, ранее загруженная бортовая Lua-программа запустится через указанную задержку. Для Мини 2 команда возвращает False.',
         'pioneer.reboot_board() -> bool',
         'нет',
         'True, если перезагрузка разрешена и выполнена, иначе False',
@@ -382,58 +383,58 @@ export const pythonSdk2ApiDocs: Record<string, ApiDoc> = {
         'reboot_board()'
     ]),
     'Pioneer.go_to_global_point': method([
-        'Полёт в точку по координатам GPS. Работает только при системе навигации GPS. У Мини 2 в симуляторе навигация LPS (локальная), поэтому как на дроне без GPS: порядок команд проверяется, затем печатается «Команда может быть выполнена только когда установлена система навигации GPS» и возвращается False. Для полёта в симуляторе используйте go_to_local_point.' + ORDER_NOTE,
+        'Полёт в точку по GPS на геопривязанной карте Кудрово. Перед запуском выберите Flight_com_navSystem = 0. Принятая спутниковая команда подключит учебный модуль.' + ORDER_NOTE,
         'pioneer.go_to_global_point(latitude, longitude, altitude, yaw=0) -> bool',
-        'latitude, longitude - градусы; altitude - метры над уровнем моря; yaw - градусы',
+        'latitude, longitude — градусы. altitude — метры над уровнем моря в API SDK2. На карте Кудрово используется учебная отметка начала 0 м. yaw — градусы.',
         'True, если команда отправлена, иначе False',
-        'if not pioneer.go_to_global_point(55.7512, 37.6184, 120):\n    pioneer.go_to_local_point(1, 0, 1)',
+        'pioneer.go_to_global_point(59.902201814, 30.501234518, 6, 0)',
         'go_to_global_point(latitude=${1:55.0}, longitude=${2:37.0}, altitude=${3:100}, yaw=${4:0})',
         ['gps', 'глобальная точка', 'широта', 'долгота']
     ]),
     'Pioneer.go_to_global_point_relative': method([
-        'Полёт на смещение от текущей точки в градусах широты и долготы. Только при навигации GPS. В симуляторе (LPS) - как go_to_global_point: печатает пояснение и возвращает False.' + ORDER_NOTE,
+        'Полёт со смещением от текущей спутниковой позиции. На карте Кудрово выберите GPS до запуска. Принятая команда подключает виртуальный модуль. В примере высота увеличивается на 6 м.' + ORDER_NOTE,
         'pioneer.go_to_global_point_relative(latitude_offset, longitude_offset, altitude_offset, yaw=0) -> bool',
         'latitude_offset, longitude_offset - градусы; altitude_offset - метры; yaw - градусы',
         'True, если команда отправлена, иначе False',
-        'pioneer.go_to_global_point_relative(0.0001, 0.0001, 0)',
+        gnssPythonExample,
         'go_to_global_point_relative(latitude_offset=${1:0.0001}, longitude_offset=${2:0.0001}, altitude_offset=${3:0}, yaw=${4:0})'
     ]),
     'Pioneer.get_global_position_gps': method([
-        'Широта, долгота (градусы) и высота (м) по GPS. В симуляторе GPS-модуля нет: печатает «Модуль навигации не установлен» и возвращает None, как дрон без GNSS.',
+        'Широта, долгота (градусы) и высота (м) по GPS. Показание приёмника обновляется с частотой Sensors_rates_gps. Для абсолютной высоты на учебной карте используется условный ноль.',
         'pioneer.get_global_position_gps() -> (lat, lon, alt)',
         'нет',
-        'кортеж или None (в симуляторе всегда None)',
+        'кортеж или None при отсутствии решения',
         'position = pioneer.get_global_position_gps()\nif position is None:\n    print("GPS нет")',
         'get_global_position_gps()',
         ['gps', 'координаты gps']
     ]),
     'Pioneer.get_global_velocity_gps': method([
-        'Скорость по GPS: северная, восточная и вертикальная, м/с. В симуляторе GPS нет: возвращает None.',
-        'pioneer.get_global_velocity_gps() -> (north, east, down)',
+        'Скорость по GPS: северная, восточная и направленная вверх вертикальная, м/с. Показание доступно при подключённом учебном модуле и спутниковом решении на карте Кудрово.',
+        'pioneer.get_global_velocity_gps() -> (north, east, up)',
         'нет',
-        'кортеж или None (в симуляторе всегда None)',
+        'кортеж или None при отсутствии решения',
         'print(pioneer.get_global_velocity_gps())',
         'get_global_velocity_gps()'
     ]),
     'Pioneer.get_satellites_count': method([
-        'Число видимых спутников GPS и ГЛОНАСС. В симуляторе GPS нет: возвращает None.',
+        'Число видимых спутников GPS и ГЛОНАСС. Показание доступно при подключённом учебном модуле и спутниковом решении на карте Кудрово.',
         'pioneer.get_satellites_count() -> (gps, glonass)',
         'нет',
-        'кортеж или None (в симуляторе всегда None)',
+        'кортеж или None при отсутствии решения',
         'print(pioneer.get_satellites_count())',
         'get_satellites_count()',
         ['спутники']
     ]),
     'Pioneer.get_nav_status_gps': method([
-        'Качество GPS-навигации: NavStatus.NO_DATA, CANNOT, LOW или OK. В симуляторе GPS нет: возвращает None.',
+        'Качество GPS-навигации: NavStatus.NO_DATA, CANNOT, LOW или OK. Показание доступно при подключённом учебном модуле и спутниковом решении на карте Кудрово.',
         'pioneer.get_nav_status_gps() -> NavStatus',
         'нет',
-        'NavStatus или None (в симуляторе всегда None)',
+        'NavStatus или None при отсутствии решения',
         'print(pioneer.get_nav_status_gps())',
         'get_nav_status_gps()'
     ]),
     'Pioneer.set_param': method([
-        'Записать параметр автопилота. Если параметра нет - печатает «Установка параметра ... не удалась» и возвращает False. В симуляторе известны только параметры RC из README (Copter_man_rcMode0, Copter_man_rcMode1, Copter_man_rcMode2, Copter_flyWithoutRc, SensorMux_rc); Flight_com_takeoffAlt (высота взлёта, 0.4 м по умолчанию); Flight_com_navSystem читается, но не меняется: навигация симулятора всегда LPS. Значение запоминается до конца программы и, кроме RC-набора, не влияет на полёт и не меняет параметры автопилота в панели настроек симулятора.',
+        'Записать параметр автопилота. Поддерживаемые симулятором параметры, например Flight_com_takeoffAlt, применяются к текущему дрону. Другие известные параметры хранятся в экземпляре SDK. Flight_com_navSystem доступен для чтения. Неизвестный параметр или недопустимое значение возвращают False.',
         'pioneer.set_param(name, value) -> bool',
         'name - имя параметра; value - число',
         'True, если параметр записан, иначе False',
@@ -501,7 +502,7 @@ export const pythonSdk2ApiDocs: Record<string, ApiDoc> = {
         'cargo_release()'
     ]),
     'NavSystem': method([
-        'Системы навигации: GPS (ГНСС), LPS (локальная, «Локус»), OPT (оптическая). Возвращается из get_nav_system(); в симуляторе - LPS. Импорт: from pioneer_sdk2.piosdk2 import NavSystem.',
+        'Системы навигации: GPS (ГНСС), LPS (локальная, «Локус»), OPT (оптическая). Выбранная система доступна через get_nav_system(). Импорт: from pioneer_sdk2.piosdk2 import NavSystem.',
         'from pioneer_sdk2.piosdk2 import NavSystem',
         'NavSystem.GPS, LPS, OPT',
         'Enum',

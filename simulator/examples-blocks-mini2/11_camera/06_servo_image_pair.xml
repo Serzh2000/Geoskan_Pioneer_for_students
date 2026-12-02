@@ -1,0 +1,89 @@
+<xml xmlns="https://developers.google.com/blockly/xml">
+  <project name="06_servo_image_pair" />
+  <variables>
+    <variable id="var_кадр">кадр</variable>
+  </variables>
+  <block type="start_block" deletable="false" movable="false" x="10" y="10">
+    <next>
+      <block type="servo_set_angle">
+        <field name="angle">0</field>
+        <next>
+          <block type="sleep">
+            <value name="NAME">
+              <block type="math_number">
+                <field name="NUM">0.25</field>
+              </block>
+            </value>
+            <next>
+              <block type="variables_set">
+                <field name="VAR" id="var_кадр">кадр</field>
+                <value name="VALUE">
+                  <block type="cam_get_cv_frame">
+                    <field name="choice">CameraType.MAIN</field>
+                  </block>
+                </value>
+                <next>
+                  <block type="imwrite">
+                    <value name="frame">
+                      <block type="variables_get">
+                        <field name="VAR" id="var_кадр">кадр</field>
+                      </block>
+                    </value>
+                    <value name="path">
+                      <block type="text">
+                        <field name="TEXT">view_level</field>
+                      </block>
+                    </value>
+                    <next>
+                      <block type="servo_set_angle">
+                        <field name="angle">-45</field>
+                        <next>
+                          <block type="sleep">
+                            <value name="NAME">
+                              <block type="math_number">
+                                <field name="NUM">0.25</field>
+                              </block>
+                            </value>
+                            <next>
+                              <block type="variables_set">
+                                <field name="VAR" id="var_кадр">кадр</field>
+                                <value name="VALUE">
+                                  <block type="cam_get_cv_frame">
+                                    <field name="choice">CameraType.MAIN</field>
+                                  </block>
+                                </value>
+                                <next>
+                                  <block type="imwrite">
+                                    <value name="frame">
+                                      <block type="variables_get">
+                                        <field name="VAR" id="var_кадр">кадр</field>
+                                      </block>
+                                    </value>
+                                    <value name="path">
+                                      <block type="text">
+                                        <field name="TEXT">view_down</field>
+                                      </block>
+                                    </value>
+                                    <next>
+                                      <block type="servo_set_angle">
+                                        <field name="angle">0</field>
+                                      </block>
+                                    </next>
+                                  </block>
+                                </next>
+                              </block>
+                            </next>
+                          </block>
+                        </next>
+                      </block>
+                    </next>
+                  </block>
+                </next>
+              </block>
+            </next>
+          </block>
+        </next>
+      </block>
+    </next>
+  </block>
+</xml>

@@ -29,6 +29,44 @@ const CODE = path.join(REPO, 'examples');
 const available = fs.existsSync(path.join(TEX, 'main.tex')) && fs.existsSync(CODE);
 const describeBook = available ? describe : describe.skip;
 
+describeBook('вводные страницы учебника', () => {
+    test('предисловие следует за титулом и перед аннотацией без отдельной страницы авторства', () => {
+        const source = fs.readFileSync(path.join(TEX, 'main.tex'), 'utf8');
+        expect(source).toMatch(/\\makePioneerTitle[\s\S]*?\\begin\{aipreface\}\s*\\input\{frontmatter\/ai-preface-body\.tex\}\s*\\end\{aipreface\}\s*\\input\{chapters\/intro\/annotation\.tex\}\s*\\rmfamily\s*\\tableofcontents/);
+        const preface = fs.readFileSync(path.join(TEX, 'frontmatter', 'ai-preface-body.tex'), 'utf8');
+        expect(preface.trimStart()).toMatch(/^\\AIPrefaceSection\{feedback\}/);
+        const order = ['feedback', 'eliza', 'one-person', 'honesty', 'sources'].map(
+            name => preface.indexOf(`\\AIPrefaceSection{${name}}`)
+        );
+        expect(order.every((index, i) => index >= 0 && (i === 0 || index > order[i - 1]))).toBe(true);
+        const prefaceStyle = fs.readFileSync(path.join(TEX, 'frontmatter', 'ai-preface-style.tex'), 'utf8');
+        expect([source, preface, prefaceStyle].join('\n')).not.toMatch(/\\AIPrefaceCredits\b|Авторы и вклад/);
+        expect(fs.existsSync(path.join(TEX, 'chapters', 'intro', 'credits.tex'))).toBe(false);
+    });
+
+    test('дословная строка о сотрудничестве стоит между именем и аффилиацией на титуле', () => {
+        const preamble = fs.readFileSync(path.join(TEX, 'styles', 'preamble.tex'), 'utf8');
+        const title = preamble.slice(preamble.indexOf('\\newcommand{\\makePioneerTitle}'));
+        const collaboration = 'Collabed with Claude Code and OpenAI Codex.';
+        expect(title).toContain(collaboration);
+        expect(title.indexOf('#3\\par')).toBeLessThan(title.indexOf(collaboration));
+        expect(title.indexOf(collaboration)).toBeLessThan(title.indexOf('#4\\par'));
+    });
+
+    test('номера ссылок на источники предисловия совпадают с номерами их конечных записей', () => {
+        const preface = fs.readFileSync(path.join(TEX, 'frontmatter', 'ai-preface-body.tex'), 'utf8');
+        const targets = Array.from(preface.matchAll(/\\hypertarget\{(ai-source-[\w-]+)\}\{\\textbf\{(\d+)\.\}\}/g),
+            ([, anchor, number]) => [anchor, Number(number)] as const);
+        const links = Array.from(preface.matchAll(/\\hyperlink\{(ai-source-[\w-]+)\}\{\[(\d+)\]\}/g),
+            ([, anchor, number]) => [anchor, Number(number)] as const);
+        expect(targets.map(([, number]) => number)).toEqual(Array.from({ length: 11 }, (_, index) => index + 1));
+        expect(new Set(targets.map(([anchor]) => anchor)).size).toBe(targets.length);
+        const byAnchor = new Map(targets);
+        expect(new Map(links)).toEqual(byAnchor);
+        for (const [anchor, number] of links) expect(byAnchor.get(anchor)).toBe(number);
+    });
+});
+
 type CodeRef = { chapter: string; file: string; language: string };
 
 /** Главы из main.tex и вложенные \input (03_bricks.tex сам подключает 03a_bricks_projects.tex). */
@@ -81,6 +119,8 @@ type LuaExpectation = {
     prints?: string[];
     /** Пример специально показывает ошибку: валидатор обязан её найти, запускать нельзя. */
     deliberatelyBlocking?: boolean;
+    /** Полёт запускается на геопривязанной карте в kudrovo-lua-altitude.test.ts. */
+    kudrovo?: boolean;
     /** Что делает «мир» во время полёта: события автопилота, тумблеры пульта. */
     onStep?: RunOptions['onStep'];
     prelude?: string;
@@ -116,6 +156,7 @@ const LUA_EXPECTATIONS: Record<string, LuaExpectation> = {
     'loops_iterators.lua': { seconds: 1, prints: ['20\t40\t60', '2\t3'] },
     'lua_functions.lua': { seconds: 1, prints: ['1.5', '2.0', 'red\tzero'] },
     'lua_platform_infinite_loop.lua': { deliberatelyBlocking: true },
+    'mission_kudrovo_gnss.lua': { kudrovo: true },
     // --- светодиоды ----------------------------------------------------------
     'leds_basic_green.lua': { seconds: 1, trace: ['led 0 0,255,0', 'led 3 0,255,0'] },
     'leds_sleep.lua': { seconds: 3, trace: ['led 0 255,0,0', 'led 0 0,255,0', 'led 0 0,0,0'] },
@@ -239,6 +280,7 @@ describeBook('примеры из книги: Lua в симуляторе', () =
         }
         expect(collectLuaBlockingIssues(code)).toEqual([]);
         expect(collectLuaIssues(code)).toEqual([]);
+        if (expectation.kudrovo) return;
         let prints: string[] = [];
         const events = sim.run(code, expectation.seconds ?? 45, {
             prelude: `${PRINT_PRELUDE}\n${expectation.prelude ?? ''}`,
@@ -521,6 +563,8 @@ const PYTHON_EXPECTATIONS: Record<string, PythonExpectation> = {
             }
         ]
     },
+    // Маршрут и посадка проверяются с настоящим SDK2 в book-sdk2-gnss.test.ts.
+    'sdk2_10_gnss_route.py': { mode: 'compile' },
     // Фоновый логгер пишет CSV в текущую папку: заголовок и имя файла с датой видны по следу в папке запуска.
     '10_telemetry_logger.py': {
         mode: 'onboard',

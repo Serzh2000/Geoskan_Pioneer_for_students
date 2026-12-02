@@ -12,6 +12,8 @@ import { runCoroutine } from './runner.js';
 import { createScriptFailureError } from '../app/script-execution-notice.js';
 import { extractLuaSyntaxLine, setupLuaBridgeForDrone } from './bridge.js';
 import { resetLuaMissionGuard } from './mission-guard.js';
+import { getAutopilotRuntimeConfig } from '../autopilot/params-runtime.js';
+import { beginScriptRun, canRunLua, finishScriptRun, scriptRunToken } from '../core/script-runs.js';
 
 function disposeLuaRuntime(id: string) {
     const drone = drones[id];
@@ -33,45 +35,37 @@ function disposeLuaRuntime(id: string) {
 export function runLuaScript(id: string, scriptContent: string) {
     const drone = drones[id];
     if (!drone) return;
+    drone.pendingLuaBoot = undefined;
     rememberLuaErrorStack(drone, null);
     resetLuaMissionGuard(drone, scriptContent);
     setLuaExecutionPhase(drone, 'main chunk');
 
     disposeLuaRuntime(id);
-
-    let L;
+    if (scriptRunToken(drone, 'lua')) finishScriptRun(drone, 'lua', 'ОСТАНОВЛЕН');
+    const token = beginScriptRun(drone, 'lua');
     try {
-        L = setupLuaBridgeForDrone(id);
-    } catch (e) {
-        console.error('Error in setupLuaBridgeForDrone:', e);
-        throw e;
-    }
-
-    const loadStatus = fengari.lauxlib.luaL_loadstring(L, fengari.to_luastring(scriptContent));
-    if (loadStatus !== 0) {
-        const errVal = fengari.lua.lua_tostring(L, -1);
-        const errorMsg = luaToStr(errVal, L);
-        fengari.lua.lua_pop(L, 1);
-        try {
-            fengari.lua.lua_close(L);
-        } catch (e) {
-            console.error('Error closing lua state after syntax failure:', e);
+        if (!getAutopilotRuntimeConfig(id).lua.enabled) {
+            throw createScriptFailureError('runtime', 'В активном профиле Modules_lua=0. Для запуска программы Lua включите Modules_lua в параметрах автопилота.');
         }
-        drone.luaState = null;
-        throw createScriptFailureError('syntax', errorMsg, {
-            line: extractLuaSyntaxLine(errorMsg)
-        });
-    }
 
-    const T = fengari.lua.lua_newthread(L);
-    fengari.lua.lua_pushvalue(L, -2);
-    fengari.lua.lua_xmove(L, T, 1);
+        const L = setupLuaBridgeForDrone(id);
+        const loadStatus = fengari.lauxlib.luaL_loadstring(L, fengari.to_luastring(scriptContent));
+        if (loadStatus !== 0) {
+            const errVal = fengari.lua.lua_tostring(L, -1);
+            const errorMsg = luaToStr(errVal, L);
+            fengari.lua.lua_pop(L, 1);
+            disposeLuaRuntime(id);
+            throw createScriptFailureError('syntax', errorMsg, { line: extractLuaSyntaxLine(errorMsg) });
+        }
 
-    try {
-        markLearningRunStarted(id, drone.current_time);
+        const T = fengari.lua.lua_newthread(L);
+        fengari.lua.lua_pushvalue(L, -2);
+        fengari.lua.lua_xmove(L, T, 1);
+
+        if (!scriptRunToken(drone, 'python')) markLearningRunStarted(id, drone.current_time);
         runCoroutine(L, T, 0, id, 'main chunk');
     } catch (e) {
-        console.error('Error in runCoroutine:', e);
+        finishScriptRun(drone, 'lua', 'ОШИБКА', token);
         throw e;
     } finally {
         setLuaExecutionPhase(drone, null);
@@ -79,7 +73,10 @@ export function runLuaScript(id: string, scriptContent: string) {
 }
 
 export function stopLuaScript(id: string) {
+    const drone = drones[id];
+    if (drone) drone.pendingLuaBoot = undefined;
     disposeLuaRuntime(id);
+    if (drone && scriptRunToken(drone, 'lua')) finishScriptRun(drone, 'lua', 'ОСТАНОВЛЕН');
 }
 
 export function updateTimers() {
@@ -88,7 +85,7 @@ export function updateTimers() {
 
     for (const id in drones) {
         const drone = drones[id];
-        if (!drone.running || !drone.luaState) continue;
+        if (!drone.running || !canRunLua(drone)) continue;
         const L = drone.luaState;
 
         for (let i = drone.timers.length - 1; i >= 0; i--) {
@@ -140,7 +137,7 @@ export function updateTimers() {
 
 export function triggerLuaCallback(id: string, eventId: number) {
     const drone = drones[id];
-    if (!drone || !drone.luaState) return;
+    if (!drone || !canRunLua(drone)) return;
     const L = drone.luaState;
     beginEventCallbackPhase(drone);
     setLuaExecutionPhase(drone, `callback(event=${eventId})`);

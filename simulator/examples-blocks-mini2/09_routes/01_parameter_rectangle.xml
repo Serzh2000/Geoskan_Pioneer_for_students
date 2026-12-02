@@ -1,0 +1,216 @@
+<xml xmlns="https://developers.google.com/blockly/xml">
+  <project name="01_parameter_rectangle" />
+  <variables>
+    <variable id="var_высота">высота</variable>
+    <variable id="var_длина">длина</variable>
+    <variable id="var_ширина">ширина</variable>
+  </variables>
+  <block type="start_block" deletable="false" movable="false" x="10" y="10">
+    <next>
+      <block type="preflight">
+        <next>
+          <block type="take_off">
+            <next>
+              <block type="variables_set">
+                <field name="VAR" id="var_длина">длина</field>
+                <value name="VALUE">
+                  <block type="math_number">
+                    <field name="NUM">1.8</field>
+                  </block>
+                </value>
+                <next>
+                  <block type="variables_set">
+                    <field name="VAR" id="var_ширина">ширина</field>
+                    <value name="VALUE">
+                      <block type="math_number">
+                        <field name="NUM">0.6</field>
+                      </block>
+                    </value>
+                    <next>
+                      <block type="variables_set">
+                        <field name="VAR" id="var_высота">высота</field>
+                        <value name="VALUE">
+                          <block type="math_number">
+                            <field name="NUM">0.8</field>
+                          </block>
+                        </value>
+                        <next>
+                          <block type="go_local_point">
+                            <value name="X">
+                              <block type="math_number">
+                                <field name="NUM">0</field>
+                              </block>
+                            </value>
+                            <value name="Y">
+                              <block type="math_number">
+                                <field name="NUM">0</field>
+                              </block>
+                            </value>
+                            <value name="Z">
+                              <block type="variables_get">
+                                <field name="VAR" id="var_высота">высота</field>
+                              </block>
+                            </value>
+                            <value name="YAW">
+                              <block type="math_number">
+                                <field name="NUM">0</field>
+                              </block>
+                            </value>
+                            <value name="TIME">
+                              <block type="math_number">
+                                <field name="NUM">0</field>
+                              </block>
+                            </value>
+                            <next>
+                              <block type="waiting_for_point">
+                                <next>
+                                  <block type="go_local_point">
+                                    <value name="X">
+                                      <block type="variables_get">
+                                        <field name="VAR" id="var_длина">длина</field>
+                                      </block>
+                                    </value>
+                                    <value name="Y">
+                                      <block type="math_number">
+                                        <field name="NUM">0</field>
+                                      </block>
+                                    </value>
+                                    <value name="Z">
+                                      <block type="variables_get">
+                                        <field name="VAR" id="var_высота">высота</field>
+                                      </block>
+                                    </value>
+                                    <value name="YAW">
+                                      <block type="math_number">
+                                        <field name="NUM">0</field>
+                                      </block>
+                                    </value>
+                                    <value name="TIME">
+                                      <block type="math_number">
+                                        <field name="NUM">0</field>
+                                      </block>
+                                    </value>
+                                    <next>
+                                      <block type="waiting_for_point">
+                                        <next>
+                                          <block type="go_local_point">
+                                            <value name="X">
+                                              <block type="variables_get">
+                                                <field name="VAR" id="var_длина">длина</field>
+                                              </block>
+                                            </value>
+                                            <value name="Y">
+                                              <block type="variables_get">
+                                                <field name="VAR" id="var_ширина">ширина</field>
+                                              </block>
+                                            </value>
+                                            <value name="Z">
+                                              <block type="variables_get">
+                                                <field name="VAR" id="var_высота">высота</field>
+                                              </block>
+                                            </value>
+                                            <value name="YAW">
+                                              <block type="math_number">
+                                                <field name="NUM">0</field>
+                                              </block>
+                                            </value>
+                                            <value name="TIME">
+                                              <block type="math_number">
+                                                <field name="NUM">0</field>
+                                              </block>
+                                            </value>
+                                            <next>
+                                              <block type="waiting_for_point">
+                                                <next>
+                                                  <block type="go_local_point">
+                                                    <value name="X">
+                                                      <block type="math_number">
+                                                        <field name="NUM">0</field>
+                                                      </block>
+                                                    </value>
+                                                    <value name="Y">
+                                                      <block type="variables_get">
+                                                        <field name="VAR" id="var_ширина">ширина</field>
+                                                      </block>
+                                                    </value>
+                                                    <value name="Z">
+                                                      <block type="variables_get">
+                                                        <field name="VAR" id="var_высота">высота</field>
+                                                      </block>
+                                                    </value>
+                                                    <value name="YAW">
+                                                      <block type="math_number">
+                                                        <field name="NUM">0</field>
+                                                      </block>
+                                                    </value>
+                                                    <value name="TIME">
+                                                      <block type="math_number">
+                                                        <field name="NUM">0</field>
+                                                      </block>
+                                                    </value>
+                                                    <next>
+                                                      <block type="waiting_for_point">
+                                                        <next>
+                                                          <block type="go_local_point">
+                                                            <value name="X">
+                                                              <block type="math_number">
+                                                                <field name="NUM">0</field>
+                                                              </block>
+                                                            </value>
+                                                            <value name="Y">
+                                                              <block type="math_number">
+                                                                <field name="NUM">0</field>
+                                                              </block>
+                                                            </value>
+                                                            <value name="Z">
+                                                              <block type="variables_get">
+                                                                <field name="VAR" id="var_высота">высота</field>
+                                                              </block>
+                                                            </value>
+                                                            <value name="YAW">
+                                                              <block type="math_number">
+                                                                <field name="NUM">0</field>
+                                                              </block>
+                                                            </value>
+                                                            <value name="TIME">
+                                                              <block type="math_number">
+                                                                <field name="NUM">0</field>
+                                                              </block>
+                                                            </value>
+                                                            <next>
+                                                              <block type="waiting_for_point">
+                                                                <next>
+                                                                  <block type="landing" />
+                                                                </next>
+                                                              </block>
+                                                            </next>
+                                                          </block>
+                                                        </next>
+                                                      </block>
+                                                    </next>
+                                                  </block>
+                                                </next>
+                                              </block>
+                                            </next>
+                                          </block>
+                                        </next>
+                                      </block>
+                                    </next>
+                                  </block>
+                                </next>
+                              </block>
+                            </next>
+                          </block>
+                        </next>
+                      </block>
+                    </next>
+                  </block>
+                </next>
+              </block>
+            </next>
+          </block>
+        </next>
+      </block>
+    </next>
+  </block>
+</xml>

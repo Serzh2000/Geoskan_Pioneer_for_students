@@ -81,7 +81,7 @@ describe('the drone stands on the map relief', () => {
         expect(result.crashed).toBeNull();
         expect(result.startZ).toBeCloseTo(hill.z, 1);
         expect(result.events).toContain('fsm FLYING_HOVER');
-        expect(result.maxZ).toBeGreaterThan(hill.z + 0.5);
+        expect(result.maxZ).toBeCloseTo(hill.z + 0.4, 1);
     });
 
     test('takes off from the hillside and lands back on it without breaking', () => {
@@ -113,6 +113,7 @@ describe('roofs and walls', () => {
         const result = run(TAKEOFF, 8, 20, 0, 4);
         expect(result.crashed).toBeNull();
         expect(result.startZ).toBeCloseTo(4, 1);
+        expect(result.maxZ).toBeCloseTo(4.4, 1);
         expect(result.events).toContain('fsm FLYING_HOVER');
     });
 

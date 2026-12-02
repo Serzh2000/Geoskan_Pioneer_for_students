@@ -1,4 +1,5 @@
 import { DONE_LINE, FLY_TO, HEAD, flightProgram, groundProgram, type Sdk2Mission } from './sdk2-mission-kit.js';
+import { NAV_SYSTEM_NAMES } from './sdk2-grade.js';
 
 /** Блоки 1–3: подключение, взлёт и посадка, полёт по точкам. Главы «Подключение», «Взлёт и посадка», «Системы координат» учебника. */
 const A = { group: 'connect', groupTitle: '01. Подключение и жизненный цикл' };
@@ -123,10 +124,10 @@ ${DONE_LINE}`,
         ...B, id: 'sdk2-safe-start', title: 'Безопасный старт',
         goal: 'Перед взлётом проверить навигацию и взлетать только если она в порядке.',
         steps: [
-            'Дрон Мини 2 в симуляторе летает по системе LPS. `get_nav_system()` говорит, какая навигация работает, а `get_nav_status_lps()` — насколько ей можно верить: NO_DATA, CANNOT, LOW или OK.',
+            '`get_nav_system()` показывает выбранную в профиле систему. `get_nav_status_lps()` отдельно сообщает статус LPS: NO_DATA, CANNOT, LOW или OK.',
             'Вместо `___` впишите метод статуса LPS: `get_nav_status_lps`.',
             'Если статус не OK, программа заканчивается сообщением и не взлетает. Прочитайте это условие в заготовке.',
-            'Нажмите «Проверить полёт»: в журнале «Навигация: LPS» и «Статус LPS: OK», затем обычный короткий полёт.'
+            'Нажмите «Проверить полёт»: в журнале появятся выбранная система и статус LPS, затем дрон выполнит короткий полёт.'
         ],
         hint: 'Статус возвращает перечисление, поэтому в заготовке у него берётся .name. Название метода начинается с get_nav_status.',
         outcome: 'Старт стал безопасным: без годной навигации программа не поднимает дрон. Такую проверку ставят в начало любой полётной программы.',
@@ -141,7 +142,7 @@ if status.name != "OK":
         answers: ['get_nav_status_lps'], waitMs: 90000,
         check: (g) => {
             g.basics(true).armOnce().takeoff().landing();
-            g.expectText('Навигация:', 'LPS', 'Систему навигации читает get_nav_system().name.');
+            g.expectParameterPrint('Навигация:', g.parameterEvents('get_nav_system', 'sdk2')[0], 'Систему навигации читает get_nav_system().name.', NAV_SYSTEM_NAMES);
             g.expectText('Статус LPS:', 'OK', 'Статус читает get_nav_status_lps().name.');
             const lines = g.prints;
             if (lines.indexOf('Статус LPS: OK') > -1 && g.arms[0] && g.printEvents[lines.indexOf('Статус LPS: OK')].time > g.arms[0].time) g.fail('Проверка стоит после запуска моторов', 'Навигацию нужно проверить до arm().', 'Перенесите чтение статуса выше arm().');
