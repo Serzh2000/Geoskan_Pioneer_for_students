@@ -26,6 +26,7 @@ import time as _time
 import types
 
 import numpy as np
+from photo_gallery import mount_photo_gallery
 from virtual_loop import VirtualLoop
 
 folder, config_path = sys.argv[1], sys.argv[2]
@@ -593,6 +594,7 @@ sdk1.Camera = FakeCamera
 sys.modules['pioneer_sdk'] = sdk1
 
 exec(compile('import asyncio, inspect, sys, types\nimport js\n' + read('cv.py'), 'cv-prelude', 'exec'), cv_namespace)
+mount_photo_gallery(sys.modules['cv2'], folder)
 exec(compile(read('sdk2.py'), 'sdk2-prelude', 'exec'), {'__name__': 'sdk2_prelude'})
 if os.path.exists(f'{folder}/rknn.py'):
     exec(compile(read('rknn.py'), 'rknn-prelude', 'exec'), {'__name__': 'rknn_prelude'})

@@ -141,10 +141,28 @@ test.each([
     const content = readFileSync(fixture, 'utf8');
     fetchExample.mockResolvedValue(response(content));
     await openLibraryExample('lesson/file', set, model);
+    expect(prepareBrowserPythonProgram).not.toHaveBeenCalled();
     expect(fetchExample).toHaveBeenCalledWith(`/api/file-content?path=lesson%2Ffile&lang=${set}`, { signal: undefined });
     expect(drones[currentDroneId].model).toBe(model);
     expect(blocks).toBe(true);
     expect(set === 'blocks' ? loadMainBlocklyJson : loadMainBricksProject).toHaveBeenCalledWith(content, undefined);
+});
+
+test.each(['bricks/u06_foto_ugly.xml', '11_camera/06_servo_image_pair.xml'])(
+    'prepares the generated camera program before opening the Bricks library project %s', async path => {
+        const content = readFileSync('examples-blocks-mini2/' + path, 'utf8');
+        fetchExample.mockResolvedValue(response(content));
+        await openLibraryExample(path, 'blocks-bricks', 'pioneer-mini2');
+        expect(prepareBrowserPythonProgram).toHaveBeenCalledWith(expect.stringContaining('cv2.imwrite('));
+        expect(loadMainBricksProject).toHaveBeenCalledWith(content, undefined);
+    });
+
+test('opens a Bricks camera attachment without inspecting or running its generated Python', async () => {
+    const content = readFileSync('examples-blocks-mini2/11_camera/06_servo_image_pair.xml', 'utf8');
+    await openLibraryExample('program.xml', 'blocks-bricks', 'pioneer-mini2', undefined, { content });
+    expect(prepareBrowserPythonProgram).not.toHaveBeenCalled();
+    expect(fetchExample).not.toHaveBeenCalled();
+    expect(loadMainBricksProject).toHaveBeenCalledWith(content, undefined);
 });
 
 test('opens a Lua-only workspace in Blockly with the required Lua target', async () => {

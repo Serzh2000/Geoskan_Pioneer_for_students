@@ -21,6 +21,7 @@ import time as _time
 import types
 
 import numpy as np
+from photo_gallery import mount_photo_gallery
 
 folder, config_path = sys.argv[1], sys.argv[2]
 with open(config_path, encoding='utf-8') as f:
@@ -198,12 +199,14 @@ exec(compile(read('rknn.py'), 'rknn-prelude', 'exec'), {'__name__': 'rknn_prelud
 
 # Записываем обращения программы к cv2: сохранение фото.
 cv2 = sys.modules['cv2']
+mount_photo_gallery(cv2, folder)
 _real_imwrite = cv2.imwrite
 
 
 def imwrite(path, frame, *args):
-    CALLS.append(['imwrite', str(path)])
-    return _real_imwrite(path, frame, *args)
+    saved = _real_imwrite(path, frame, *args)
+    CALLS.append(['imwrite', str(path), saved])
+    return saved
 
 
 cv2.imwrite = imwrite

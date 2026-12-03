@@ -413,17 +413,15 @@ describe('администратор', () => {
         const org = await admin.get('/api/org');
         expect(org.body.invites).toEqual([]);
         expect(JSON.stringify(org.body)).not.toContain(invite.token);
-        const changes = await Promise.all([
-            admin.post('/api/teacher/classes').send({ name: 'Новый класс' }),
-            admin.delete(`/api/teacher/classes/${classB}`),
-            admin.post(`/api/teacher/students/${studentsB[0].id}/view`),
-            admin.post(`/api/teacher/students/${studentsB[0].id}/reset-password`),
-            admin.put(`/api/teacher/students/${studentsB[0].id}/progress`).send({ track: 'lua', questId: '1', done: true }),
-            admin.patch('/api/org').send({ name: 'Новое название' }),
-            admin.post('/api/org/invites').send({ kind: 'student' }),
-            admin.patch('/api/auth/profile').send({ fullName: 'Новое имя' })
-        ]);
-        expect(changes.map(change => change.status)).toEqual(changes.map(() => 403));
+        // Each request owns the Supertest agent's temporary listener until its response completes.
+        await admin.post('/api/teacher/classes').send({ name: 'Новый класс' }).expect(403);
+        await admin.delete(`/api/teacher/classes/${classB}`).expect(403);
+        await admin.post(`/api/teacher/students/${studentsB[0].id}/view`).expect(403);
+        await admin.post(`/api/teacher/students/${studentsB[0].id}/reset-password`).expect(403);
+        await admin.put(`/api/teacher/students/${studentsB[0].id}/progress`).send({ track: 'lua', questId: '1', done: true }).expect(403);
+        await admin.patch('/api/org').send({ name: 'Новое название' }).expect(403);
+        await admin.post('/api/org/invites').send({ kind: 'student' }).expect(403);
+        await admin.patch('/api/auth/profile').send({ fullName: 'Новое имя' }).expect(403);
         const metric = await admin.post('/api/metrics').send({ sid: 'session01', events: [{ name: 'cabinet_open' }] });
         expect(metric.body.accepted).toBe(0);
         expect(account.lastActiveAt).toBe(lastActive);

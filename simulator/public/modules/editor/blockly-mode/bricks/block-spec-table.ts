@@ -149,7 +149,7 @@ export const BRICKS_SPECS: BricksBlockSpec[] = [
     {
         type: 'imwrite', category: 'camera', kind: 'statement',
         parts: ['Сохранить в файл кадр', v('frame'), 'с именем', t('path', 'photo')],
-        tooltip: 'Сохраняет кадр в /mnt/media/photos/имя.jpg (в симуляторе запись файла только имитируется).',
+        tooltip: 'Сохраняет кадр в /mnt/media/photos/имя.jpg. В симуляторе файл доступен в виртуальной файловой системе Python.',
         python: 'cv2.imwrite("/mnt/media/photos/" + имя + ".jpg", кадр.copy())'
     },
     // paint_obj собирается отдельно (динамическая форма), см. blocks.ts

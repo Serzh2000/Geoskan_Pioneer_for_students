@@ -141,8 +141,8 @@ describe('Bricks: все 10 программ запускаются в рант�
         const result = run('u06_foto_ugly', { seconds: 20 });
         expect(result.error).toBeNull();
         expect(callsOf(result, 'tilt').map((call) => call[1])).toEqual([15, -45, 0]);
-        expect(callsOf(result, 'imwrite').map((call) => call[1])).toEqual([
-            '/mnt/media/photos/ugol_plus15.jpg', '/mnt/media/photos/ugol_minus45.jpg'
+        expect(callsOf(result, 'imwrite').map(call => call.slice(1))).toEqual([
+            ['/mnt/media/photos/ugol_plus15.jpg', true], ['/mnt/media/photos/ugol_minus45.jpg', true]
         ]);
     });
 

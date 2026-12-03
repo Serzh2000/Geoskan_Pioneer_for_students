@@ -39,13 +39,13 @@ jobs:
         run: bash ../deploy/server/test-deploy-simulator.sh
 
       # The book's Python examples run in real CPython against fake pioneer_sdk /
-      # pioneer_sdk2 modules (tests/helpers/python); the onboard ones need numpy.
+      # pioneer_sdk2 modules (tests/helpers/python); camera tests encode real images with Pillow.
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
 
       - name: Install Python packages for the example tests
-        run: python -m pip install --disable-pip-version-check numpy
+        run: python -m pip install --disable-pip-version-check numpy pillow
 
       - name: Install dependencies
         run: npm ci

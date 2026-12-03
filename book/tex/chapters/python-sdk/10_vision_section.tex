@@ -31,16 +31,16 @@
 \textbf{Работает в симуляторе} & \textbf{Только компьютер или настоящий дрон} \\
 \midrule
 \texttt{Camera()} --- передняя камера (вертикальный угол обзора $80^\circ$), \texttt{Camera(view="bottom")} --- нижняя ($72^\circ$); \texttt{get\_cv\_frame()}, \texttt{frame.shape} & RTSP-поток \texttt{VideoStream} для плеера VLC; шумы, блики и смаз настоящей оптики \\
-\texttt{cv2.imshow}, \texttt{waitKey}, рисование (\texttt{circle}, \texttt{line}, \texttt{rectangle}, \texttt{putText}), \texttt{cvtColor}, \texttt{resize}, \texttt{inRange}, контуры и моменты & \texttt{cv2.imwrite} (в симуляторе возвращает \texttt{True}, но файла не создаёт), \texttt{imread}, \texttt{absdiff}, \texttt{threshold}, \texttt{GaussianBlur}, \texttt{undistort} \\
+\texttt{cv2.imshow}, \texttt{waitKey}, рисование (\texttt{circle}, \texttt{line}, \texttt{rectangle}, \texttt{putText}), \texttt{cvtColor}, \texttt{resize}, \texttt{inRange}, контуры и моменты; \texttt{imwrite} и \texttt{imread} в файловой системе вкладки & \texttt{absdiff}, \texttt{threshold}, \texttt{GaussianBlur}, \texttt{undistort} \\
 \texttt{cv2.aruco}: словари, \texttt{ArucoDetector}, \texttt{detectMarkers}, \texttt{drawDetectedMarkers} & калибровка камеры (\texttt{findChessboardCorners}, \texttt{calibrateCamera}): камера симулятора идеальная \\
-\texttt{cv2.solvePnP}, \texttt{estimatePoseSingleMarkers}, \texttt{drawFrameAxes}; \texttt{cv2.FileStorage} отдаёт матрицу идеальной нижней камеры (без дисторсии) & \texttt{mediapipe} (импорт завершится ошибкой) \\
+\texttt{cv2.solvePnP}, \texttt{estimatePoseSingleMarkers}, \texttt{drawFrameAxes}; \texttt{cv2.FileStorage} отдаёт матрицу идеальной нижней камеры (без дисторсии); учебный пример MediaPipe на фотографии & полный Python API MediaPipe \\
 \texttt{set\_manual\_speed} для наведения по кадрам & рой из нескольких настоящих дронов по Wi-Fi (раздел о групповом полёте) \\
 \bottomrule
 \end{tabularx}
 \end{center}
 
 \begin{warnbox}[Программы с пометкой «только на дроне»]
-Примеры с потоками, калибровкой, распознаванием человека и роем написаны для компьютера, подключённого к настоящему Пионеру. В браузере они либо завершатся ошибкой (импорт \texttt{mediapipe}, функции, которых в учебной модели нет), либо будут «работать» без результата: \verb|imwrite| не создаст файл. Это ограничение среды, а не ошибка в программе. Программу с компьютера можно направить и на дрон в симуляторе (раздел~\ref{sec:python-external}): тогда работает настоящий OpenCV, но камеру симулятора нужно подключать фрагментом из панели подключения.
+Примеры с потоками, калибровкой, распознаванием человека и роем написаны для компьютера, подключённого к настоящему Пионеру. Для знакомства с MediaPipe в браузере откройте «Распознавание позы на фотографии» в библиотеке примеров. Снимки, записанные в симуляторе через \verb|cv2.imwrite|, можно прочитать по тому же пути через \verb|cv2.imread| до перезагрузки вкладки. Программу с компьютера можно направить и на дрон в симуляторе (раздел~\ref{sec:python-external}): тогда работает настоящий OpenCV, но камеру симулятора нужно подключать фрагментом из панели подключения.
 \end{warnbox}
 
 \subsection{Камера с нуля}

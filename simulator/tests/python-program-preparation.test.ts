@@ -1,7 +1,9 @@
 import { jest } from '@jest/globals';
 import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { hasBundledPyodide, runBundledPyodide } from './helpers/bundled-pyodide.js';
 import { findPython } from './helpers/python-sdk-harness.js';
+import { PIONEER_CV_PRELUDE } from '../public/modules/python/pioneer-sdk-cv-prelude.js';
 
 const python = findPython();
 const withPython = python || hasBundledPyodide ? test : test.skip;
@@ -71,3 +73,43 @@ withPython('cv2 loads Pillow once when Pyodide reports the canonical package nam
     await prepareBrowserPythonProgram('import cv2\ncv2.imwrite("result.png", frame)');
     expect(loadPackage).toHaveBeenCalledTimes(1);
 });
+
+(hasBundledPyodide ? test : test.skip)('оба проекта Bricks готовят пакеты и записывают четыре JPEG в чистую галерею Pyodide', async () => {
+    const { compileBricksXml } = await import('./helpers/bricks-fixtures.js');
+    const programs = ['bricks/u06_foto_ugly.xml', '11_camera/06_servo_image_pair.xml']
+        .map(file => compileBricksXml(readFileSync('examples-blocks-mini2/' + file, 'utf8')));
+    for (const code of programs) {
+        for (const name of Object.keys(loadedPackages)) delete loadedPackages[name];
+        await prepareBrowserPythonProgram(code);
+    }
+    expect(loadPackage.mock.calls).toEqual([[['numpy', 'pillow']], [['numpy', 'pillow']]]);
+    const { result } = runBundledPyodide([
+        'import asyncio, inspect, js, json, sys, time, types',
+        'from pathlib import Path',
+        "gallery = Path('/mnt/media/photos')",
+        'assert not gallery.exists()',
+        PIONEER_CV_PRELUDE,
+        'import numpy as np',
+        'class Camera:',
+        '    def __init__(self, camera_type): pass',
+        '    def get_cv_frame(self): return np.full((4, 8, 3), (0, 0, 255) if angle >= 0 else (255, 0, 0), np.uint8)',
+        '    def stop(self): pass',
+        'class Servo:',
+        '    def set_angle(self, angle): globals()["angle"] = angle',
+        'class Viewer:',
+        '    def close(self): pass',
+        'sys.modules["pioneer_sdk2"] = types.SimpleNamespace(Camera=Camera, ServoCamera=Servo, ImageViewer=Viewer, CameraType=types.SimpleNamespace(MAIN=0, OPT=1))',
+        'time.sleep = lambda seconds: None',
+        ...programs,
+        'from PIL import Image',
+        'photos = {}',
+        'for file in gallery.glob("*.jpg"):',
+        '    with Image.open(file) as photo:',
+        '        red, _, blue = photo.getpixel((0, 0))',
+        '        photos[file.stem] = [photo.format, photo.size, "red" if red > blue else "blue"]',
+        'json.dumps(photos)'
+    ].join('\n'), loadPackage.mock.calls[0][0]);
+    const red = ['JPEG', [8, 4], 'red'];
+    const blue = ['JPEG', [8, 4], 'blue'];
+    expect(JSON.parse(result)).toEqual({ ugol_plus15: red, ugol_minus45: blue, view_level: red, view_down: blue });
+}, 35_000);

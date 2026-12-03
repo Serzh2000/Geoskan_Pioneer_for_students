@@ -8,7 +8,7 @@ import {
     barometerLuaExample, barometerPythonExample, gnssLuaExample, gnssPythonExample
 } from '../docs/altitude-examples.js';
 import { isBlocklyEditorEnabled, loadMainBlocklyJson, loadMainBricksProject, setEditorValue } from '../editor/index.js';
-import { loadBricksProject, registerBricksBlocks } from '../editor/blockly-mode/bricks/index.js';
+import { compileBricksWorkspace, loadBricksProject, registerBricksBlocks } from '../editor/blockly-mode/bricks/index.js';
 import { registerPioneerBlocks } from '../editor/blockly-mode/pioneer/blocks/index.js';
 import { isBlockSupported } from '../editor/blockly-mode/pioneer/registry.js';
 import type { PioneerTarget } from '../editor/blockly-mode/pioneer/targets/types.js';
@@ -42,7 +42,7 @@ async function fetchContent(path: string, set: ExamplesSet, signal?: AbortSignal
     return payload.content;
 }
 
-function validateBlocks(content: string, set: 'blocks' | 'blocks-bricks'): PioneerTarget | undefined {
+function validateBlocks(content: string, set: 'blocks' | 'blocks-bricks', library: boolean): { target?: PioneerTarget; python?: string } {
     if (set === 'blocks') registerPioneerBlocks();
     else registerBricksBlocks();
     const workspace = new Blockly.Workspace();
@@ -61,8 +61,14 @@ function validateBlocks(content: string, set: 'blocks' | 'blocks-bricks'): Pione
             const pioneer = blocks.filter((block) => block.type.startsWith('pioneer_'));
             const targets = (['lua', 'python'] as const).filter((target) => pioneer.every((block) => isBlockSupported(block.type, target)));
             if (targets.length === 0) throw new Error('В программе смешаны блоки для разных целей.');
-            return targets.length === 1 ? targets[0] : undefined;
+            return { target: targets.length === 1 ? targets[0] : undefined };
         }
+        if (library) {
+            const python = compileBricksWorkspace(workspace);
+            // Bricks emits top-level imports; simple projects can open without starting Pyodide.
+            if (/^(?:import (?:cv2|numpy)\b|from pioneer_rknn import )/m.test(python)) return { python };
+        }
+        return {};
     } catch (error) {
         throw new Error(set === 'blocks' ? 'Файл Blockly пуст или повреждён.' : 'Проект Bricks пуст или повреждён.', { cause: error });
     } finally {
@@ -82,8 +88,12 @@ export async function openLibraryExample(path: string, set: ExamplesSet, model: 
     signal?.throwIfAborted();
     const content = attachment?.content ?? await fetchContent(path, set, signal);
     signal?.throwIfAborted();
-    const requiredTarget = set === 'blocks' || set === 'blocks-bricks' ? validateBlocks(content, set) : undefined;
-    const classicTarget = set === 'blocks' ? requiredTarget ?? attachment?.blocksTarget ?? currentScriptLanguage : undefined;
+    const validated = set === 'blocks' || set === 'blocks-bricks' ? validateBlocks(content, set, !attachment) : {};
+    const classicTarget = set === 'blocks' ? validated.target ?? attachment?.blocksTarget ?? currentScriptLanguage : undefined;
+    if (validated.python) {
+        await prepareBrowserPythonProgram(validated.python);
+        signal?.throwIfAborted();
+    }
     if (set === 'python' || set === 'python-sdk2') {
         checkPythonSdkForDrone(id, content, { model, pythonSdk: set === 'python' ? 'pioneer_sdk' : 'pioneer_sdk2' });
         if (!attachment) await prepareBrowserPythonProgram(content);

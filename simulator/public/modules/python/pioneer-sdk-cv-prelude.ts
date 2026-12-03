@@ -214,6 +214,9 @@ class _ArucoNamespace:
         return frame
 
 cv2 = types.ModuleType('cv2')
+if sys.platform == 'emscripten':
+    import os
+    os.makedirs('/mnt/media/photos', exist_ok=True)
 cv2.IMREAD_GRAYSCALE = 0
 cv2.IMREAD_COLOR = 1
 cv2.FILE_STORAGE_READ = 0

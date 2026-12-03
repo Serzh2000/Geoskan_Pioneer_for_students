@@ -151,8 +151,10 @@ def watch_servo(drone, angle):
     print("Servo", angle)
     return _servo(drone, angle)
 def watch_photo(filename, frame):
-    print("Photo", filename)
-    return _photo(filename, frame)
+    saved = _photo(filename, frame)
+    if saved:
+        print("Photo", filename)
+    return saved
 js.pioneer2_grab = watch_grab
 js.pioneer2_camera_tilt = watch_servo
 cv2.imwrite = watch_photo
