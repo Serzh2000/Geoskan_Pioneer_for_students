@@ -21,6 +21,7 @@ const dialog = () => document.querySelector('dialog')!;
 const launch = () => document.getElementById('inbox-button')!.click();
 
 beforeEach(() => {
+    jest.useFakeTimers({ doNotFake: ['setImmediate'] });
     dom = new JSDOM('<button id="inbox-button"><span class="inbox-badge"></span></button>', { pretendToBeVisual: true });
     for (const key of ['window', 'document', 'Element', 'Option']) {
         originals.set(key, Object.getOwnPropertyDescriptor(globalThis, key));
@@ -35,10 +36,33 @@ beforeEach(() => {
 });
 afterEach(() => {
     dom.window.close();
+    jest.useRealTimers();
     for (const [key, descriptor] of originals) {
         if (descriptor) Object.defineProperty(globalThis, key, descriptor);
         else Reflect.deleteProperty(globalThis, key);
     }
+});
+
+test('the minute poll updates the badge, pauses in a hidden tab and catches up on return', async () => {
+    await tick();
+    const badge = document.querySelector<HTMLElement>('#inbox-button .inbox-badge')!;
+    request.mockClear();
+    request.mockResolvedValueOnce({ unread: 3 });
+    await jest.advanceTimersByTimeAsync(59_999);
+    expect(request).not.toHaveBeenCalled();
+    await jest.advanceTimersByTimeAsync(1);
+    expect(request.mock.calls).toEqual([['GET', '/api/messages/unread']]);
+    expect(badge.textContent).toBe('3');
+
+    const hidden = jest.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+    await jest.advanceTimersByTimeAsync(60_000);
+    expect(request).toHaveBeenCalledTimes(1);
+    hidden.mockReturnValue(false);
+    request.mockResolvedValueOnce({ unread: 0 });
+    document.dispatchEvent(new dom.window.Event('visibilitychange'));
+    await tick();
+    expect(request.mock.calls).toHaveLength(2);
+    expect(badge.hidden).toBe(true);
 });
 
 test('closed mailbox requests only the count; refreshing an open conversation preserves an unsent reply', async () => {

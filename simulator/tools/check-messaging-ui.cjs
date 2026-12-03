@@ -32,37 +32,44 @@ async function leaveForSiblingTab(page) {
 
 async function signIn(browser, origin, login, password) {
     console.log('[messaging-ui] Restoring session for ' + login);
-    const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, acceptDownloads: true });
+    const ctx = await browser.newContext({ viewport: { width: 1024, height: 720 }, acceptDownloads: true });
     ctx.setDefaultTimeout(waitMs);
     const auth = await ctx.request.post(origin + '/api/auth/login', { data: { login, password } });
     assert.equal(auth.status(), 200, 'Sign-in for ' + login);
     const { user } = await auth.json();
-    await ctx.addInitScript(() => localStorage.setItem('geoskan_onboarding_tour_v3', 'skipped'));
-    const sessionGate = Promise.withResolvers();
-    // Do not contact analytics, map services or other external hosts during the test.
-    await ctx.route(/^https?:\/\//, async route => {
-        const url = new URL(route.request().url());
-        if (url.origin !== origin) return route.abort();
-        if (url.pathname === '/api/auth/me') await sessionGate.promise;
-        return route.continue();
+    await ctx.addInitScript(() => {
+        localStorage.setItem('geoskan_onboarding_tour_v3', 'skipped');
+        // Two desktop editors share the software renderer on CI.
+        localStorage.setItem('pioneer.graphicsQuality', 'low');
     });
+    const sessionGate = Promise.withResolvers();
+    const authUrl = origin + '/api/auth/me';
+    await ctx.route(url => /^https?:$/.test(url.protocol) && url.origin !== origin, route => route.abort());
+    await ctx.route(authUrl, async route => {
+        await sessionGate.promise;
+        return route.continue();
+    }, { times: 1 });
     const page = await ctx.newPage();
+    page.on('pageerror', error => console.error('[messaging-ui] ' + login + ' page error: ' + error.message));
     await useNativeFocus(page);
-    const [restored, initialCount] = await Promise.all([
-        page.waitForResponse(origin + '/api/auth/me'),
-        page.waitForResponse(origin + '/api/messages/unread'),
-        (async () => {
-            try {
-                await page.goto(origin, { waitUntil: 'commit' });
-                // Cover slow session restoration: let the inbox initialize before the real request proceeds.
-                await page.locator('#message-inbox').waitFor({ state: 'attached' });
-                assert.ok(await page.locator('#inbox-button').isHidden(), 'Inbox should await identity');
-            } finally { sessionGate.resolve(); }
-        })()
-    ]);
-    assert.ok(restored.ok());
-    assert.equal((await restored.json()).user.id, user.id);
-    assert.deepEqual(await initialCount.json(), { unread: 0 });
+    try {
+        const [, navigation] = await Promise.all([
+            page.waitForRequest(authUrl, { timeout: 90_000 }),
+            page.goto(origin, { waitUntil: 'commit' })
+        ]);
+        assert.equal(navigation.status(), 200);
+        assert.equal(await page.locator('#message-inbox').count(), 1, 'Inbox should initialize before session restoration');
+        assert.equal(await page.locator('#inbox-button').getAttribute('hidden'), '', 'Inbox should await identity');
+        console.log('[messaging-ui] ' + login + ' editor initialized; restoring identity and unread count');
+        const responses = Promise.all([page.waitForResponse(authUrl), page.waitForResponse(origin + '/api/messages/unread')]);
+        sessionGate.resolve();
+        const [restored, initialCount] = await responses;
+        assert.ok(restored.ok());
+        assert.equal((await restored.json()).user.id, user.id);
+        assert.deepEqual(await initialCount.json(), { unread: 0 });
+    } finally {
+        sessionGate.resolve();
+    }
     await page.locator('#inbox-button:not([hidden])').waitFor({ state: 'attached' });
     return page;
 }
@@ -164,9 +171,9 @@ async function run() {
         browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH,
             args: ['--enable-unsafe-swiftshader', '--use-angle=swiftshader'],
             channel: !process.env.CHROMIUM_PATH && !existsSync(chromium.executablePath()) ? 'chrome' : undefined });
-        const student = await signIn(browser, url, 'ui-student', password);
         const teacher = await signIn(browser, url, 'ui-teacher', password);
         await leaveForSiblingTab(teacher);
+        const student = await signIn(browser, url, 'ui-student', password);
 
         console.log('[messaging-ui] Sending the program and file from the student editor');
         await writeProgram(student);
