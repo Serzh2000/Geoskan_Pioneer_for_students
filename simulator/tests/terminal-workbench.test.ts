@@ -39,6 +39,8 @@ test('program output belongs to its launching session, while clear and panel too
     const select = page.getElementById('terminal-session-select') as HTMLSelectElement;
     select.value = '1'; select.dispatchEvent(new dom.window.Event('change'));
     expect(stream.textContent).toContain('Output from launched program');
+    log('[Python print] Точек позы: 33');
+    expect(stream.textContent).toContain('Точек позы: 33');
     page.getElementById('terminal-clear-btn')!.click();
     expect(stream.textContent).toBe('');
     expect(getLogEntries().some(record => record.message === 'Output from launched program')).toBe(true);

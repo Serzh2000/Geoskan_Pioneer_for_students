@@ -5,6 +5,8 @@ import { currentDroneId, currentScriptLanguage, drones, setCurrentScriptLanguage
 import { type DroneModelId, type ProgramLanguageChoice } from '../public/modules/core/drone-models.js';
 
 const setEditorValue = jest.fn();
+const prepareBrowserPythonProgram = jest.fn<(code: string) => Promise<void>>();
+jest.unstable_mockModule('../public/modules/python/prepare-program.js', () => ({ prepareBrowserPythonProgram }));
 const loadMainBlocklyJson = jest.fn();
 const loadMainBricksProject = jest.fn();
 let blocks = false;
@@ -73,6 +75,38 @@ test('switches to Python SDK1 on the current Basic model for a server file', asy
     await openLibraryExample('lesson.py', 'python', 'pioneer-basic');
     expect(drones[currentDroneId].pythonSdk).toBe('pioneer_sdk');
     expect(setEditorValue).toHaveBeenLastCalledWith(content);
+});
+
+test('prepares the MediaPipe lesson before replacing the editor and can retry a failed download', async () => {
+    const path = 'PioneerHumanTracking/human-tracking.py';
+    const content = readFileSync('examples-python/' + path, 'utf8');
+    fetchExample.mockResolvedValue(response(content));
+    prepareBrowserPythonProgram.mockRejectedValueOnce(new Error('Не удалось подготовить MediaPipe'));
+    await expect(openLibraryExample(path, 'python', 'pioneer-basic')).rejects.toThrow('MediaPipe');
+    expect(setEditorValue).not.toHaveBeenCalled();
+    expect(currentScriptLanguage).toBe('lua');
+    await openLibraryExample(path, 'python', 'pioneer-basic');
+    expect(prepareBrowserPythonProgram).toHaveBeenLastCalledWith(content);
+    expect(setEditorValue).toHaveBeenLastCalledWith(content);
+});
+
+test('closing the wizard during Python preparation leaves the previous program in place', async () => {
+    const abort = new AbortController();
+    let started!: () => void;
+    let finish!: () => void;
+    const preparing = new Promise<void>(resolve => { started = resolve; });
+    prepareBrowserPythonProgram.mockImplementationOnce(() => {
+        started();
+        return new Promise<void>(resolve => { finish = resolve; });
+    });
+    fetchExample.mockResolvedValue(response('import matplotlib.pyplot as plt'));
+    const opening = openLibraryExample('graph.py', 'python-sdk2', 'pioneer-mini2', abort.signal);
+    await preparing;
+    abort.abort();
+    finish();
+    await expect(opening).rejects.toHaveProperty('name', 'AbortError');
+    expect(drones[currentDroneId].model).toBe('pioneer-basic');
+    expect(setEditorValue).not.toHaveBeenCalled();
 });
 
 test('prepares the next example during a run without switching model, language or program', async () => {

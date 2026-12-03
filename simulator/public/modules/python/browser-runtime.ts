@@ -10,17 +10,13 @@ import {
     lastManualSpeedUpdateMs,
     resetPythonDroneBindings
 } from './runtime-shared.js';
-import { ensureNumpyLoaded, ensurePyodide } from './pyodide-loader.js';
+import { ensurePyodide } from './pyodide-loader.js';
+import { prepareBrowserPythonProgram } from './prepare-program.js';
 import { checkPythonSdkForDrone } from './sdk-compatibility.js';
 export { checkPythonSdkForDrone } from './sdk-compatibility.js';
 
 // Программа с rclpy: раннер доучивает spin / call / Rate.sleep ждать (см. __SimAsyncify ниже).
 const ROS2_SOURCE = /^[ \t]*(?:from|import)[ \t]+rclpy\b/m;
-
-// get_cv_frame собирает настоящий numpy-массив, но подгрузить пакет можно только из async-кода,
-// а сам вызов в скрипте синхронный. Поэтому решение принимается по исходнику до запуска.
-
-const NUMPY_DEPENDENT_SOURCE = /\bnumpy\b|\bget_cv_frame\b|\bpioneer_rknn\b/;
 
 type ActivePythonRun = {
     token: symbol;
@@ -93,10 +89,8 @@ export async function runBrowserPythonScript(droneId: string, code: string, isCu
     if (!isCurrent()) return false;
     checkPythonSdkForDrone(droneId, normalizedUserCode);
 
-    if (NUMPY_DEPENDENT_SOURCE.test(normalizedUserCode)) {
-        await ensureNumpyLoaded();
-        if (!isCurrent()) return false;
-    }
+    await prepareBrowserPythonProgram(normalizedUserCode);
+    if (!isCurrent()) return false;
 
     // Имена с номером запуска: глобальные переменные Pyodide общие, а программы нескольких дронов идут одновременно.
     const tasksName = `__sim_tasks_${++runSerial}`;

@@ -2,6 +2,7 @@ import { drones } from '../core/state.js';
 import type { DroneState, PythonExecutionTarget } from '../core/state.js';
 import { disposeLocalPythonRunState, runLocalPythonScript, stopLocalPythonScript } from './local-runtime.js';
 import { ensureDronePythonConnectionSettings } from '../core/state.js';
+import { executionTargetForProgram } from './sdk-compatibility.js';
 import { beginScriptRun, finishScriptRun, scriptRunToken } from '../core/script-runs.js';
 import {
     cancelBrowserPythonRun,
@@ -21,11 +22,12 @@ export async function runPythonScript(droneId: string, code: string): Promise<bo
     const drone = drones[droneId];
     if (!drone) return false;
     const connection = ensureDronePythonConnectionSettings(droneId);
-    hostTargets.set(drone, connection.executionTarget);
+    const target = executionTargetForProgram(code, connection.executionTarget);
+    hostTargets.set(drone, target);
     const token = beginScriptRun(drone, 'python');
     const isCurrent = () => drones[droneId] === drone && scriptRunToken(drone, 'python') === token;
     try {
-        return connection.executionTarget === 'local'
+        return target === 'local'
             ? await runLocalPythonScript(droneId, code, isCurrent)
             : await runBrowserPythonScript(droneId, code, isCurrent);
     } catch (error) {

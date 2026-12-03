@@ -1,4 +1,4 @@
-import { drones, type DroneState } from '../core/state.js';
+import { drones, type DroneState, type PythonExecutionTarget } from '../core/state.js';
 import { droneModelProfile, droneSdk } from '../core/drone-models.js';
 import { createScriptFailureError } from '../app/script-execution-notice/error.js';
 
@@ -7,6 +7,11 @@ import { createScriptFailureError } from '../app/script-execution-notice/error.j
 const SDK_IMPORT = /^[ \t]*(?:from|import)[ \t]+(pioneer_sdk2?|pioneer_rknn|pioneer_swarm|rclpy|std_msgs|std_srvs|geometry_msgs|sensor_msgs|builtin_interfaces|gs_interfaces|gs_core)\b/gm;
 // ROS 2 (rclpy и пакеты сообщений gs_core) - часть pioneer_sdk2: доступен там же, где SDK2.
 const ROS2_LIBRARIES = new Set(['rclpy', 'std_msgs', 'std_srvs', 'geometry_msgs', 'sensor_msgs', 'builtin_interfaces', 'gs_interfaces', 'gs_core']);
+
+/** Some lessons use browser-only assets. Keep the saved interpreter choice for the next program. */
+export function executionTargetForProgram(code: string, configured: PythonExecutionTarget): PythonExecutionTarget {
+    return code.startsWith('# @simulator-browser\n') || code.startsWith('# @simulator-browser\r\n') ? 'browser' : configured;
+}
 
 export function checkPythonSdkForDrone(droneId: string, code: string, selection: Pick<DroneState, 'model' | 'pythonSdk'> | undefined = drones[droneId]): void {
     const profile = droneModelProfile(selection?.model);

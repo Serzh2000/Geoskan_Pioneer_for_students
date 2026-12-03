@@ -12,7 +12,8 @@ import { loadBricksProject, registerBricksBlocks } from '../editor/blockly-mode/
 import { registerPioneerBlocks } from '../editor/blockly-mode/pioneer/blocks/index.js';
 import { isBlockSupported } from '../editor/blockly-mode/pioneer/registry.js';
 import type { PioneerTarget } from '../editor/blockly-mode/pioneer/targets/types.js';
-import { checkPythonSdkForDrone } from '../python/sdk-compatibility.js';
+import { checkPythonSdkForDrone, executionTargetForProgram } from '../python/sdk-compatibility.js';
+import { prepareBrowserPythonProgram } from '../python/prepare-program.js';
 import { log } from '../shared/logging/logger.js';
 
 const bundledExamples = new Map<string, Readonly<{ set: ExamplesSet; content: string }>>([
@@ -77,15 +78,19 @@ export async function openLibraryExample(path: string, set: ExamplesSet, model: 
         throw new Error(`У «${droneModelProfile(model).title}» выбранный формат программы недоступен.`);
     }
     const id = currentDroneId;
+    const drone = drones[id];
     signal?.throwIfAborted();
     const content = await fetchContent(path, set, signal);
     signal?.throwIfAborted();
     const requiredTarget = set === 'blocks' || set === 'blocks-bricks' ? validateBlocks(content, set) : undefined;
     if (set === 'python' || set === 'python-sdk2') {
         checkPythonSdkForDrone(id, content, { model, pythonSdk: set === 'python' ? 'pioneer_sdk' : 'pioneer_sdk2' });
+        if (executionTargetForProgram(content, drone?.pythonConnection?.executionTarget ?? 'browser') === 'browser') {
+            await prepareBrowserPythonProgram(content);
+            signal?.throwIfAborted();
+        }
     }
-    const drone = drones[id];
-    if (!drone || currentDroneId !== id) throw new Error('Выбранный дрон изменился. Откройте пример ещё раз.');
+    if (!drone || drones[id] !== drone || currentDroneId !== id) throw new Error('Выбранный дрон изменился. Откройте пример ещё раз.');
     const requestedLanguage = choice === 'lua' ? 'lua' : 'python';
     const expectedSdk = set === 'python' ? 'pioneer_sdk' : 'pioneer_sdk2';
     const editorMatches = () => choice === 'blocks' ? isBlocklyEditorEnabled()

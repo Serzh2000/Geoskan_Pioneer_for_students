@@ -48,6 +48,8 @@ __pycache__/
 
 # Pyodide в новом месте (тоже кладёт scripts/fetch-pyodide.cjs)
 /public/vendor/pyodide/
+/static/vendor/mediapipe/*
+!/static/vendor/mediapipe/pose_landmarker_lite.task
 
 # Снимок диска Мини 2 для сверки (1,6 ГБ, не для репозитория)
 /reference/

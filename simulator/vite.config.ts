@@ -4,6 +4,7 @@ import { glob } from 'glob';
 import { defineConfig, type Plugin } from 'vite';
 import path from 'path';
 import { blocklyMediaPath } from './public/modules/editor/blockly/media-path.js';
+import { isBoardOnlyExample } from './server/example-catalog.js';
 
 const htmlIncludePattern = /<!--\s*@include\s+(.+?)\s*-->/g;
 
@@ -117,7 +118,7 @@ function examplesApiPlugin(projectRoot: string): Plugin {
             for (const root of roots) {
               for (const file of await glob(`**/*.${lang === 'lua' ? 'lua' : lang === 'blocks' ? 'json' : lang === 'blocks-bricks' ? 'xml' : 'py'}`, { cwd: root, nodir: true })) {
                 const normalized = file.split('\\').join('/');
-                if (!seen.has(normalized)) {
+                if (!seen.has(normalized) && !isBoardOnlyExample(lang, normalized)) {
                   seen.add(normalized);
                   files.push(normalized);
                 }
@@ -128,7 +129,7 @@ function examplesApiPlugin(projectRoot: string): Plugin {
                 for (const root of groupRoots) {
                   for (const file of await glob('**/*.py', { cwd: root, nodir: true })) {
                     const virtual = group + file.split('\\').join('/');
-                    if (!seen.has(virtual)) {
+                    if (!seen.has(virtual) && !isBoardOnlyExample(lang, virtual)) {
                       seen.add(virtual);
                       files.push(virtual);
                     }
@@ -140,6 +141,7 @@ function examplesApiPlugin(projectRoot: string): Plugin {
           }
           const relative = url.searchParams.get('path');
           if (!relative) return sendJson(res, 400, { error: 'Path required' });
+          if (isBoardOnlyExample(lang, relative)) return sendJson(res, 404, { error: 'File not found' });
           const group = lang === 'python-sdk2' ? Object.keys(virtualGroups).find((prefix) => relative.startsWith(prefix)) : undefined;
           const contentRoots = group ? virtualGroups[group] : roots;
           const contentPath = group ? relative.slice(group.length) : relative;

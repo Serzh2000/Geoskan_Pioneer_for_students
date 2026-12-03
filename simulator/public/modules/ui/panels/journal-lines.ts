@@ -58,6 +58,7 @@ export function describeLogEntry(entry: JournalSource): JournalLine {
     }
 
     if (tag === '[lua print]') return { kind: 'program', label: 'PRINT' };
+    if (tag === '[python print]') return { kind: 'program', label: 'PYTHON' };
     if (tag === '[python local]') return { kind: isWarning ? 'warning' : 'program', label: isWarning ? 'ВНИМАНИЕ' : 'PYTHON' };
     if (/^\[lua (?:info|warn|warning|log)\]$/u.test(tag)) {
         if (isWarning) return { kind: 'warning', label: 'ВНИМАНИЕ' };

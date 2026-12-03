@@ -32,7 +32,11 @@ const targets = [
     {
         label: 'Python examples',
         source: path.resolve(projectRoot, '..', 'examples', 'python'),
-        dest: path.join(projectRoot, 'examples-python')
+        dest: path.join(projectRoot, 'examples-python'),
+        // The browser lesson ships its own fixed-image MediaPipe exercise.
+        // The book retains the original hardware walkthrough at the same relative path.
+        filter: (src) => path.relative(path.resolve(projectRoot, '..', 'examples', 'python'), src)
+            !== path.join('PioneerHumanTracking', 'human-tracking.py')
     },
     {
         label: 'Pioneer Mini 2 examples (pioneer_sdk2)',

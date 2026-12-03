@@ -16,6 +16,7 @@ import { registerExternalPythonBridgeRoutes } from './server/external-python-bri
 import { registerMavlinkBridgeRoutes, stopAllMavlinkBridges } from './server/mavlink-bridge.js';
 import { registerPythonRuntimeRoutes, stopAllLocalPythonRuns } from './server/python-runtime.js';
 import { precompressedStatic, staticHeaders } from './server/static-compressed.js';
+import { isBoardOnlyExample } from './server/example-catalog.js';
 
 dotenv.config();
 
@@ -276,7 +277,7 @@ function createApp(options: StartServerOptions): express.Express {
                 for (const filePath of files) {
                     const normalized = filePath.replace(/\\/g, '/');
                     // Earlier roots (this project's own examples/) win on a name collision.
-                    if (seen.has(normalized)) continue;
+                    if (seen.has(normalized) || isBoardOnlyExample(lang, normalized)) continue;
                     seen.add(normalized);
                     allFiles.push(normalized);
                 }
@@ -286,7 +287,7 @@ function createApp(options: StartServerOptions): express.Express {
                     const files = await glob('**/*.py', { cwd: root, nodir: true });
                     for (const filePath of files) {
                         const virtual = ROS2_EXAMPLES_GROUP + filePath.replace(/\\/g, '/');
-                        if (seen.has(virtual)) continue;
+                        if (seen.has(virtual) || isBoardOnlyExample(lang, virtual)) continue;
                         seen.add(virtual);
                         allFiles.push(virtual);
                     }
@@ -297,7 +298,7 @@ function createApp(options: StartServerOptions): express.Express {
                     const files = await glob('**/*.py', { cwd: root, nodir: true });
                     for (const filePath of files) {
                         const virtual = SWARM_EXAMPLES_GROUP + filePath.replace(/\\/g, '/');
-                        if (seen.has(virtual)) continue;
+                        if (seen.has(virtual) || isBoardOnlyExample(lang, virtual)) continue;
                         seen.add(virtual);
                         allFiles.push(virtual);
                     }
@@ -313,10 +314,11 @@ function createApp(options: StartServerOptions): express.Express {
 
     app.get('/api/file-content', async (req: express.Request, res: express.Response) => {
         const relativePath = req.query.path as string | undefined;
-        if (!relativePath) {
+        if (typeof relativePath !== 'string' || !relativePath) {
             return res.status(400).json({ error: 'Path required' });
         }
         const lang = parseExamplesSet(req.query.lang);
+        if (isBoardOnlyExample(lang, relativePath)) return res.status(404).json({ error: 'File not found' });
         const isRos2Example = lang === 'python-sdk2' && relativePath.startsWith(ROS2_EXAMPLES_GROUP);
         const isSwarmExample = lang === 'python-sdk2' && relativePath.startsWith(SWARM_EXAMPLES_GROUP);
         const roots = isSwarmExample ? resolvePythonSwarmExamplesRoots()

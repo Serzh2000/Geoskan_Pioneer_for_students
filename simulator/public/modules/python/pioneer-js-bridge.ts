@@ -21,6 +21,7 @@ import {
     withCommandSource
 } from '../autopilot/fsm.js';
 import { showDronePrintBubble } from '../drone/index.js';
+import { log } from '../shared/logging/logger.js';
 import { beginDisarmedFall, AIRBORNE_ALTITUDE_EPSILON } from '../physics/events.js';
 import { triggerLuaCallback } from '../lua/index.js';
 import { shouldDispatchLuaEvent } from '../lua/mission-guard.js';
@@ -91,7 +92,9 @@ export function installJsRuntimeAPI() {
         return Number(connection.cameraPort || 18001);
     };
     w.pioneer_print = (id: string, text: string) => {
-        showDronePrintBubble(id, String(text ?? ''));
+        const message = String(text ?? '');
+        showDronePrintBubble(id, message);
+        log(`[Python print] ${message}`, 'info');
         return null;
     };
     // Каждый вызов pioneer_sdk — отдельная команда: у настоящего SDK arm() и

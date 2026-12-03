@@ -237,7 +237,8 @@ export function openExampleWizard(initialModel: DroneModelId, currentSet: Exampl
         opening = true;
         dialog.querySelector<HTMLElement>('.example-wizard__body')!.inert = true;
         submit.disabled = true;
-        status.textContent = 'Открываем программу…';
+        status.textContent = chosen.set === 'python' || chosen.set === 'python-sdk2'
+            ? 'Готовим Python и библиотеки примера…' : 'Открываем программу…';
         try {
             await openFile(chosen.path, chosen.set, activeModel, lifetime.signal);
             if (!lifetime.signal.aborted) close();

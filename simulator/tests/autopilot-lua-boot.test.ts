@@ -12,9 +12,9 @@ const backend = { runPython: () => '{"ok":true}', runPythonAsync: jest.fn(() => 
 let hostResult = deferred<void>();
 let pyodideLoad: Promise<typeof backend> = Promise.resolve(backend);
 jest.unstable_mockModule('../public/modules/python/pyodide-loader.js', () => ({
-    ensurePyodide: () => pyodideLoad,
-    ensureNumpyLoaded: () => Promise.resolve()
+    ensurePyodide: () => pyodideLoad
 }));
+jest.unstable_mockModule('../public/modules/python/prepare-program.js', () => ({ prepareBrowserPythonProgram: async () => {} }));
 const bridgeWindow = { addEventListener: () => {} };
 Object.assign(globalThis, { window: bridgeWindow });
 await setupLuaSim();
@@ -238,6 +238,23 @@ test('stopping a local host pending start reaches the backend after start and le
         expect(calls).toEqual(['/api/python-runtime/run', '/api/python-runtime/stop']);
         expect(drone.running).toBe(true);
         expect(drone.status).toBe('РАБОТАЕТ');
+    } finally {
+        http.mockRestore();
+    }
+});
+
+test('a bundled browser lesson uses its prepared runtime even when local Python is selected', async () => {
+    const drone = makeDrone();
+    const settings = ensureDronePythonConnectionSettings(drone.id);
+    settings.executionTarget = 'local';
+    const http = jest.spyOn(globalThis, 'fetch');
+    try {
+        expect(await runPythonScript(drone.id, '# @simulator-browser\r\nimport mediapipe')).toBe(true);
+        expect(backend.runPythonAsync).toHaveBeenCalledTimes(1);
+        stopPythonScript(drone.id);
+        expect(http).not.toHaveBeenCalled();
+        expect(settings.executionTarget).toBe('local');
+        hostResult.resolve(undefined);
     } finally {
         http.mockRestore();
     }

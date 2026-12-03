@@ -1,6 +1,7 @@
 import math
 import time
 import threading
+import sys
 
 class FlightGrader:
     def __init__(self, drone):
@@ -19,12 +20,16 @@ class FlightGrader:
 
     def start_mission(self):
         """Запускает логирование и мониторинг."""
-        print("[Grader] Миссия началась. Запись траектории...")
+        print("[Grader] Миссия началась. Запись контрольных точек...")
         self.is_running = True
         self.start_pos = self._get_pos()
-        self.monitor_thread = threading.Thread(target=self._monitor_loop)
-        self.monitor_thread.daemon = True
-        self.monitor_thread.start()
+        if sys.platform == "emscripten":
+            if self.start_pos is not None:
+                self.trajectory.append(self.start_pos)
+        else:
+            self.monitor_thread = threading.Thread(target=self._monitor_loop)
+            self.monitor_thread.daemon = True
+            self.monitor_thread.start()
 
     def set_target(self, x, y, z, yaw=None):
         """Устанавливает текущую цель для проверки допусков."""
@@ -40,6 +45,9 @@ class FlightGrader:
         if not pos:
             self.errors.append(f"[{name}] Не удалось получить позицию.")
             return
+
+        if sys.platform == "emscripten":
+            self.trajectory.append(pos)
 
         x, y, z, yaw = pos
         tx, ty, tz, tyaw = self.current_target
