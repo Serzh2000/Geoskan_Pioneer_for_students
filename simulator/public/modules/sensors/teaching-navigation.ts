@@ -7,9 +7,10 @@ import { simClock } from '../physics/sim-clock.js';
 
 export type TeachingAltitudeSource = 'laser' | 'barometer' | 'gnss';
 const installed = new WeakSet<DroneState>();
-const observations = new WeakMap<DroneState, TeachingAltitudeSource>();
+const observations = new WeakMap<DroneState, Set<TeachingAltitudeSource>>();
 type GnssSample = {
     time: number;
+    nextSampleAt: number;
     rate: number;
     landscape: Object3D;
     position: ReturnType<typeof projectTeachingPosition>;
@@ -56,12 +57,22 @@ function teachingLandscape() {
 }
 
 export function markAltitudeObservation(drone: DroneState, source: TeachingAltitudeSource) {
-    if (source !== 'laser' || !teachingAltitudeSource(drone)) observations.set(drone, source);
+    let observed = observations.get(drone);
+    if (!observed) observations.set(drone, observed = new Set());
+    // Keep the most recent high-altitude source preferred, with laser as a fallback.
+    observed.delete(source);
+    observed.add(source);
 }
 
 export function teachingAltitudeSource(drone: DroneState): TeachingAltitudeSource | undefined {
     const observed = observations.get(drone);
-    return observed === 'gnss' && !hasTeachingGnssFix(drone) ? undefined : observed;
+    if (!observed) return undefined;
+    let available: TeachingAltitudeSource | undefined;
+    for (const source of observed) {
+        if (source === 'laser') available ??= source;
+        else if (source === 'barometer' || hasTeachingGnssFix(drone)) available = source;
+    }
+    return available;
 }
 
 export function resetTeachingAltitudeObservation(drone: DroneState) {
@@ -102,12 +113,19 @@ export function updateTeachingGnss(drone: DroneState) {
     }
     const time = simClock();
     const last = samples.get(drone);
-    if (last && last.rate === rate && last.landscape === landscape && time >= last.time && time - last.time + 1e-9 < 1 / rate) return last;
+    const scheduled = last && last.rate === rate && last.landscape === landscape && time >= last.time ? last : undefined;
+    const clockTolerance = 1e-9;
+    if (scheduled && (time === scheduled.time || time + clockTolerance < scheduled.nextSampleAt)) return scheduled;
+    const period = 1 / rate;
+    const deadline = scheduled?.nextSampleAt ?? time;
+    // Keep the phase of the requested rate, dropping missed samples when physics is slower.
+    const elapsedPeriods = Math.floor((time + clockTolerance - deadline) / period);
     const { x, y, z } = drone.pos;
     const local = landscape.worldToLocal(new Vector3(x, y, z));
     const displacement = landscape.worldToLocal(new Vector3(x + drone.vel.x, y + drone.vel.y, z + drone.vel.z)).sub(local);
     const sample: GnssSample = {
         time,
+        nextSampleAt: deadline + (elapsedPeriods + 1) * period,
         rate,
         landscape,
         position: projectTeachingPosition(local),

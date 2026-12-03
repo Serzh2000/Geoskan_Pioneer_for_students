@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { GROUND_LAYER_Z } from '../environment/ground/layers.js';
-import { activeTrainingTerrain } from '../environment/index.js';
+import { activeSceneLandscape, activeTrainingTerrain } from '../environment/index.js';
+import { IndexedLandscape } from '../environment/kudrovo/tiles.js';
+import { simClock } from '../physics/sim-clock.js';
 import { createLandscapeAsset } from '../environment/training/landscape-assets.js';
 import { setRepairTruckOutriggers } from '../environment/obstacles/street-ru.js';
 import { createWireSpan } from '../environment/training/world-details.js';
@@ -423,8 +425,15 @@ export function worldTrafficCars(): WorldTrafficCar[] {
     });
 }
 
-/** Per-frame hook (physics loop). Does nothing until a program is running. */
+/** The city is always alive; training-world motion starts with the program. */
 export function updateWorld(dt: number) {
+    const landscape = activeSceneLandscape();
+    if (landscape instanceof IndexedLandscape && landscape.stepStreetActors) {
+        landscape.updateWorldMatrix(true, false);
+        const inverse = new THREE.Matrix4().copy(landscape.matrixWorld).invert();
+        const dronePositions = Object.values(drones).map(({ pos }) => new THREE.Vector3(pos.x, pos.y, pos.z).applyMatrix4(inverse));
+        landscape.stepStreetActors(simClock(), dt, dronePositions);
+    }
     if (!running) return;
     const w = ensureWorld();
     if (w) animate(w, dt);

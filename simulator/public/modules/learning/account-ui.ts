@@ -294,7 +294,10 @@ function renderViewBanner(user: AccountUser | null): void {
     bar.id = 'view-as-banner';
     bar.className = 'view-as-banner';
     bar.setAttribute('role', 'status');
-    bar.innerHTML = `<span>Вы смотрите глазами ученика <b>${esc(user.fullName)}</b>. Зачёты и попытки не сохраняются.</span><button type="button" class="view-as-banner__exit">Вернуться к себе</button>`;
+    const description = user.role === 'teacher'
+        ? `Кабинет учителя <b>${esc(user.fullName)}</b>. Только просмотр.`
+        : `Вы смотрите глазами ученика <b>${esc(user.fullName)}</b>. Зачёты и попытки не сохраняются.`;
+    bar.innerHTML = `<span>${description}</span><button type="button" class="view-as-banner__exit">Вернуться к себе</button>`;
     bar.querySelector('button')!.addEventListener('click', () => { void exitStudentView(); });
     document.body.appendChild(bar);
 }

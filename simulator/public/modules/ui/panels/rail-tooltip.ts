@@ -58,12 +58,18 @@ export function initRailTooltip(): void {
         const rect = button.getBoundingClientRect();
         tip.style.left = `${Math.round(rect.right + 10)}px`;
         tip.style.top = `${Math.round(rect.top + rect.height / 2)}px`;
-        button.setAttribute('aria-describedby', tip.id);
+        const ids = new Set((button.getAttribute('aria-describedby') || '').split(/\s+/).filter(Boolean));
+        ids.add(tip.id);
+        button.setAttribute('aria-describedby', [...ids].join(' '));
         tip.classList.add('is-visible');
     };
 
     const hide = () => {
-        current?.removeAttribute('aria-describedby');
+        if (current) {
+            const remaining = (current.getAttribute('aria-describedby') || '').split(/\s+/).filter(id => id && id !== tip.id);
+            if (remaining.length) current.setAttribute('aria-describedby', remaining.join(' '));
+            else current.removeAttribute('aria-describedby');
+        }
         current = null;
         tip.classList.remove('is-visible');
     };

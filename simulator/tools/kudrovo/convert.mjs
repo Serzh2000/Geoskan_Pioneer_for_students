@@ -1,4 +1,5 @@
-import { mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { mkdir, rename, rm, writeFile } from 'node:fs/promises';
+import { readLatestSnapshot, verifyPublishedPlan } from './snapshot.mjs';
 import { randomUUID } from 'node:crypto';
 import { trimRoadSurfaces } from './roads.mjs';
 import { assignSections } from './sections.mjs';
@@ -204,17 +205,13 @@ async function writeAsset(dir, name, data) {
 }
 
 export async function build() {
-    const rawDir = new URL('./raw/', import.meta.url);
-    const latest = (await readdir(rawDir))
-        .filter((n) => /^kudrovo-osm-\d{4}-\d\d-\d\d\.json$/.test(n))
-        .sort()
-        .at(-1);
-    if (!latest) throw new Error('No dated OSM snapshot in tools/kudrovo/raw');
-    const plan = convert(JSON.parse(await readFile(new URL(latest, rawDir), 'utf8')));
+    const raw = await readLatestSnapshot();
+    const plan = convert(raw);
     const dir = new URL('../../public/assets/maps/kudrovo/', import.meta.url);
     const json = JSON.stringify(plan);
-    await mkdir(dir, { recursive: true });
     const gz = gzipSync(json, { level: 9 });
+    verifyPublishedPlan(json, gz, raw.osm3s.timestamp_osm_base);
+    await mkdir(dir, { recursive: true });
     await writeAsset(dir, 'kudrovo-plan.json', json);
     await writeAsset(dir, 'preview.svg', preview(plan));
     await writeAsset(dir, 'kudrovo-plan.json.gz', gz);

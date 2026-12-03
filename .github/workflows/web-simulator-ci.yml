@@ -7,12 +7,14 @@ on:
       - 'simulator/**'
       - 'examples/**'
       - 'book/tex/**'
+      - 'deploy/server/**'
       - '.github/workflows/web-simulator-ci.yml'
   pull_request:
     paths:
       - 'simulator/**'
       - 'examples/**'
       - 'book/tex/**'
+      - 'deploy/server/**'
       - '.github/workflows/web-simulator-ci.yml'
 
 defaults:
@@ -32,6 +34,9 @@ jobs:
           node-version: '22'
           cache: npm
           cache-dependency-path: simulator/package-lock.json
+
+      - name: Check release promotion and rollback in an offline fixture
+        run: bash ../deploy/server/test-deploy-simulator.sh
 
       # The book's Python examples run in real CPython against fake pioneer_sdk /
       # pioneer_sdk2 modules (tests/helpers/python); the onboard ones need numpy.
@@ -64,6 +69,12 @@ jobs:
           trap 'kill "$server_pid" 2>/dev/null || true' EXIT
           curl --silent --fail --retry 15 --retry-connrefused --retry-delay 1 "$SIMULATOR_URL" --output /dev/null
           node tools/check-mediapipe-ui.cjs
+
+      - name: Exchange messages between two accounts in Chromium
+        run: CHROMIUM_PATH="$(command -v google-chrome)" node tools/check-messaging-ui.cjs
+
+      - name: Restore a messaging backup fixture
+        run: python ../deploy/server/test_backup_messages.py
 
       # One worker: several suites run Python programs on a sped-up real-time
       # clock, and parallel workers on a 2-core runner make them miss their timing.

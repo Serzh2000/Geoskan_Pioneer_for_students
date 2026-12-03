@@ -62,6 +62,25 @@ const callsOf = (result: RunResult, name: string) => result.calls.filter((call) 
 const leds = (result: RunResult) => callsOf(result, 'led').map((call) => call[1] as number[]);
 const run = (name: string, config: Record<string, unknown>) => runProgram(compileBricksProject(name), config);
 
+withPython('Blockly Python can iterate over a synchronous generator with a while loop', () => {
+    const result = runProgram(`
+def height_steps():
+    height = 0.5
+    while height <= 2:
+        yield height
+        height += 0.5
+
+class Heights:
+    def values(self):
+        yield from height_steps()
+
+for height in Heights().values():
+    print(height)
+`, {});
+    expect(result.error).toBeNull();
+    expect(result.out).toEqual(['0.5', '1.0', '1.5', '2.0']);
+});
+
 const RED = [255, 255, 0, 0];
 const GREEN = [255, 0, 255, 0];
 const BLUE = [255, 0, 0, 255];

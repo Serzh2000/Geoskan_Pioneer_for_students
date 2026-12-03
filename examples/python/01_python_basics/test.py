@@ -23,8 +23,6 @@ if __name__ == "__main__":
             key = cv2.waitKey(1)
             if key == 27:  # ESC
                 print("esc pressed")
-                cv2.destroyAllWindows()
-                pioneer_mini.disarm()
                 break
             elif key == ord("1"):
                 pioneer_mini.arm()
@@ -34,7 +32,9 @@ if __name__ == "__main__":
             time.sleep(0.02)
 
     finally:
-        time.sleep(1)
-        pioneer_mini.disarm()
+        if pioneer_mini.get_autopilot_state() == "ARMED":
+            pioneer_mini.disarm()
+        cv2.destroyAllWindows()
+        camera.disconnect()
         pioneer_mini.close_connection()
         del pioneer_mini

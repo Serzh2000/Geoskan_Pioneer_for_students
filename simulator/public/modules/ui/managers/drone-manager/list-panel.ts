@@ -477,8 +477,6 @@ export function createDroneListPanel(options: DroneListPanelOptions) {
             const created = createDroneState(id, name, x, y, 0, model);
             applyDefaultScriptForSdk(created);
             const createdConnection = ensureDronePythonConnectionSettings(id);
-            createdConnection.executionTarget = sourceConnection.executionTarget;
-            createdConnection.simulator = sourceConnection.simulator;
             createdConnection.allowExternalBridge = false;
             createdConnection.name = name;
             createdConnection.ip = sourceConnection.ip;
@@ -487,9 +485,6 @@ export function createDroneListPanel(options: DroneListPanelOptions) {
             createdConnection.connectionMethod = sourceConnection.connectionMethod;
             createdConnection.device = sourceConnection.device;
             createdConnection.baud = sourceConnection.baud;
-            createdConnection.logger = sourceConnection.logger;
-            createdConnection.logConnection = sourceConnection.logConnection;
-            createdConnection.pythonExecutable = sourceConnection.pythonExecutable;
 
             emitConnectionSettingsChanged(id);
             reportDroneManagerDebug('H5', 'Created drone from manager', { id, name });

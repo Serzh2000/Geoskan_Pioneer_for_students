@@ -25,7 +25,7 @@ export type MissionNoticeHandlers = {
     simultaneousCommands: (labels: string[]) => void;
     genericNotice: (title: string, message: string, level: 'warn' | 'error') => void;
     longFlight?: (notice: LongFlightNotice) => void;
-    altitudeSource?: (droneName: string, model: DroneModelId) => void;
+    altitudeSource?: (droneName: string, model: DroneModelId, simulateLoss: boolean) => void;
 };
 
 let handlers: Partial<MissionNoticeHandlers> = {};
@@ -54,8 +54,8 @@ export function emitLongFlight(notice: LongFlightNotice): void {
     handlers.longFlight?.(notice);
 }
 
-export function emitAltitudeSourceNotice(droneName: string, model: DroneModelId): void {
-    handlers.altitudeSource?.(droneName, model);
+export function emitAltitudeSourceNotice(droneName: string, model: DroneModelId, simulateLoss = false): void {
+    handlers.altitudeSource?.(droneName, model, simulateLoss);
 }
 
 export function emitSimultaneousCommands(labels: string[]): void {

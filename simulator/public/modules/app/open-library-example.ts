@@ -12,7 +12,7 @@ import { loadBricksProject, registerBricksBlocks } from '../editor/blockly-mode/
 import { registerPioneerBlocks } from '../editor/blockly-mode/pioneer/blocks/index.js';
 import { isBlockSupported } from '../editor/blockly-mode/pioneer/registry.js';
 import type { PioneerTarget } from '../editor/blockly-mode/pioneer/targets/types.js';
-import { checkPythonSdkForDrone, executionTargetForProgram } from '../python/sdk-compatibility.js';
+import { checkPythonSdkForDrone } from '../python/sdk-compatibility.js';
 import { prepareBrowserPythonProgram } from '../python/prepare-program.js';
 import { log } from '../shared/logging/logger.js';
 
@@ -72,7 +72,7 @@ function validateBlocks(content: string, set: 'blocks' | 'blocks-bricks'): Pione
 }
 
 /** Downloads and validates a library example before switching the selected drone and editor. */
-export async function openLibraryExample(path: string, set: ExamplesSet, model: DroneModelId, signal?: AbortSignal): Promise<void> {
+export async function openLibraryExample(path: string, set: ExamplesSet, model: DroneModelId, signal?: AbortSignal, attachment?: { content: string; blocksTarget?: PioneerTarget }): Promise<void> {
     const choice = languageChoice(set);
     if (!languageChoicesFor(model).includes(choice) || (choice === 'blocks' && blocksExamplesSetFor(model) !== set)) {
         throw new Error(`У «${droneModelProfile(model).title}» выбранный формат программы недоступен.`);
@@ -80,21 +80,22 @@ export async function openLibraryExample(path: string, set: ExamplesSet, model: 
     const id = currentDroneId;
     const drone = drones[id];
     signal?.throwIfAborted();
-    const content = await fetchContent(path, set, signal);
+    const content = attachment?.content ?? await fetchContent(path, set, signal);
     signal?.throwIfAborted();
     const requiredTarget = set === 'blocks' || set === 'blocks-bricks' ? validateBlocks(content, set) : undefined;
+    const classicTarget = set === 'blocks' ? requiredTarget ?? attachment?.blocksTarget ?? currentScriptLanguage : undefined;
     if (set === 'python' || set === 'python-sdk2') {
         checkPythonSdkForDrone(id, content, { model, pythonSdk: set === 'python' ? 'pioneer_sdk' : 'pioneer_sdk2' });
-        if (executionTargetForProgram(content, drone?.pythonConnection?.executionTarget ?? 'browser') === 'browser') {
-            await prepareBrowserPythonProgram(content);
-            signal?.throwIfAborted();
-        }
+        if (!attachment) await prepareBrowserPythonProgram(content);
+        signal?.throwIfAborted();
     }
     if (!drone || drones[id] !== drone || currentDroneId !== id) throw new Error('Выбранный дрон изменился. Откройте пример ещё раз.');
     const requestedLanguage = choice === 'lua' ? 'lua' : 'python';
     const expectedSdk = set === 'python' ? 'pioneer_sdk' : 'pioneer_sdk2';
+    const classicTargetMatches = () => !classicTarget || (currentScriptLanguage === classicTarget
+        && (classicTarget !== 'python' || droneSdk(drones[id]) === 'pioneer_sdk'));
     const editorMatches = () => choice === 'blocks' ? isBlocklyEditorEnabled()
-        && (!requiredTarget || currentScriptLanguage === requiredTarget)
+        && classicTargetMatches()
         : !isBlocklyEditorEnabled() && currentScriptLanguage === requestedLanguage
             && (choice === 'lua' || droneSdk(drones[id]) === expectedSdk);
     if (drone.running && (drone.model !== model || !editorMatches())) {
@@ -105,8 +106,8 @@ export async function openLibraryExample(path: string, set: ExamplesSet, model: 
         window.dispatchEvent(new CustomEvent('drone-model-request', { detail: { model } }));
         if (drones[id]?.model !== model) throw new Error('Не удалось переключить модель выбранного дрона.');
     }
-    if (requiredTarget && currentScriptLanguage !== requiredTarget) {
-        const targetChoice = requiredTarget === 'lua' ? 'lua' : 'python-sdk1';
+    if (!classicTargetMatches()) {
+        const targetChoice = classicTarget === 'lua' ? 'lua' : 'python-sdk1';
         window.dispatchEvent(new CustomEvent('drone-language-request', { detail: { choice: targetChoice } }));
     }
     if (!editorMatches()) window.dispatchEvent(new CustomEvent('drone-language-request', { detail: { choice } }));

@@ -1,12 +1,28 @@
 import yaml
 import time
-import math
+import sys
 from pioneer_sdk import Pioneer
+
+# Учебная карта браузера: четыре угла сетки 10×10 с шагом 0.5 м из примера 3.
+TRAINING_MAP_YAML = """\
+markers:
+  - {id: 0, pose: {position: {x: 0.0, y: 0.0, z: 0.0}}}
+  - {id: 9, pose: {position: {x: 0.0, y: 4.5, z: 0.0}}}
+  - {id: 99, pose: {position: {x: 4.5, y: 4.5, z: 0.0}}}
+  - {id: 90, pose: {position: {x: 4.5, y: 0.0, z: 0.0}}}
+"""
+
 
 # Функция загрузки карты
 def load_map(filename):
-    with open(filename, 'r') as f:
-        map_data = yaml.safe_load(f)
+    try:
+        with open(filename, encoding="utf-8") as f:
+            map_data = yaml.safe_load(f)
+    except FileNotFoundError:
+        if sys.platform != "emscripten":
+            raise
+        print("Используется встроенная учебная карта.")
+        map_data = yaml.safe_load(TRAINING_MAP_YAML)
     
     # Преобразуем список в словарь для быстрого поиска по ID
     # markers[id] = {x, y, z}
@@ -22,7 +38,7 @@ def fly_mission(drone, markers_map):
     time.sleep(1) # Даем автопилоту перейти в режим готовности
     drone.takeoff()
     
-    # Пример: летим к маркеру с ID 0, затем к ID 24 (если они есть)
+    # Маршрут проходит по углам сетки и возвращается к первому маркеру.
     target_ids = [0, 9, 99, 90, 0]  # углы сетки 10x10 из 19_map_creation_example3_builder.py
     
     for target_id in target_ids:

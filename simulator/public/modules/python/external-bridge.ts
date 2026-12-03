@@ -1,4 +1,4 @@
-import { drones, ensureDronePythonConnectionSettings } from '../core/state.js';
+import { drones, ensureDronePythonConnectionSettings, type DroneState } from '../core/state.js';
 import { backgroundTimeout, clearBackgroundTimeout } from '../shared/background-ticker.js';
 import { log } from '../shared/logging/logger.js';
 import { bridgeCommandRejectedNotice } from '../shared/notice-messages/catalog.js';
@@ -19,6 +19,7 @@ const state: ExternalBridgeState = {
     bindings: new Map<string, ExternalDroneBinding>()
 };
 let bridgeConnectionSyncTimerId: number | null = null;
+const pendingEnables = new WeakMap<DroneState, symbol>();
 
 function buildConfiguredConnectionKey(parts: Array<string | number>): string {
     return parts.map((value) => String(value ?? '').trim().toLowerCase()).join('::');
@@ -60,19 +61,14 @@ function emitExternalBridgeQueueCleared(): void {
     window.dispatchEvent(new CustomEvent('external-bridge-queue-cleared'));
 }
 
-async function syncExternalBridgeCursorToLatest(): Promise<void> {
-    try {
-        const response = await fetch('/api/external-python-bridge/events');
-        const payload = await response.json().catch(() => null);
-        if (!response.ok || !payload?.ok) {
-            return;
-        }
-
-        const latestId = Number(payload.latestId);
-        state.nextAfterId = Number.isFinite(latestId) ? latestId : 0;
-    } catch {
-        // Безопасный режим: если сервер недоступен, просто не обновляем курсор.
+async function latestExternalEventId(): Promise<number> {
+    const response = await fetch('/api/external-python-bridge/events');
+    const payload = await response.json().catch(() => null);
+    if (!response.ok || !payload?.ok) {
+        throw new Error(payload?.error || 'Нет связи с локальным сервером симулятора.');
     }
+    const latestId = Number(payload.latestId);
+    return Number.isFinite(latestId) ? latestId : 0;
 }
 
 async function syncConfiguredBridgeConnections(): Promise<void> {
@@ -196,10 +192,9 @@ export async function setExternalBridgeEnabled(droneId: string, enabled: boolean
     }
 
     const connection = ensureDronePythonConnectionSettings(droneId);
-    const wasAnyEnabled = hasEnabledExternalBridgeDrones();
-    connection.allowExternalBridge = enabled;
-
     if (!enabled) {
+        pendingEnables.delete(drone);
+        connection.allowExternalBridge = false;
         clearBindingsForDrone(droneId);
         emitExternalBridgeStateChanged(droneId);
 
@@ -220,10 +215,13 @@ export async function setExternalBridgeEnabled(droneId: string, enabled: boolean
         return;
     }
 
+    const request = Symbol();
+    pendingEnables.set(drone, request);
+    const latest = await latestExternalEventId();
+    if (pendingEnables.get(drone) !== request || drones[droneId] !== drone) return;
+    if (!hasEnabledExternalBridgeDrones()) state.nextAfterId = latest;
     ensureExternalBridgeRuntimeInstalled();
-    if (!wasAnyEnabled) {
-        await syncExternalBridgeCursorToLatest();
-    }
+    connection.allowExternalBridge = true;
     await syncConfiguredBridgeConnections();
     if (bridgeConnectionSyncTimerId === null) {
         void pollConfiguredBridgeConnections();
@@ -241,7 +239,7 @@ export async function clearExternalBridgeQueue(): Promise<void> {
     state.bindings.clear();
     state.nextAfterId = 0;
     if (hasEnabledExternalBridgeDrones()) {
-        await syncExternalBridgeCursorToLatest();
+        state.nextAfterId = await latestExternalEventId().catch(() => state.nextAfterId);
     }
     emitExternalBridgeQueueCleared();
 }

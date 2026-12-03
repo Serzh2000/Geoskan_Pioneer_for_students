@@ -107,8 +107,8 @@ export function installSdk2RuntimeAPI(w: Record<string, unknown>) {
         checkCancelled(id);
         const drone = drones[id];
         const position = drone ? readTeachingGnssPosition(drone) : null;
-        if (drone && position) {
-            markAltitudeObservation(drone, 'gnss');
+        if (drone) {
+            if (position) markAltitudeObservation(drone, 'gnss');
             recordLearningEvent(id, { kind: 'gps-position', time: drone.current_time, gps: position, pos: { ...drone.pos } });
         }
         return position;

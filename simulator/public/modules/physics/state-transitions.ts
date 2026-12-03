@@ -7,6 +7,8 @@ import {
     shouldCrashOnGroundImpact
 } from './events.js';
 import { supportHeightBelow, terrainHeightAt } from './ground.js';
+import { droneCollisionClearance } from './constants.js';
+import { measureSurfaceBelow } from '../sensors/downward.js';
 
 // Высота падения - от высшей точки полёта над землёй, а не от прошлого шага физики:
 // шаг 1/120 с даёт сантиметры, и порог GROUND_IMPACT_MIN_HEIGHT никогда не пропускал удар.
@@ -26,11 +28,30 @@ function stopDroneAtGround(simState: DroneState) {
     apexZ.delete(simState);
 }
 
-// Земля под дроном - рельеф карты (physics/ground.ts), а не плоскость z = 0.
-export function resolveGroundContact(simState: DroneState, id: string, _prevPos: Vector3) {
-    const ground = terrainHeightAt(simState.pos.x, simState.pos.y);
+function descentSurface(simState: DroneState, prevZ: number, reach = 0) {
+    let ground = terrainHeightAt(simState.pos.x, simState.pos.y);
+    let landingSupport;
+    if (simState.pos.z <= prevZ) {
+        // Probe from above the swept descent so a roof crossed this step is still visible.
+        const from = { ...simState.pos, z: prevZ + 1e-4 };
+        const surface = measureSurfaceBelow(from, from.z - simState.pos.z + reach);
+        const height = from.z - surface.range;
+        // Paint and other thin ground markings still use the terrain contact plane.
+        if (surface.object && height > ground + 0.08 && height <= prevZ + 1e-6) {
+            ground = height;
+            landingSupport = surface.object;
+        }
+    }
+    return { ground, landingSupport };
+}
+
+// При посадке контакт возможен с рельефом или с опорой под дроном.
+export function resolveGroundContact(simState: DroneState, id: string, prevPos: Vector3) {
+    const { ground, landingSupport } = simState.fsmState === 'LANDING_PROCESS'
+        ? descentSurface(simState, prevPos.z, droneCollisionClearance(simState.model, simState.orientation).wallRadius)
+        : { ground: terrainHeightAt(simState.pos.x, simState.pos.y), landingSupport: undefined };
     const apex = trackApex(simState);
-    if (simState.pos.z > ground) return;
+    if (simState.pos.z > ground) return landingSupport;
 
     const verticalImpactSpeed = Math.max(0, -simState.vel.z);
     const totalImpactSpeed = Math.sqrt(
@@ -61,14 +82,14 @@ export function resolveGroundContact(simState: DroneState, id: string, _prevPos:
     stopDroneAtGround(simState);
 }
 
-export function updateDisarmedFallState(simState: DroneState, id: string, dt: number, _prevPos: Vector3) {
+export function updateDisarmedFallState(simState: DroneState, id: string, dt: number, prevPos: Vector3) {
     const impactVel = { ...simState.vel };
     simState.vel.z -= 9.81 * dt;
     simState.pos.x += simState.vel.x * dt;
     simState.pos.y += simState.vel.y * dt;
     simState.pos.z += simState.vel.z * dt;
 
-    const ground = terrainHeightAt(simState.pos.x, simState.pos.y);
+    const { ground } = descentSurface(simState, prevPos.z);
     const apex = trackApex(simState);
     if (simState.pos.z > ground) return;
 
@@ -103,12 +124,13 @@ export function updateDisarmedFallState(simState: DroneState, id: string, dt: nu
 }
 
 export function updateCrashedState(simState: DroneState, dt: number) {
+    const prevZ = simState.pos.z;
     simState.vel.z -= 9.81 * dt;
     simState.pos.x += simState.vel.x * dt;
     simState.pos.y += simState.vel.y * dt;
     simState.pos.z += simState.vel.z * dt;
 
-    const ground = terrainHeightAt(simState.pos.x, simState.pos.y);
+    const { ground } = descentSurface(simState, prevZ);
     if (simState.pos.z <= ground) {
         simState.pos.z = ground;
         simState.vel = { x: 0, y: 0, z: 0 };

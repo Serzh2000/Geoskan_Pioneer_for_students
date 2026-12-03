@@ -19,6 +19,8 @@ test.each([
 ] as const)('altitude guidance opens two examples for %s', (model, language) => {
     const notice = altitudeSourceNotice('Учебный борт', model);
     expect(notice.message).toContain('4 м');
+    expect(notice.message).not.toContain('начнёт терять высоту');
+    expect(altitudeSourceNotice('Учебный борт', model, true).message).toContain('начнёт терять высоту');
     expect(notice.actions).toEqual([
         { kind: 'open-altitude-example', label: 'Пример с барометром', language, source: 'barometer' },
         { kind: 'open-altitude-example', label: 'Пример с ГНСС', language, source: 'gnss' }
@@ -159,8 +161,7 @@ describe('Python errors', () => {
         [traceback(7, 'IndexError: list index out of range'), 'py.runtime.indexError', 'Элемента с таким номером нет', ['с нуля']],
         [traceback(8, "KeyError: 'x'"), 'py.runtime.keyError', 'Нет такого ключа', ["'x'"]],
         [traceback(9, "ValueError: invalid literal for int() with base 10: 'abc'"), 'py.runtime.valueError', 'Это не число', ["'abc'"]],
-        ['Локальный Python runtime завершился с кодом 1.', 'py.runtime.localExit', 'Python на ПК остановился', ['кодом 1']],
-        ['Не удалось получить статус локального Python runtime.', 'py.bridge.unavailable', 'Нет связи с Python на ПК', ['на этом же компьютере']]
+        ['Не удалось получить события внешнего Python bridge.', 'py.bridge.unavailable', 'Нет связи с Python на ПК', ['на этом же компьютере']]
     ];
 
     test.each(runtimeCases)('runtime: %s', (raw, id, title, fragments) => {

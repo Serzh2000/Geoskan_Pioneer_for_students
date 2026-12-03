@@ -34,6 +34,11 @@ export function checkMotorStall(drone: DroneState, limit: number) {
 }
 
 export function canPassMotorCheck(drone: DroneState, motors: AutopilotRuntimeConfig['motors']) {
+    if (motors.useStallGuard) {
+        // Takeoff switches directly from the idle ramp to the loaded motor model.
+        sampleFlightMotorRpm(drone, stallSample, motors.minPwm);
+        if (Math.max(...stallSample) > motors.stallRpm) return false;
+    }
     if (motors.motorCheckTime === 0) return true;
 
     // The four motors share a linear ramp and have slightly different idle speeds.
@@ -69,6 +74,10 @@ function sampleMotorRpm(drone: DroneState, rpm: MotorRpm) {
         return;
     }
 
+    sampleFlightMotorRpm(drone, rpm, getAutopilotRuntimeConfig(drone.id).motors.minPwm);
+}
+
+function sampleFlightMotorRpm(drone: DroneState, rpm: MotorRpm, minPwm: number) {
     // Approximate loaded speed and attitude mixing. The kinematic simulator has
     // no propeller/ESC dynamics, and these readings do not calibrate real motors.
     const nominal = drone.model === 'pioneer-mini2' ? 15400 : 11900;
@@ -83,7 +92,7 @@ function sampleMotorRpm(drone: DroneState, rpm: MotorRpm) {
     rpm[2] = base + (-pitch - roll) + MOTOR_OFFSETS[2];
     rpm[3] = base + (pitch - roll) + MOTOR_OFFSETS[3];
     // Minimum in-flight ESC duty, approximated with the motor's unloaded full-duty speed.
-    const minRpm = getAutopilotRuntimeConfig(drone.id).motors.minPwm * (drone.model === 'pioneer-mini2' ? 24000 : 18000) * supply;
+    const minRpm = minPwm * (drone.model === 'pioneer-mini2' ? 24000 : 18000) * supply;
     for (let i = 0; i < rpm.length; i++) rpm[i] = Math.max(minRpm, rpm[i]);
 }
 

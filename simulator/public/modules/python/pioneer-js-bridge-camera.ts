@@ -152,15 +152,11 @@ function triggerBrowserDownload(fileName: string, blob: Blob) {
     window.setTimeout(() => URL.revokeObjectURL(href), 1000);
 }
 
-// «Сохранить снимок» со стороны Python. До этого способа сохранить кадр из
-// Pyodide не было вовсе: файловая система Pyodide живёт в памяти вкладки и
-// ученику недоступна, а cv2.imwrite из официального примера здесь заглушка
-// (pioneer-sdk-cv-prelude.ts, `cv2.imwrite = lambda *a, **k: True`). Значит,
-// единственный честный аналог «файл сохранён» — та же загрузка браузером,
-// которую делает Lua-таргет.
+// Блок съёмки скачивает снимок через браузер. cv2.imwrite сохраняет файлы
+// внутри файловой системы Pyodide, где они доступны следующим программам.
 //
 // Кадр берётся тем же captureDroneCameraFrameDataUrl(), что и get_frame(), и
-// попадает в тот же 100-мс кеш (pioneer-js-bridge-camera-render.ts): вызов
+// попадает в тот же кеш (pioneer-js-bridge-camera-render.ts): вызов
 // сразу после get_frame() скачивает БУКВАЛЬНО тот кадр, который получила
 // программа ученика, а не следующий.
 export function downloadDroneCameraPhoto(id: string): boolean {

@@ -22,6 +22,21 @@ test('Basic can capture from a mission hover and carries the cargo by its top su
     expect(cargo.userData.attachedToDrone).toBeNull();
 });
 
+test('the launch-area map and other editable props cannot be picked up by the magnet', () => {
+    const map = new THREE.Group();
+    map.userData = { type: 'Кудрово', presetName: 'map-kudrovo', draggable: true };
+    const cargo = new THREE.Group();
+    cargo.userData = { type: OBJECT_TYPE.CARGO_SMALL, gripHeight: 0.255 };
+    const drone = createDroneState('cargo-test', 'Pioneer', 0, 0, 0.35, 'pioneer-basic');
+    drone.magnetGripper.active = true;
+    updateMagnetGripper(drone, () => [map, cargo]);
+    drone.pos.x = 2;
+    updateMagnetGripper(drone, () => [map, cargo]);
+    expect(map.position.toArray()).toEqual([0, 0, 0]);
+    expect(drone.magnetGripper.attachedObjectId).toBe(cargo.uuid);
+    expect(cargo.position.x).toBe(2);
+});
+
 function runUntilGroundContact(initialVelocity: { x: number; y: number; z: number }, cargoMassKg: number) {
     let state = {
         position: { x: 0, y: 0, z: 1.2 },

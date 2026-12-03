@@ -189,7 +189,7 @@ export const classicBlockLibrary: Readonly<Record<string, ClassicExample>> = {
     },
     "08_practice/practice_optical_limit.json": {
         title: "Граница наблюдения пола",
-        description: "Сравнивает качество оптики у пола и на высоте 6,4 м. Высоту за пределами оптики контролирует барометр. Выберите Blockly → Lua.",
+        description: "Сравнивает качество оптики у пола и на высоте 6,4 м. Высоту за пределами оптики контролирует барометр.",
         modules: [
             "barometer"
         ],

@@ -56,6 +56,7 @@ export function disposeObjectHierarchyResources(object: THREE.Object3D) {
     };
     object.traverse((child: any) => {
         if (!child.isMesh) return;
+        if (child.isInstancedMesh) child.dispose();
         if (child.geometry) child.geometry.dispose();
         if (!child.material) return;
         if (Array.isArray(child.material)) child.material.forEach(disposeMaterial);

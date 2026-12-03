@@ -13,6 +13,14 @@ const serviceNames = [...ROS2_PRELUDE_NODE.matchAll(/\('([a-z_/]+)', '(?:gs_inte
 const periodicTopics = [...ROS2_PRELUDE_NODE.matchAll(/^\s+\('topics\.\w+', '([a-z_/]+)', '/gm)].map((m) => `/geoscan/${m[1]}`);
 
 describe('справочник ROS 2', () => {
+    test('готовые команды полёта используют ту же точку Кудрово, что и пример SDK2', () => {
+        const sdk = pythonSdk2ApiDocs['Pioneer.go_to_global_point'];
+        const ros = pythonRos2ApiDocs['/geoscan/flight/go_to_global_point'];
+        const [, latitude, longitude, altitude] = sdk.example!.match(/go_to_global_point\(([^,]+), ([^,]+), ([^,]+), /)!;
+        expect(ros.example).toContain(`latitude=${latitude}, longitude=${longitude}, altitude=${Number(altitude).toFixed(1)}`);
+        expect(sdk.insertText).toBe(`go_to_global_point(latitude=\${1:${latitude}}, longitude=\${2:${longitude}}, altitude=\${3:${altitude}}, yaw=\${4:0})`);
+    });
+
     test('в прелюдии найдено 19 сервисов и все топики', () => {
         expect(serviceNames).toHaveLength(19);
         expect(periodicTopics.length).toBeGreaterThanOrEqual(15);

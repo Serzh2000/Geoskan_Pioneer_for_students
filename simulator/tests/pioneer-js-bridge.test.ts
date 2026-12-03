@@ -140,6 +140,26 @@ describe('python pioneer-js-bridge (pioneer_arm / pioneer_takeoff / pioneer_land
         expect(() => w.pioneer_land(drone.id)).toThrow('PYTHON_CANCELLED');
     });
 
+    test('ROS 2 sees a landing completion only after physics resolves touchdown', async () => {
+        const { resolveGroundContact } = await import('../public/modules/physics/state-transitions.js');
+        drone.pos.z = 1;
+        setDroneFsmState(drone, 'FLYING_HOVER');
+        expect(w.ros2_land(drone.id)).toBe(true);
+        expect(w.ros2_disarm(drone.id)).toBe(true);
+        expect(w.ros2_state(drone.id)).toMatchObject({ fsm: 'IDLE', status: 'DISARMED_FALL', landing_completion: 0 });
+
+        setDroneFsmState(drone, 'FLYING_HOVER');
+        expect(w.ros2_land(drone.id)).toBe(true);
+        expect(w.ros2_state(drone.id).landing_completion).toBe(0);
+        drone.pos.z = 0;
+        drone.vel.z = -.2;
+        resolveGroundContact(drone, drone.id, { ...drone.pos, z: .01 });
+        const landed = w.ros2_state(drone.id);
+        expect(landed.fsm).toBe('IDLE');
+        expect(landed.landing_completion).toBeGreaterThan(0);
+        expect(w.ros2_state(drone.id).landing_completion).toBe(landed.landing_completion);
+    });
+
     test('unlike ap.push(), the python mission calls never go through drone.command_queue', () => {
         // Known asymmetry flagged by a prior autopilot audit: the Lua bridge (ap_push, see
         // tests/lua-autopilot.test.ts) enqueues onto drone.command_queue, but the python

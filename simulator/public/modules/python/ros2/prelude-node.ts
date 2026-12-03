@@ -86,6 +86,7 @@ class _PioneerNode(Node):
         self._task = None
         self._fly_state = 0
         self._prev_fsm = None
+        self._landing_completion = 0
         self._last_yaw = 0.0
         self._target_active = False
         self._decel_sent = False
@@ -188,16 +189,16 @@ class _PioneerNode(Node):
         if self._fly_state_pub is not None and self._fly_state != previous_fly_state:
             self._fly_state_pub.publish(_MSG_CLASSES['std_msgs/msg/Int8'](data=self._fly_state))
 
-    def _observe_fsm(self, fsm):
+    def _observe_fsm(self, fsm, landed=False, crashed=False):
         prev = self._prev_fsm
         if prev is not None:
             if prev == 'IDLE' and fsm == 'PREFLIGHT':
                 self._fire('ENGINES_STARTED')
             if prev == 'TAKEOFF_PROCESS' and fsm in _FLYING:
                 self._fire('TAKEOFF_COMPLETE')
-            if prev == 'LANDING_PROCESS' and fsm == 'IDLE':
+            if landed:
                 self._fire('COPTER_LANDED')
-            elif prev not in ('IDLE', 'LANDING_PROCESS') and fsm == 'IDLE' and self._fly_state != 0:
+            elif prev != 'IDLE' and fsm == 'IDLE' and self._fly_state != 0 and not crashed:
                 self._fire('DISARM')
         elif fsm in _FLYING:
             self._fly_state = 2
@@ -205,8 +206,14 @@ class _PioneerNode(Node):
             self._fly_state = 1
         self._prev_fsm = fsm
 
+    def _observe_flight(self, s):
+        completion = int(s.get('landing_completion', 0))
+        landed = completion != 0 and completion != self._landing_completion
+        self._landing_completion = completion
+        self._observe_fsm(str(s['fsm']), landed, str(s['status']) == 'CRASHED')
+
     def _events(self, s):
-        self._observe_fsm(str(s['fsm']))
+        self._observe_flight(s)
         if str(s['status']) == 'CRASHED' and not self._shocked:
             self._shocked = True
             self._fire('SHOCK')
@@ -385,7 +392,7 @@ class _PioneerNode(Node):
         # Сначала учитываем переходы физики, затем состояние, в которое перевела принятая команда.
         s = _state(self._drone)
         if s is not None:
-            self._observe_fsm(str(s['fsm']))
+            self._observe_flight(s)
         if not command(self._drone):
             return False
         self._observe_fsm(next_fsm)

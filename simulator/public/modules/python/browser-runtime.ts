@@ -148,6 +148,7 @@ class __SimAsyncify(ast.NodeTransformer):
         # Функции без ожиданий внутри остаются обычными: их зовут из lambda и генераторов списков
         # (там await недопустим), например вспомогательные функции блоков Bricks.
         self.sync_functions = set()
+        self.generators = set()
         # from time import sleep: sleep(1) без префикса time.
         self.sleep_names = set()
         self.awaitable_attrs = {"start", "join", "wait", "stop"}
@@ -159,13 +160,15 @@ class __SimAsyncify(ast.NodeTransformer):
 
     def collect(self, tree):
         functions = {}
+        self.generators = {node for node in ast.walk(tree)
+                           if isinstance(node, ast.FunctionDef) and self.is_generator(node)}
         for node in tree.body:
             if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
                 self.user_functions.add(node.name)
                 functions[node.name] = node
             elif isinstance(node, ast.ClassDef):
                 for part in node.body:
-                    if isinstance(part, (ast.FunctionDef, ast.AsyncFunctionDef)) and part.name != "__init__":
+                    if isinstance(part, (ast.FunctionDef, ast.AsyncFunctionDef)) and part.name != "__init__" and part not in self.generators:
                         self.user_methods.add(part.name)
         for node in ast.walk(tree):
             if isinstance(node, ast.ImportFrom) and node.module == "time":
@@ -177,11 +180,21 @@ class __SimAsyncify(ast.NodeTransformer):
         while changed:
             changed = False
             for name, node in functions.items():
-                if name not in awaiting and self.needs_async(node, awaiting):
+                if name not in awaiting and node not in self.generators and self.needs_async(node, awaiting):
                     awaiting.add(name)
                     changed = True
         self.sync_functions = set(functions) - awaiting
         self.user_functions -= self.sync_functions
+
+    def is_generator(self, function):
+        remaining = list(function.body)
+        while remaining:
+            node = remaining.pop()
+            if isinstance(node, (ast.Yield, ast.YieldFrom)):
+                return True
+            if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda)):
+                remaining.extend(ast.iter_child_nodes(node))
+        return False
 
     def is_str_receiver(self, node):
         return isinstance(node.func, ast.Attribute) and isinstance(node.func.value, ast.Constant)
@@ -203,6 +216,10 @@ class __SimAsyncify(ast.NodeTransformer):
         return False
 
     def visit_FunctionDef(self, node):
+        # Blockly uses generators to iterate floating-point ranges. Inserting
+        # an await would turn them into async iterators and break a normal for.
+        if node in self.generators:
+            return node
         node = self.generic_visit(node)
         if node.name == "__init__" or node.name in self.sync_functions:
             return node

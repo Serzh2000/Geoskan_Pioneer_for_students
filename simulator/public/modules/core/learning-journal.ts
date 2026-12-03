@@ -2,7 +2,7 @@
 export type LearningEvent = {
     time: number;
     kind: 'arm' | 'print' | 'led' | 'state' | 'position' | 'range' | 'camera' | 'detect' | 'display' | 'annotation' | 'velocity' | 'param-read' | 'param-write' | 'gps-waypoint' | 'gps-position';
-    gps?: readonly [latitude: number, longitude: number, altitude: number];
+    gps?: readonly [latitude: number, longitude: number, altitude: number] | null;
     paramSource?: 'sdk2' | 'ros2';
     frameId?: number;
     width?: number;

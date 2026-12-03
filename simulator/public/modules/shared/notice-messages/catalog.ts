@@ -37,14 +37,15 @@ export function longFlightNotice(notice: LongFlightNotice): NoticeText {
     };
 }
 
-export function altitudeSourceNotice(name: string, model: DroneModelId): NoticeText {
+export function altitudeSourceNotice(name: string, model: DroneModelId, simulateLoss = false): NoticeText {
     const mini = model === 'pioneer-mini2';
     const language = mini ? 'python' : 'lua';
     const limit = mini ? 'Рабочая высота оптической навигации Mini 2 в этом упражнении — до 4 м.'
         : 'Лазер платы расширения Базового Пионера измеряет до 4 м до поверхности.';
     return {
         title: 'Как измерить высоту выше 4 м',
-        message: `${name}. ${limit} Пока программа использует только ближний датчик, в этом упражнении дрон начнёт терять высоту. Для набора используйте барометр или спутниковую навигацию.`,
+        message: [name + '.', limit, simulateLoss ? 'В этом упражнении дрон начнёт терять высоту, когда поверхность выйдет из зоны измерения.' : '',
+            'Выше этого предела используйте барометр или спутниковую навигацию.'].filter(Boolean).join(' '),
         level: 'warn',
         actions: [
             { kind: 'open-altitude-example', label: 'Пример с барометром', language, source: 'barometer' },

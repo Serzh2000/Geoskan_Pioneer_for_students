@@ -130,6 +130,7 @@ export function mapCollision(
     const scale = root.getWorldScale(new THREE.Vector3());
     const r = radius / Math.max(0.001, Math.min(Math.abs(scale.x), Math.abs(scale.y), Math.abs(scale.z)));
     const local = new THREE.Vector3();
+    const supportingShell = support?.parent === root && support.userData.kudrovoShell;
     return samples.some((sample) => {
         root.worldToLocal(local.copy(sample));
         return grid.nearby(
@@ -139,7 +140,7 @@ export function mapCollision(
             (s) =>
                 local.z >= s.bottom - r &&
                 local.z <= s.top + r &&
-                !(support?.userData.kudrovoShell && local.z >= s.top - 0.01) &&
+                !(supportingShell && local.z >= s.top - 0.01) &&
                 (inside(s.rings, local.x, local.y) || distanceSquared(s.rings, local.x, local.y) <= r * r)
         );
     });

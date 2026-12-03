@@ -15,7 +15,6 @@
 		{"id":"state","type":"file","file":"Архитектура/Состояние (simState).md","x":-960,"y":1680,"width":490,"height":200,"color":"5"},
 		{"id":"mg","type":"file","file":"UI/Mission Guide.md","x":-315,"y":-225,"width":555,"height":175},
 		{"id":"server","type":"file","file":"Сервер/Сервер обзор.md","x":320,"y":-225,"width":560,"height":175,"color":"3"},
-		{"id":"pyrun","type":"file","file":"Сервер/Python Runtime.md","x":-1382,"y":920,"width":555,"height":160,"color":"3"},
 		{"id":"extbridge","type":"file","file":"Сервер/External Python Bridge.md","x":-315,"y":920,"width":555,"height":160,"color":"3"},
 		{"id":"mavlink","type":"file","file":"Сервер/MAVLink Bridge.md","x":320,"y":920,"width":560,"height":160,"color":"3"}
 	],
@@ -33,9 +32,7 @@
 		{"id":"e11","fromNode":"drone","fromSide":"bottom","toNode":"state","toSide":"top"},
 		{"id":"e13","fromNode":"state","fromSide":"bottom","toNode":"scene","toSide":"top"},
 		{"id":"e14","fromNode":"env","fromSide":"bottom","toNode":"scene","toSide":"top","label":"объекты окружения"},
-		{"id":"e15","fromNode":"python","fromSide":"bottom","toNode":"pyrun","toSide":"top","label":"HTTP /api/python-runtime"},
 		{"id":"e16","fromNode":"python","fromSide":"bottom","toNode":"extbridge","toSide":"top","label":"внешний Python-процесс"},
-		{"id":"e17","fromNode":"server","fromSide":"bottom","toNode":"pyrun","toSide":"top"},
 		{"id":"e18","fromNode":"server","fromSide":"bottom","toNode":"mavlink","toSide":"top"},
 		{"id":"e19","fromNode":"server","fromSide":"bottom","toNode":"extbridge","toSide":"top"},
 		{"id":"e12","fromNode":"ui","fromSide":"bottom","toNode":"state","toSide":"top","label":"читает/пишет simState"}

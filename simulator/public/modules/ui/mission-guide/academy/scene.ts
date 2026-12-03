@@ -63,6 +63,7 @@ export function prepareAcademyScene(number: number, seed: number): boolean {
     const original = envGroup.children.filter(object => object.userData.type !== OBJECT_TYPE.GROUND);
     original.forEach(object => { envGroup.remove(object); parked.push(object); });
     terrain.userData.academyLesson = number;
+    if (number === 42) terrain.userData.teachingRangefinderLoss = true;
     if (number === ACADEMY_GPS_LESSON) {
         terrain.userData.teachingGnssDatum = MAP_TYPE;
         const marker = new THREE.Mesh(

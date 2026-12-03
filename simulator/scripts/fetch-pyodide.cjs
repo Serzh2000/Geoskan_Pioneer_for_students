@@ -7,6 +7,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { createHash, randomUUID } = require('node:crypto');
 const { setTimeout: delay } = require('node:timers/promises');
+const readVendorCache = require('./read-vendor-cache.cjs');
 
 const VERSION = '0.26.2';
 const BASE = `https://cdn.jsdelivr.net/pyodide/v${VERSION}/full/`;
@@ -22,22 +23,24 @@ const CORE = {
 };
 
 const digest = data => createHash('sha256').update(data).digest('hex');
-async function download(name, expected) {
-    const target = path.join(OUT, name);
-    if (fs.existsSync(target) && digest(fs.readFileSync(target)) === expected) return false;
-    let data;
-    for (let attempt = 1; attempt <= 3; attempt++) {
+async function fetchAsset(name, expected) {
+    for (let attempt = 1; ; attempt++) {
         try {
             const response = await fetch(BASE + name, { signal: AbortSignal.timeout(90_000) });
             if (!response.ok) throw new Error(`HTTP ${response.status}`);
-            data = Buffer.from(await response.arrayBuffer());
+            const data = Buffer.from(await response.arrayBuffer());
             if (digest(data) !== expected) throw new Error('не совпадает SHA-256');
-            break;
+            return data;
         } catch (error) {
             if (attempt === 3) throw new Error(`${name}: ${error.message}`, { cause: error });
             await delay(attempt * 500);
         }
     }
+}
+async function download(name, expected) {
+    const target = path.join(OUT, name);
+    if (fs.existsSync(target) && digest(fs.readFileSync(target)) === expected) return false;
+    const data = await readVendorCache('pyodide', name, expected) ?? await fetchAsset(name, expected);
     const pending = target + '.' + randomUUID() + '.tmp';
     try {
         fs.writeFileSync(pending, data);
@@ -66,7 +69,7 @@ async function main() {
         const { file_name, sha256 } = lock.packages[name];
         if (await download(file_name, sha256)) fetched++;
     }
-    console.log(fetched ? `[pyodide] Скачано файлов: ${fetched} (static/vendor/pyodide)` : '[pyodide] Уже на месте: static/vendor/pyodide');
+    console.log(fetched ? `[pyodide] Подготовлено файлов: ${fetched} (static/vendor/pyodide)` : '[pyodide] Уже на месте: static/vendor/pyodide');
 }
 
 main().catch((error) => {

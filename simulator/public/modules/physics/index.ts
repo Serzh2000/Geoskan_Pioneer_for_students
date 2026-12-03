@@ -108,20 +108,17 @@ export function updatePhysics(dt: number) {
         updateMagnetGripper(simState, getObstacles);
         updateTracePath(id, simState, dt, isFlying);
 
-        if (isFlying) {
-            resolveGroundContact(simState, id, prevPos);
-        } else if (simState.status === 'DISARMED_FALL') {
-            updateDisarmedFallState(simState, id, dt, prevPos);
-        } else if (simState.status === 'CRASHED') {
-            updateCrashedState(simState, dt);
-        } else {
-            updateGroundedState(simState, dt);
+        const landingSupport = isFlying ? resolveGroundContact(simState, id, prevPos) : undefined;
+        if (!isFlying) {
+            if (simState.status === 'DISARMED_FALL') updateDisarmedFallState(simState, id, dt, prevPos);
+            else if (simState.status === 'CRASHED') updateCrashedState(simState, dt);
+            else updateGroundedState(simState, dt);
         }
 
         updateBarometer(simState);
         updateCompass(simState);
         if (simState.status !== 'CRASHED') {
-            checkPhysicsEvents(simState, prevPos);
+            checkPhysicsEvents(simState, prevPos, landingSupport);
         }
 
         updateSimulatedImu(simState, prevVelocity, prevOrientation, dt);

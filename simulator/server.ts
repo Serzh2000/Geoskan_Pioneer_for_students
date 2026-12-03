@@ -2,7 +2,6 @@ import cors from 'cors';
 import dotenv from 'dotenv';
 import express from 'express';
 import fs from 'fs';
-import { readFile } from 'fs/promises';
 import { glob } from 'glob';
 import type { Server } from 'http';
 import path from 'path';
@@ -14,9 +13,10 @@ import { MetricsLog, resolveMetricsFile } from './server/metrics.js';
 import { isAutopilotSourceWritable, registerAutopilotSourceRoutes } from './server/autopilot-source.js';
 import { registerExternalPythonBridgeRoutes } from './server/external-python-bridge.js';
 import { registerMavlinkBridgeRoutes, stopAllMavlinkBridges } from './server/mavlink-bridge.js';
-import { registerPythonRuntimeRoutes, stopAllLocalPythonRuns } from './server/python-runtime.js';
 import { precompressedStatic, staticHeaders } from './server/static-compressed.js';
 import { isBoardOnlyExample } from './server/example-catalog.js';
+import { readExampleFile } from './server/example-files.js';
+import { requireLocalAccess } from './server/local-access.js';
 
 dotenv.config();
 
@@ -177,19 +177,6 @@ function resolveAutopilotParametersPath(): string {
     return path.join(projectRoot, 'pio-classic-newopt-stable-1.6.7178-1.properties');
 }
 
-// Ограничивает CORS конкретными origin'ами в проде через CORS_ORIGIN (список через
-// запятую), например: CORS_ORIGIN=https://sim.example.ru
-// Без этой переменной остаётся открытый CORS — так удобнее для локальной разработки
-// (Vite dev-server на отдельном порту), но НЕ подходит для публичного деплоя.
-function resolveCorsOptions(): cors.CorsOptions | undefined {
-    const configured = process.env.CORS_ORIGIN?.split(',').map((origin) => origin.trim()).filter(Boolean);
-    if (!configured || configured.length === 0) {
-        return undefined;
-    }
-
-    return { origin: configured };
-}
-
 // Внешний Python-мост высокочастотен по самой своей природе, причём с ОБЕИХ сторон:
 //   * вкладка браузера опрашивает /events и /state каждые 100-250мс
 //     (public/modules/python/external-bridge.ts) — это до ~20 запросов/сек на одну
@@ -205,7 +192,7 @@ function resolveCorsOptions(): cors.CorsOptions | undefined {
 // получает собственный, кратно более щедрый (но всё ещё конечный) лимит.
 export const EXTERNAL_BRIDGE_ROUTE_PREFIX = '/api/external-python-bridge';
 
-// Основной rate-limit на чувствительные API: запуск Python-кода, MAVLink-мост, запись
+// Основной rate-limit на чувствительные API: MAVLink-мост, запись
 // параметров автопилота. Не защищает от целенаправленной атаки, но резко снижает ущерб
 // от автоматического перебора/скана и от одного случайного скрипта, заваливающего сервер
 // запросами. Порог настраивается через RATE_LIMIT_MAX (запросов за RATE_LIMIT_WINDOW_MS).
@@ -238,10 +225,18 @@ export function createExternalBridgeLimiter() {
     });
 }
 
-function createApp(options: StartServerOptions): express.Express {
+function resolveLocalFeatures(options: StartServerOptions, packaged: boolean) {
+    const development = options.serveStaticUi === false && options.vitePort !== undefined;
+    return {
+        vitePort: development ? options.vitePort : undefined,
+        bridgesEnabled: development || packaged || process.env.LOCAL_BRIDGES_ENABLED === '1',
+        autopilotWritable: isAutopilotSourceWritable(process.env, { distBuild: isDistBuild, packaged, development })
+    };
+}
+
+function createApp(options: StartServerOptions, packagedRuntime: boolean, local: ReturnType<typeof resolveLocalFeatures>): express.Express {
     const app = express();
     const vitePort = options.vitePort ?? 3001;
-    const packagedRuntime = options.packaged ?? (Boolean(processWithPackaging.pkg) || Boolean(resourcesDir));
     const publicPath = resolvePublicPath();
     const luaExamplesRoots = resolveExamplesRoots();
     const pythonExamplesRoots = resolvePythonExamplesRoots();
@@ -249,8 +244,17 @@ function createApp(options: StartServerOptions): express.Express {
     const shouldServeStaticUi = options.serveStaticUi ?? (isDistBuild || packagedRuntime);
 
     app.set('trust proxy', Number(process.env.TRUST_PROXY_HOPS ?? 0));
-    app.use(cors(resolveCorsOptions()));
-    app.use(express.json({ limit: '10mb' }));
+    app.use(['/api/mavlink-bridge', EXTERNAL_BRIDGE_ROUTE_PREFIX], requireLocalAccess({
+        enabled: local.bridgesEnabled,
+        vitePort: local.vitePort,
+        disabledError: 'Мост доступен только при локальном запуске симулятора.'
+    }));
+
+    const allowedOrigins = process.env.CORS_ORIGIN?.split(',').map((origin) => origin.trim()).filter(Boolean);
+    if (allowedOrigins?.length) app.use(cors({ origin: allowedOrigins }));
+    const parseJson = express.json({ limit: '10mb' });
+    // Messaging authenticates first and has route-specific limits for program and image attachments.
+    app.use((req, res, next) => /^\/api\/messages(?:\/|$)/i.test(req.path) ? next() : parseJson(req, res, next));
     // Accounts have their own limiter on the login routes; the shared /api limiter below would throttle progress sync.
     const accountsFile = resolveAccountsFile(projectRoot);
     const accountStore = new AccountStore(accountsFile);
@@ -313,7 +317,7 @@ function createApp(options: StartServerOptions): express.Express {
     });
 
     app.get('/api/file-content', async (req: express.Request, res: express.Response) => {
-        const relativePath = req.query.path as string | undefined;
+        const relativePath = req.query.path;
         if (typeof relativePath !== 'string' || !relativePath) {
             return res.status(400).json({ error: 'Path required' });
         }
@@ -326,18 +330,12 @@ function createApp(options: StartServerOptions): express.Express {
         const rootRelativePath = isSwarmExample ? relativePath.slice(SWARM_EXAMPLES_GROUP.length)
             : isRos2Example ? relativePath.slice(ROS2_EXAMPLES_GROUP.length) : relativePath;
 
-        for (const examplesRoot of roots) {
-            const filePath = path.resolve(examplesRoot, rootRelativePath);
-            if (filePath !== examplesRoot && !filePath.startsWith(examplesRoot + path.sep)) continue;
-            if (!fs.existsSync(filePath)) continue;
-
-            try {
-                const content = await readFile(filePath, 'utf8');
-                return res.json({ content });
-            } catch (error) {
-                console.error('Failed to read file content:', error);
-                return res.status(500).json({ error: 'Failed to read file' });
-            }
+        try {
+            const content = await readExampleFile(roots, rootRelativePath, examplesExtension(lang), lang);
+            if (content !== undefined) return res.json({ content });
+        } catch (error) {
+            console.error('Failed to read file content:', error);
+            return res.status(500).json({ error: 'Failed to read file' });
         }
 
         return res.status(404).json({ error: 'File not found' });
@@ -345,11 +343,13 @@ function createApp(options: StartServerOptions): express.Express {
 
     registerAutopilotSourceRoutes(app, {
         filePath: autopilotParametersPath,
-        writable: isAutopilotSourceWritable(process.env, { distBuild: isDistBuild, packaged: packagedRuntime })
+        writable: local.autopilotWritable,
+        vitePort: local.vitePort
     });
-    registerPythonRuntimeRoutes(app, projectRoot);
-    registerExternalPythonBridgeRoutes(app);
-    registerMavlinkBridgeRoutes(app);
+    if (local.bridgesEnabled) {
+        registerExternalPythonBridgeRoutes(app);
+        registerMavlinkBridgeRoutes(app);
+    }
 
     if (shouldServeStaticUi) {
         console.log(`Serving static files from: ${publicPath}`);
@@ -391,8 +391,10 @@ export async function startServer(options: StartServerOptions = {}): Promise<Sta
     const packagedRuntime = options.packaged ?? (Boolean(processWithPackaging.pkg) || Boolean(resourcesDir));
     const defaultPort = isDistBuild || packagedRuntime ? 1234 : 3000;
     const port = options.port ?? Number(process.env.PORT ?? defaultPort);
-    const host = options.host;
-    const app = createApp(options);
+    const local = resolveLocalFeatures(options, packagedRuntime);
+    const localFeaturesEnabled = local.bridgesEnabled || local.autopilotWritable;
+    const host = options.host ?? (localFeaturesEnabled ? '127.0.0.1' : undefined);
+    const app = createApp(options, packagedRuntime, local);
 
     const server = await new Promise<Server>((resolve, reject) => {
         const listeningServer = host
@@ -403,7 +405,7 @@ export async function startServer(options: StartServerOptions = {}): Promise<Sta
 
     const addressInfo = server.address();
     const actualPort = typeof addressInfo === 'object' && addressInfo ? addressInfo.port : port;
-    const urlHost = host ?? 'localhost';
+    const urlHost = host?.includes(':') ? `[${host}]` : (host ?? 'localhost');
     const url = `http://${urlHost}:${actualPort}`;
     console.log(`Server running at ${url}`);
 
@@ -412,7 +414,6 @@ export async function startServer(options: StartServerOptions = {}): Promise<Sta
         port: actualPort,
         url,
         close: async () => new Promise<void>((resolve, reject) => {
-            stopAllLocalPythonRuns();
             stopAllMavlinkBridges();
             server.close((error) => {
                 if (error) {

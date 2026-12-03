@@ -44,7 +44,7 @@
                 <div class="swarm-bridge__body">
                     <p class="swarm-hint" id="swarm-bridge-summary"></p>
                     <ol class="swarm-steps">
-                        <li class="swarm-step"><span>Запустите <code class="swarm-step__code">start.cmd</code> на компьютере.</span></li>
+                        <li class="swarm-step"><span>Запустите <code class="swarm-step__code">start.cmd</code> на компьютере. Один раз выполните <code>python tools/install_idle_bridge.py</code> в окружении с pioneer_sdk и перезапустите Python.</span></li>
                         <li class="swarm-step">
                             <label class="pk-toggle swarm-step__switch">
                                 <span>Разрешить управление</span>
@@ -60,8 +60,8 @@
                             </div>
                             <span class="swarm-mono" id="swarm-bridge-transport"></span>
                             <details class="swarm-disclosure swarm-camera">
-                                <summary>Подключение камеры по UDP</summary>
-                                <p class="swarm-hint">Камера передаёт кадры по UDP. Класс отправляет первый пакет с порта камеры, чтобы роутер пропустил ответ.</p>
+                                <summary>Подключение камеры</summary>
+                                <p class="swarm-hint">Установленный мост передаёт кадры выбранного дрона через локальный сервер симулятора.</p>
                                 <div class="swarm-snippet">
                                     <div class="swarm-snippet__bar"><span>Python</span><button class="btn-secondary btn--sm" type="button" data-copy-target="swarm-bridge-camera-snippet">Копировать</button></div>
                                     <pre class="swarm-snippet__code"><code id="swarm-bridge-camera-snippet">camera = Camera()</code></pre>

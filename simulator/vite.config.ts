@@ -189,6 +189,9 @@ export default defineConfig({
     host: '127.0.0.1',
     port: 3011,
     strictPort: true,
+    // Only web assets and their dependencies belong to the development file server.
+    // Account data and message attachments live outside these directories.
+    fs: { allow: ['public', 'static', 'node_modules', 'examples-python/exercises/grader.py'].map(entry => path.resolve(__dirname, entry)) },
     proxy: {
       '/api': {
         target: 'http://127.0.0.1:3010',

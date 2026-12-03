@@ -1,5 +1,8 @@
 import * as THREE from 'three';
 import { solidMaps, mapCollision } from '../environment/kudrovo/spatial.js';
+import { IndexedLandscape } from '../environment/kudrovo/tiles.js';
+import { simClock } from './sim-clock.js';
+import type { WorldSolid } from '../world/runtime.js';
 import { distanceToWater, trainingHeightAt } from '../environment/training/world-plan.js';
 import type { TrainingLayout } from '../environment/training/layout.js';
 import type { DroneModelId } from '../core/drone-models.js';
@@ -68,28 +71,59 @@ function localReach(obj: THREE.Object3D, reach: number): number {
     return reach / Math.max(.001, Math.min(Math.abs(scale.x), Math.abs(scale.y), Math.abs(scale.z)));
 }
 
-function gateHasCollision(gate: THREE.Object3D, samples: THREE.Vector3[], radius: number) {
-    const reach = localReach(gate, radius);
-    const localSamples = samples.map((sample) => gate.worldToLocal(sample.clone()));
-    for (const local of localSamples) {
-        const leftLegDistance = capsuleDistanceToPoint(
-            local,
-            new THREE.Vector3(0, -1.13, 0.46),
-            new THREE.Vector3(0, -0.21, 0.46)
-        );
-        const rightLegDistance = capsuleDistanceToPoint(
-            local,
-            new THREE.Vector3(0, 0.21, 0.46),
-            new THREE.Vector3(0, 1.13, 0.46)
-        );
-        if (leftLegDistance <= GATE_STAND_RADIUS + reach || rightLegDistance <= GATE_STAND_RADIUS + reach) {
-            return true;
-        }
+function gateStand(y0: number, y1: number) {
+    const start = new THREE.Vector3(0, y0, 0.46);
+    const end = new THREE.Vector3(0, y1, 0.46);
+    return {
+        geometry: new THREE.CapsuleGeometry(GATE_STAND_RADIUS, y1 - y0, 6, 12).translate(0, (y0 + y1) / 2, 0.46),
+        distance: (point: THREE.Vector3) => capsuleDistanceToPoint(point, start, end) - GATE_STAND_RADIUS
+    };
+}
 
-        const radial = Math.hypot(local.y, local.z - GATE_RING_CENTER_HEIGHT);
-        const torusTubeDistance = Math.hypot(radial - GATE_RING_RADIUS, local.x) - GATE_RING_TUBE_RADIUS;
-        if (torusTubeDistance <= reach) {
-            return true;
+const gateParts = [
+    gateStand(-1.13, -0.21),
+    gateStand(0.21, 1.13),
+    {
+        geometry: new THREE.TorusGeometry(GATE_RING_RADIUS, GATE_RING_TUBE_RADIUS, 16, 80)
+            .rotateY(Math.PI / 2).translate(0, 0, GATE_RING_CENTER_HEIGHT),
+        distance(point: THREE.Vector3) {
+            const radial = Math.hypot(point.y, point.z - GATE_RING_CENTER_HEIGHT);
+            return Math.hypot(radial - GATE_RING_RADIUS, point.x) - GATE_RING_TUBE_RADIUS;
+        }
+    }
+];
+const gateTriangle = new THREE.Triangle();
+const nearestGatePoint = new THREE.Vector3();
+const gateLocalPoint = new THREE.Vector3();
+
+function gateSurfaceWithin(point: THREE.Vector3, radiusSq: number, geometry: THREE.BufferGeometry, matrix: THREE.Matrix4) {
+    const position = geometry.getAttribute('position');
+    const index = geometry.getIndex()!;
+    for (let i = 0; i < index.count; i += 3) {
+        gateTriangle.a.fromBufferAttribute(position, index.getX(i)).applyMatrix4(matrix);
+        gateTriangle.b.fromBufferAttribute(position, index.getX(i + 1)).applyMatrix4(matrix);
+        gateTriangle.c.fromBufferAttribute(position, index.getX(i + 2)).applyMatrix4(matrix);
+        gateTriangle.closestPointToPoint(point, nearestGatePoint);
+        if (nearestGatePoint.distanceToSquared(point) <= radiusSq) return true;
+    }
+    return false;
+}
+
+function gateHasCollision(gate: THREE.Object3D, samples: THREE.Vector3[], radius: number) {
+    const matrix = gate.matrixWorld;
+    const inverse = new THREE.Matrix4().copy(matrix).invert();
+    const e = inverse.elements;
+    // The inverse linear transform bounds the search in local space, including sheared parents.
+    const bound = Math.hypot(e[0], e[1], e[2], e[4], e[5], e[6], e[8], e[9], e[10]);
+    for (const sample of samples) {
+        gateLocalPoint.copy(sample).applyMatrix4(inverse);
+        for (const part of gateParts) {
+            if (bound > 0) {
+                const distance = part.distance(gateLocalPoint);
+                if (distance <= 0) return true;
+                if (distance > radius * bound) continue;
+            }
+            if (gateSurfaceWithin(sample, radius ** 2, part.geometry, matrix)) return true;
         }
     }
     return false;
@@ -160,7 +194,7 @@ function clearanceOf(footprint?: DroneFootprint): DroneCollisionClearance {
 }
 
 /** Первое тело живого мира (люди, машины), которого касается дрон на пути `samples`; радиус дрона учитывается. */
-export function worldSolidHit(solids: readonly import('../world/runtime.js').WorldSolid[], samples: THREE.Vector3[], footprint?: DroneFootprint) {
+export function worldSolidHit(solids: readonly WorldSolid[], samples: THREE.Vector3[], footprint?: DroneFootprint) {
     const r = clearanceOf(footprint).wallRadius;
     for (const solid of solids) {
         const cos = Math.cos(solid.heading), sin = Math.sin(solid.heading);
@@ -175,6 +209,20 @@ export function worldSolidHit(solids: readonly import('../world/runtime.js').Wor
         }
     }
     return null;
+}
+
+function streetActorsHit(map: IndexedLandscape, samples: THREE.Vector3[], footprint: DroneCollisionClearance) {
+    if (!map.streetSolidsNear) return false;
+    const inverse = new THREE.Matrix4().copy(map.matrixWorld).invert();
+    const localSamples = samples.map(sample => sample.clone().applyMatrix4(inverse));
+    const { min, max } = new THREE.Box3().setFromPoints(localSamples);
+    const reach = localReach(map, footprint.wallRadius);
+    // Kudrovo street actors are people and passenger vehicles at road level.
+    if (min.z > 3 + reach || max.z < -reach) return false;
+    const radius = Math.max(max.x - min.x, max.y - min.y) / 2 + reach;
+    const solids: WorldSolid[] = [];
+    map.streetSolidsNear(simClock(), (min.x + max.x) / 2, (min.y + max.y) / 2, radius, solids);
+    return worldSolidHit(solids, localSamples, { ...footprint, wallRadius: reach }) !== null;
 }
 
 const sweptBounds = new THREE.Box3(), propBounds = new THREE.Box3();
@@ -200,7 +248,8 @@ function meshesHit(node: THREE.Object3D, samples: THREE.Vector3[], ignore: THREE
         if (!propBounds.applyMatrix4(node.matrixWorld).intersectsBox(sweptBounds)) return false;
     }
     const indexed = solidMaps.get(node);
-    if (indexed) return mapCollision(node, indexed, samples, footprint.wallRadius, ignore);
+    if (indexed) return mapCollision(node, indexed, samples, footprint.wallRadius, ignore) ||
+        (node instanceof IndexedLandscape && streetActorsHit(node, samples, footprint));
     if (isGateObject(node)) return gateHasCollision(node, samples, footprint.radius);
     if (isFpvCubeObject(node)) return fpvCubeHasCollision(node, samples, footprint.radius);
     if (shouldSkipCollisionForObject(node)) return false;

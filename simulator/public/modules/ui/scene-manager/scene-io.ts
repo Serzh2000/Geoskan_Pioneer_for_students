@@ -4,7 +4,7 @@ import { OBJECT_TYPE } from '../../shared/object-types.js';
 import type { UICallbacks } from '../index.js';
 import type { VehicleConfig } from '../../environment/obstacles.js';
 import { updateMarkerMapSettings } from '../../environment/obstacles.js';
-import { updateSceneObjectPoints, updateSceneObjectValue } from '../../environment/index.js';
+import { sceneReplacements, updateSceneObjectPoints, updateSceneObjectValue } from '../../environment/index.js';
 import { findSceneObjectById, formatPoints, normalizePoints, parsePointsText } from '../../scene/objects/object-catalog.js';
 import type { Object3D } from 'three';
 import { HISTORICAL_TRAINING_SEED } from '../../environment/training/layout.js';
@@ -222,7 +222,8 @@ export function applySceneImport(callbacks: UICallbacks, data: SceneExportFile, 
 }
 
 export function replaceSceneObjects(callbacks: UICallbacks, data: SceneExportFile): ReturnType<typeof applySceneImport> {
-    if (data.objects.some(entry => entry.sceneType === 'map-kudrovo') && !isKudrovoPrepared()) {
+    const map = data.objects.find(entry => entry.sceneType === 'map-kudrovo');
+    if (map && !isKudrovoPrepared(map.mapVersion)) {
         throw new Error('Сначала загрузите данные карты Кудрова');
     }
     const sceneManager = callbacks.sceneManager;
@@ -244,6 +245,7 @@ export function replaceSceneObjects(callbacks: UICallbacks, data: SceneExportFil
     }
     for (const id of previous) sceneManager.remove(id);
     sceneManager.clearSelection();
+    sceneReplacements.dispatchEvent(new Event('change'));
     return result;
 }
 

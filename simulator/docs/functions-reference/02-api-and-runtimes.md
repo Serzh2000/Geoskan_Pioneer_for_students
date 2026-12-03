@@ -31,7 +31,6 @@
 - [`public/modules/python/external-bridge-runtime.ts`](#public-modules-python-external-bridge-runtime-ts)
 - [`public/modules/python/external-bridge.ts`](#public-modules-python-external-bridge-ts)
 - [`public/modules/python/index.ts`](#public-modules-python-index-ts)
-- [`public/modules/python/local-runtime.ts`](#public-modules-python-local-runtime-ts)
 - [`public/modules/python/marker-detection.ts`](#public-modules-python-marker-detection-ts)
 - [`public/modules/python/pioneer-js-bridge-camera-render.ts`](#public-modules-python-pioneer-js-bridge-camera-render-ts)
 - [`public/modules/python/pioneer-js-bridge-camera-shared.ts`](#public-modules-python-pioneer-js-bridge-camera-shared-ts)
@@ -263,14 +262,6 @@
 - Исходник: [открыть файл](../../public/modules/python/index.ts)
 - Кратко: Модуль Python/Pyodide-интеграции.
 - Обнаружено функций/методов: 0
-
-<a id="public-modules-python-local-runtime-ts"></a>
-### `public/modules/python/local-runtime.ts`
-
-- Исходник: [открыть файл](../../public/modules/python/local-runtime.ts)
-- Кратко: Модуль Python/Pyodide-интеграции.
-- Обнаружено функций/методов: 9
-- Ключевые символы: `clearPollTimer`, `disposeLocalPythonRunState`, `fetchRuntimeStatus`, `getPollState`, `logRuntimeOutput`, `normalizeRuntimeError`, `pollRuntimeStatus`, `runLocalPythonScript`, `stopLocalPythonScript`
 
 <a id="public-modules-python-marker-detection-ts"></a>
 ### `public/modules/python/marker-detection.ts`

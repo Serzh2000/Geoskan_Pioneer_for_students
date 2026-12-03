@@ -55,6 +55,7 @@ class World:
         self.rc = [1500] * 8
         self.battery = 7.9
         self.status = 'OK'
+        self.landing_completion = 0
         self.led_count = 2 if model == 'pioneer-mini2' else 4
         self.offset = 0.0
 
@@ -73,6 +74,7 @@ class World:
             self.pos[2] = max(0.0, self.pos[2] - 0.5 * dt)
             if self.pos[2] <= 0.0:
                 self.fsm = 'IDLE'
+                self.landing_completion += 1
         elif self.fsm in ('FLYING_HOVER', 'FLYING_MOVING'):
             if self.velocity is not None:
                 vx, vy, vz, wz, until = self.velocity
@@ -120,6 +122,7 @@ class World:
         mini2 = self.model == 'pioneer-mini2'
         return {
             'fsm': self.fsm, 'status': self.status, 'time': self.now(),
+            'landing_completion': self.landing_completion,
             'pos': list(self.pos), 'altitude': self.pos[2], 'vel': [0, 0, 0], 'accel': [0, 0, 9.8], 'gyro': [0, 0, 0],
             'rpy': [0, 0, self.yaw], 'battery': self.battery, 'low1': False, 'low2': False,
             'motors_rpm': [0.0] * 4 if self.fsm == 'IDLE' else [15100.0, 15200.0, 15300.0, 15400.0],

@@ -74,7 +74,7 @@ export function updateMagnetGripper(
 ) {
     if (!drone.magnetGripper.active) {
         if (drone.magnetGripper.attachedObjectId) {
-            const obj = getObstacles().find((item) => item.uuid === drone.magnetGripper.attachedObjectId);
+            const obj = getObstacles().find((item) => item.uuid === drone.magnetGripper.attachedObjectId && isCargoObject(item));
             if (obj) {
                 obj.userData.attachedToDrone = null;
                 setCargoVelocity(obj, { ...drone.vel });
@@ -87,29 +87,28 @@ export function updateMagnetGripper(
 
     const mountHeight = MAGNET_HEIGHT_ABOVE_FEET[drone.model];
     if (drone.magnetGripper.attachedObjectId) {
-        const obj = getObstacles().find((item) => item.uuid === drone.magnetGripper.attachedObjectId);
+        const obj = getObstacles().find((item) => item.uuid === drone.magnetGripper.attachedObjectId && isCargoObject(item));
         if (obj) {
             const rotation = new THREE.Euler(drone.orientation.pitch, drone.orientation.roll, drone.orientation.yaw, 'ZYX');
             const offset = new THREE.Vector3(0, 0, mountHeight - gripHeight(obj)).applyEuler(rotation);
             obj.position.set(drone.pos.x + offset.x, drone.pos.y + offset.y, Math.max(0, drone.pos.z + offset.z));
             obj.rotation.copy(rotation);
+            return;
         }
-        return;
+        drone.magnetGripper.attachedObjectId = null;
     }
 
     const obstacles = getObstacles();
     for (const obj of obstacles) {
-        // Захватываем перетаскиваемые объекты или специальные грузики
-        if (obj.userData?.draggable || isCargoObject(obj)) {
-            const planarDistance = Math.hypot(drone.pos.x - obj.position.x, drone.pos.y - obj.position.y);
-            const verticalDistance = Math.abs(drone.pos.z + mountHeight - obj.position.z - gripHeight(obj));
-            if (planarDistance <= MAGNET_CAPTURE_RADIUS_XY && verticalDistance <= MAGNET_CAPTURE_HEIGHT) {
-                drone.magnetGripper.attachedObjectId = obj.uuid;
-                obj.userData.attachedToDrone = drone.id;
-                setCargoVelocity(obj, { x: 0, y: 0, z: 0 });
-                log(`[Magnet] Объект "${obj.userData.type || 'Груз'}" захвачен`, 'success');
-                break;
-            }
+        if (!isCargoObject(obj) || obj.userData.attachedToDrone) continue;
+        const planarDistance = Math.hypot(drone.pos.x - obj.position.x, drone.pos.y - obj.position.y);
+        const verticalDistance = Math.abs(drone.pos.z + mountHeight - obj.position.z - gripHeight(obj));
+        if (planarDistance <= MAGNET_CAPTURE_RADIUS_XY && verticalDistance <= MAGNET_CAPTURE_HEIGHT) {
+            drone.magnetGripper.attachedObjectId = obj.uuid;
+            obj.userData.attachedToDrone = drone.id;
+            setCargoVelocity(obj, { x: 0, y: 0, z: 0 });
+            log(`[Magnet] Объект "${obj.userData.type}" захвачен`, 'success');
+            break;
         }
     }
 }

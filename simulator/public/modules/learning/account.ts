@@ -89,6 +89,7 @@ function markExpired(): void {
 }
 
 async function call<T>(method: string, url: string, body?: unknown): Promise<T> {
+    const requester = user?.id;
     let response: Response;
     try {
         // Страница называет серверу того, под кем она работает: если cookie уже чужая (в другой вкладке вошёл другой
@@ -107,6 +108,7 @@ async function call<T>(method: string, url: string, body?: unknown): Promise<T> 
         throw new ApiError(0, 'Нет связи с сервером. Проверьте подключение и попробуйте ещё раз.');
     }
     const data = await response.json().catch(() => ({}));
+    if (requester !== user?.id && !url.startsWith('/api/auth/')) throw new ApiError(409, 'Изменился активный аккаунт.');
     if (!response.ok) {
         // 401 на запросе прогресса или кабинета при «текущем» пользователе: вход закончился. Ошибки входа и регистрации сюда не относятся.
         if (response.status === 401 && !url.startsWith('/api/auth/')) markExpired();
@@ -114,6 +116,8 @@ async function call<T>(method: string, url: string, body?: unknown): Promise<T> 
     }
     return data as T;
 }
+
+export { call as accountRequest };
 
 let lastAuthKind: 'login' | 'register' | 'restore' = 'restore';
 export const getLastAuthKind = () => lastAuthKind;
@@ -330,6 +334,10 @@ export const orgApi = {
 
 /** Администратор: все организации. */
 export const adminApi = {
+    viewAsTeacher: async (id: string) => {
+        const { user: next } = await call<{ user: AccountUser }>('POST', `/api/admin/teachers/${encodeURIComponent(id)}/view`);
+        setUser(next);
+    },
     orgs: async () => (await call<{ orgs: AdminOrg[] }>('GET', '/api/admin/orgs')).orgs,
     update: async (id: string, body: { name?: string; blocked?: boolean }) => { await call('PATCH', `/api/admin/orgs/${encodeURIComponent(id)}`, body); },
     remove: (id: string) => call<{ movedStudents: number; removedTeachers: number }>('DELETE', `/api/admin/orgs/${encodeURIComponent(id)}`),
@@ -373,6 +381,7 @@ export function flushMetrics(useBeacon = false): void {
 }
 
 export function trackEvent(name: string, extra: Omit<MetricPayload, 'name'> = {}): void {
+    if (user?.viewAs) return;
     metricQueue.push({ name, ...extra });
     if (metricQueue.length >= 20) flushMetrics();
     else if (!metricTimer) metricTimer = window.setTimeout(() => flushMetrics(), 4000);

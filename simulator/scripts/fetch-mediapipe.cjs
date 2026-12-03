@@ -1,6 +1,7 @@
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { createHash, randomUUID } = require('node:crypto');
+const readVendorCache = require('./read-vendor-cache.cjs');
 
 const output = path.join(__dirname, '../static/vendor/mediapipe');
 const base = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.22-rc.20250304/';
@@ -47,7 +48,7 @@ async function prepare(name, expected) {
         return null;
     });
     if (cached && hash(cached) === expected) return;
-    const bytes = await fetchAsset(source[name] ?? base + name, name);
+    const bytes = await readVendorCache('mediapipe', name, expected) ?? await fetchAsset(source[name] ?? base + name, name);
     if (hash(bytes) !== expected) throw new Error(`${name}: unexpected SHA-256`);
     await fs.mkdir(path.dirname(target), { recursive: true });
     await writeAtomic(target, bytes);

@@ -4,9 +4,9 @@ tags: [модуль, клиент, скриптинг]
 
 # Python (`public/modules/python/`)
 
-16 файлов. Два независимых режима исполнения Python-скрипта ученика:
+Программы из редактора запускаются в Pyodide, а программы из IDE могут подключаться к симулятору через мост.
 
-## 1. Браузерный JS-bridge (Pyodide, в вкладке)
+## Python в браузере
 
 - `pyodide-loader.ts` — загрузка Pyodide (Python в WASM).
 - `browser-runtime.ts` — запуск скрипта прямо в браузере.
@@ -16,10 +16,7 @@ tags: [модуль, клиент, скриптинг]
 - `pioneer-sdk-module.ts`, `pioneer-sdk-cv-prelude.ts` — подмена модуля
   `pioneer_sdk` внутри Pyodide-окружения.
 
-## 2. Серверный / внешний Python
-
-- `local-runtime.ts`, `runtime.ts`, `runtime-shared.ts` — обвязка над запуском
-  **настоящего** Python-процесса через сервер, см. [[Python Runtime]].
+## Внешний Python
 - `external-bridge.ts`, `external-bridge-runtime.ts`,
   `external-bridge-binding.ts` — обвязка над [[External Python Bridge]]
   (пользователь запускает Python отдельно, вне браузера).
@@ -27,5 +24,4 @@ tags: [модуль, клиент, скриптинг]
 ## Связанное
 
 [[Editor]] · [[Autopilot]] · [[Lua]] (параллельная реализация того же API) ·
-[[Python Runtime]] · [[External Python Bridge]] · [[Известные ограничения и риски]]
-(сервер выполняет присланный код — риск безопасности)
+[[External Python Bridge]] · [[MAVLink Bridge]]

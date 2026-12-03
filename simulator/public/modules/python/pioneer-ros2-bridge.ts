@@ -17,6 +17,7 @@ import { drones } from '../core/state.js';
 import { recordLearningEvent } from '../core/learning-journal.js';
 import { simClock } from '../physics/sim-clock.js';
 import { readActiveRcChannels } from '../autopilot/rc-input.js';
+import { landingCompletionId } from '../autopilot/fsm.js';
 
 /*
  * JS-сторона эмуляции ROS 2 (ros2/prelude-*.ts). Команды идут через те же функции моста, что у pioneer_sdk2
@@ -48,6 +49,7 @@ export function ros2StateOf(id: string) {
     return {
         fsm: String(d.fsmState),
         status: String(d.status),
+        landing_completion: landingCompletionId(d),
         time: simClock(),
         pos: [d.pos.x, d.pos.y, d.pos.z],
         altitude: readBarometer(d),

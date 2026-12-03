@@ -618,6 +618,20 @@ OUT(states[-1])
         expect(lines[2]).toBe('0');
     });
 
+    withRos2Python('disarm до касания земли публикует DISARM вместо COPTER_LANDED', () => {
+        const { lines } = scenario(`${TOPIC_PRE}
+events = []
+node.create_subscription(Int8, '/geoscan/flight/callback_event', lambda m: events.append(m.data), 50)
+await to_sky(node)
+assert (await call(node, '/geoscan/flight/land', Trigger)).success
+assert world.fsm == 'LANDING_PROCESS' and world.pos[2] > 0
+assert (await call(node, '/geoscan/flight/disarm', Trigger)).success
+await rclpy.spin_until_future_complete(node, rclpy.Future(), timeout_sec=0.5)
+OUT(J([event for event in events if event in (3, 12)]))
+`, MINI2);
+        expect(JSON.parse(lines[0])).toEqual([12]);
+    });
+
     withRos2Python('POINT_REACHED приходит событием 6', () => {
         const { lines } = scenario(`${TOPIC_PRE}
 events = []

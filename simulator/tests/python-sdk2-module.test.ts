@@ -77,6 +77,31 @@ describe('pioneer_sdk2: полнота относительно 0.11.0', () => {
 describe('pioneer_sdk2: поведение на настоящем Python', () => {
     if (!python) test('Python 3 не найден, тесты пропущены', () => undefined);
 
+    pythonTest('камера ждёт кадр до тайм-аута и использует модель своего дрона', () => {
+        const lines = run(`
+import sys
+
+class CameraFeed:
+    def __init__(self, view):
+        self.frames = iter([None, "кадр"])
+
+    def get_cv_frame(self):
+        return next(self.frames, None)
+
+async def main():
+    sys.modules["pioneer_sdk"].Camera = CameraFeed
+    js.pioneer2_front_camera = lambda drone: drone == "drone-1"
+    camera = sdk2.Camera()
+    js.SIM_DRONE_ID = "another-drone"
+    print(await camera.get_cv_frame(timeout=0.2))
+    try:
+        await camera.get_cv_frame(timeout=0)
+    except TimeoutError:
+        print("тайм-аут")
+`);
+        expect(lines).toEqual(['кадр', 'тайм-аут']);
+    });
+
     pythonTest('обороты всех моторов приходят из физики через мост', () => {
         expect(run(`${PRE}
     out(pioneer.get_motors_rpm())

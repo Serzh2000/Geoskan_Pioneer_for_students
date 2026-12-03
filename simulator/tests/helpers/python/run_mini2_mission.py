@@ -75,6 +75,7 @@ class World:
         self.pos = [0.0, 0.0, 0.0]
         self.yaw = 0.0
         self.fsm = 'IDLE'
+        self.landing_completion = 0
         self.target = [0.0, 0.0, 0.0]
         self.target_yaw = 0.0
         self.manual = None   # [vx, vy, vz, yaw_rate, until]
@@ -138,6 +139,7 @@ class World:
         elif self.fsm == 'LANDING_PROCESS':
             self.pos[2] = max(0.0, self.pos[2] - TAKEOFF_SPEED * dt)
             if self.pos[2] <= 0.0:
+                self.landing_completion += 1
                 self.state('IDLE')
 
     def sample(self):
@@ -329,12 +331,10 @@ class JS(types.ModuleType):
     @synced
     def pioneer2_gps_position(self, _id):
         world = W(_id)
-        if not world.gnss_connected:
-            return None
         x, y, z = world.pos
-        gps = [59.9022018 + y / 111410, 30.5012345 + x / 55966, z]
+        gps = [59.9022018 + y / 111410, 30.5012345 + x / 55966, z] if world.gnss_connected else None
         world.events.append(dict(kind='gps-position', time=now(), gps=gps, pos=vec(x, y, z)))
-        return Result(gps)
+        return None if gps is None else Result(gps)
 
     @synced
     def pioneer2_set_manual_speed(self, _id, vx, vy, vz, yaw_rate, interval, body_fixed):
@@ -416,7 +416,8 @@ class JS(types.ModuleType):
         world = W(_id)
         world.advance()
         return {
-            'fsm': world.fsm, 'status': 'OK', 'time': loop.time(), 'pos': list(world.pos), 'altitude': world.pos[2], 'vel': list(world.vel),
+            'fsm': world.fsm, 'status': world.status, 'landing_completion': world.landing_completion,
+            'time': loop.time(), 'pos': list(world.pos), 'altitude': world.pos[2], 'vel': list(world.vel),
             'accel': [0.0, 0.0, 9.81], 'gyro': [0.0, 0.0, 0.0], 'rpy': [0.0, 0.0, world.yaw], 'battery': 7.9, 'low1': False, 'low2': False,
             'dist': world.pos[2] if world.pos[2] >= 0.05 else 0.0, 'flow': [0.0, 0.0], 'ranger': [1.0, 2.0, 3.0, 4.0, world.pos[2]],
             'ranger_hw': True, 'rc8': world.rc[7], 'model': 'pioneer-mini2', 'distance': math.dist(world.pos, world.target), 'led_count': 2,

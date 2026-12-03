@@ -57,6 +57,7 @@ import {
 } from './obstacles.js';
 
 export let envGroup: THREE.Group;
+export const sceneReplacements = new EventTarget();
 let activeTerrain: THREE.Group | null = null;
 
 /** Полигон, к которому привязаны освещение и живой мир. */

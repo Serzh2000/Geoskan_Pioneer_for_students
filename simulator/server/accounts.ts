@@ -20,6 +20,8 @@ import { rateLimit } from 'express-rate-limit';
 import { AttemptLog, type Attempt } from './attempts.js';
 import { MetricsLog, sanitizeEvent } from './metrics.js';
 import { CaptchaIssuer } from './captcha.js';
+import { MessageStore } from './messages.js';
+import { registerMessageRoutes } from './message-routes.js';
 import { CONSENT_VERSION } from './legal-config.js';
 import { activityByDay, dayKey, generatePassword, parseTz, streaks, suggestLogin } from './cabinet.js';
 
@@ -215,6 +217,15 @@ export class AccountStore {
     private data: Data = { version: DATA_VERSION, users: [], sessions: [], classes: [], orgs: [{ id: MAIN_ORG_ID, name: MAIN_ORG_NAME, ownerId: '', createdAt: Date.now() }], invites: [] };
     private writing: Promise<void> = Promise.resolve();
     private touchTimer: NodeJS.Timeout | null = null;
+    private messageStore?: MessageStore;
+    private deletingOrgs = new Set<string>();
+    private requireStableMembership(orgId: string): void {
+        if (this.deletingOrgs.has(orgId)) throw new AccountError(409, 'Идёт удаление организации.');
+    }
+    get messaging(): MessageStore {
+        const file = this.file ? process.env.MESSAGES_FILE || path.join(path.dirname(this.file), 'messages.json') : null;
+        return this.messageStore ??= new MessageStore(this, file);
+    }
 
     constructor(private file: string | null) {
         if (file && fs.existsSync(file)) {
@@ -274,6 +285,7 @@ export class AccountStore {
     orgOf(user: User): Organization { return this.findOrg(user.orgId) ?? this.findOrg(MAIN_ORG_ID)!; }
 
     async createOrg(name: string, owner: User): Promise<Organization> {
+        this.requireStableMembership(owner.orgId);
         const org: Organization = { id: crypto.randomUUID(), name, ownerId: owner.id, createdAt: Date.now() };
         this.data.orgs.push(org);
         owner.orgId = org.id;
@@ -298,8 +310,15 @@ export class AccountStore {
      */
     async deleteOrg(org: Organization): Promise<{ movedStudents: number; removedTeachers: number }> {
         if (org.id === MAIN_ORG_ID) throw new AccountError(400, 'Основную организацию удалить нельзя.');
+        this.requireStableMembership(org.id);
         const students = this.data.users.filter((user) => user.orgId === org.id && user.role === 'student');
         const teachers = this.data.users.filter((user) => user.orgId === org.id && user.role !== 'student');
+        this.deletingOrgs.add(org.id);
+        try {
+            await this.messaging.purge(teachers.map(user => user.id), org.id);
+        } finally {
+            this.deletingOrgs.delete(org.id);
+        }
         students.forEach((user) => { user.orgId = MAIN_ORG_ID; user.classId = null; });
         const gone = new Set(teachers.map((user) => user.id));
         this.data.users = this.data.users.filter((user) => !gone.has(user.id));
@@ -313,6 +332,8 @@ export class AccountStore {
 
     /** Ученик переходит в другую организацию по своей воле: прогресс остаётся, класс сбрасывается. */
     async moveStudentToOrg(student: User, orgId: string): Promise<void> {
+        this.requireStableMembership(student.orgId);
+        this.requireStableMembership(orgId);
         student.orgId = orgId;
         student.classId = null;
         await this.save();
@@ -404,6 +425,7 @@ export class AccountStore {
     }
 
     async createUser(role: User['role'], fullName: string, login: string, password: string, extra: { orgId?: string; classId?: string | null; mustChangePassword?: boolean; consented?: boolean } = {}): Promise<User> {
+        if (extra.orgId) this.requireStableMembership(extra.orgId);
         if (this.findByLogin(login)) throw new AccountError(409, 'Такой логин уже занят.');
         const orgId = extra.orgId && this.findOrg(extra.orgId) ? extra.orgId : MAIN_ORG_ID;
         const user: User = { id: crypto.randomUUID(), role, orgId, fullName, login, ...hashPassword(password), createdAt: Date.now(), progress: emptyProgress(), classId: extra.classId ?? null };
@@ -452,8 +474,9 @@ export class AccountStore {
     }
 
     async deleteUser(user: User): Promise<void> {
+        await this.messaging.purge([user.id]);
         this.data.users = this.data.users.filter((item) => item.id !== user.id);
-        this.data.sessions = this.data.sessions.filter((session) => session.userId !== user.id);
+        this.data.sessions = this.data.sessions.filter((session) => session.userId !== user.id && session.viewAs !== user.id);
         await this.save();
     }
 
@@ -467,12 +490,12 @@ export class AccountStore {
         return token;
     }
 
-    /** Сессия просмотра: учитель видит кабинет ученика его глазами. Активность ученика она не отмечает. */
-    async startViewSession(student: User, teacher: User): Promise<string> {
+    /** Просмотр кабинета не меняет время последнего посещения его владельца. */
+    async startViewSession(subject: User, viewer: User): Promise<string> {
         const token = crypto.randomBytes(32).toString('hex');
         const now = Date.now();
         this.data.sessions = this.data.sessions.filter((session) => session.expiresAt > now);
-        this.data.sessions.push({ tokenHash: sha256(token), userId: student.id, expiresAt: now + VIEW_TTL_MS, viewAs: teacher.id });
+        this.data.sessions.push({ tokenHash: sha256(token), userId: subject.id, expiresAt: now + VIEW_TTL_MS, viewAs: viewer.id });
         await this.save();
         return token;
     }
@@ -493,14 +516,21 @@ export class AccountStore {
     }
 
     /** Пользователь по токену; живая сессия продлевается на два часа от этого запроса. */
-    userForToken(token: string | undefined): User | undefined {
+    userForToken(token: string | undefined, touch = true): User | undefined {
         if (!token) return undefined;
         const hash = sha256(token);
         const now = Date.now();
         const session = this.data.sessions.find((item) => item.tokenHash === hash && item.expiresAt > now);
         if (!session) return undefined;
         const user = this.findById(session.userId);
-        if (session.viewAs) return user; // просмотр не продлевается и не отмечает ученика «был в сети»
+        if (session.viewAs) {
+            const viewer = this.findById(session.viewAs);
+            if (!viewer || !user || user.role === 'admin') return undefined;
+            if (viewer.role === 'admin') return user;
+            return viewer.role === 'teacher' && user.role === 'student' && user.orgId === viewer.orgId && !this.orgOf(viewer).blocked
+                ? user : undefined;
+        }
+        if (!touch) return user;
         session.expiresAt = now + SESSION_TTL_MS;
         if (user && now - (user.lastActiveAt ?? 0) > ACTIVE_TOUCH_MS) user.lastActiveAt = now;
         this.scheduleSave();
@@ -720,14 +750,14 @@ export function registerAccountRoutes(app: express.Express, store: AccountStore,
     });
     const authLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 30, standardHeaders: true, legacyHeaders: false, message: { error: 'Слишком много попыток. Подождите несколько минут.' } });
 
-    const currentUser = (req: express.Request) => store.userForToken(readCookie(req, SESSION_COOKIE));
+    const currentUser = (req: express.Request, touch = true) => store.userForToken(readCookie(req, SESSION_COOKIE), touch);
     const viewerOf = (req: express.Request) => store.viewerForToken(readCookie(req, SESSION_COOKIE));
     /** Просмотр от имени ученика только читает: зачёты, попытки и профиль ученика остаются как были. */
     const forbidInView = (req: express.Request): void => {
         if (viewerOf(req)) throw new AccountError(403, 'В режиме просмотра нельзя ничего менять. Вернитесь к своему аккаунту.');
     };
-    const requireUser = (req: express.Request): User => {
-        const user = currentUser(req);
+    const requireUser = (req: express.Request, touch = true): User => {
+        const user = currentUser(req, touch);
         if (!user) throw new AccountError(401, 'Нужно войти в аккаунт.');
         // Cookie одна на браузер: если во второй вкладке вошёл другой человек, страница первой вкладки об этом не знает. Она
         // сообщает, чей это вход (X-Pioneer-User), и зачёт чужого ученика не записывается в аккаунт того, кто вошёл последним.
@@ -737,10 +767,18 @@ export function registerAccountRoutes(app: express.Express, store: AccountStore,
         }
         return user;
     };
+    registerMessageRoutes(app, store, (req, res) => {
+        if (viewerOf(req)) throw new AccountError(403, 'Переписка недоступна в режиме просмотра чужого кабинета.');
+        const active = !(req.method === 'GET' && (req.path === '/' || req.path === '/unread'));
+        const user = requireUser(req, active);
+        if (active) setSessionCookie(req, res, readCookie(req, SESSION_COOKIE)!, SESSION_TTL_MS);
+        return user;
+    });
     /** Учитель или админ. Учитель заблокированной организации не работает, админ работает всегда. */
     const requireStaff = (req: express.Request): User => {
         const user = requireUser(req);
         if (!isStaff(user)) throw new AccountError(403, 'Доступно только учителю.');
+        if (req.method !== 'GET' && req.method !== 'HEAD') forbidInView(req);
         if (!hasConsent(user)) throw new AccountError(403, 'Сначала нужно принять политику обработки данных и условия использования.');
         if (user.role !== 'admin' && store.orgOf(user).blocked) throw new AccountError(403, 'Организация заблокирована администратором.');
         return user;
@@ -1050,15 +1088,24 @@ export function registerAccountRoutes(app: express.Express, store: AccountStore,
         }
     }));
 
-    // Посмотреть кабинет и обучение глазами ученика, не зная его пароля. Сессия только для чтения, живёт час.
+    const openView = async (req: express.Request, res: express.Response, subject: User, viewer: User) => {
+        const token = await store.startViewSession(subject, viewer);
+        setCookie(req, res, TEACHER_COOKIE, readCookie(req, SESSION_COOKIE)!, SESSION_TTL_MS);
+        setSessionCookie(req, res, token, VIEW_TTL_MS);
+        res.json({ user: sessionUser(store, subject, viewer) });
+    };
+
     app.post('/api/teacher/students/:id/view', wrap(async (req, res) => {
         const teacher = requireStaff(req);
-        const student = studentFromParams(req, teacher);
-        const teacherToken = readCookie(req, SESSION_COOKIE)!;
-        const token = await store.startViewSession(student, teacher);
-        setCookie(req, res, TEACHER_COOKIE, teacherToken, SESSION_TTL_MS);
-        setSessionCookie(req, res, token, VIEW_TTL_MS);
-        res.json({ user: sessionUser(store, student, teacher) });
+        await openView(req, res, studentFromParams(req, teacher), teacher);
+    }));
+
+    app.post('/api/admin/teachers/:id/view', wrap(async (req, res) => {
+        const admin = requireAdmin(req);
+        const teacher = store.findById(String(req.params.id));
+        if (teacher?.role !== 'teacher') throw new AccountError(404, 'Учитель не найден.');
+        if (store.orgOf(teacher).blocked) throw new AccountError(403, 'Организация заблокирована администратором.');
+        await openView(req, res, teacher, admin);
     }));
 
     // Вернуться из просмотра в свой аккаунт учителя.
@@ -1066,6 +1113,7 @@ export function registerAccountRoutes(app: express.Express, store: AccountStore,
         const token = readCookie(req, SESSION_COOKIE);
         const viewer = viewerOf(req);
         if (!token || !viewer) throw new AccountError(400, 'Режим просмотра не включён.');
+        requireUser(req);
         const teacherToken = readCookie(req, TEACHER_COOKIE);
         await store.endSession(token);
         setCookie(req, res, TEACHER_COOKIE, '', 0);
@@ -1102,6 +1150,7 @@ export function registerAccountRoutes(app: express.Express, store: AccountStore,
     // Организацию вошедшего ставит сервер по его входу, а не страница: подделать её нельзя.
     const metricsLimiter = rateLimit({ windowMs: 60 * 1000, limit: 120, standardHeaders: true, legacyHeaders: false, message: { error: 'Слишком много событий.' } });
     app.post('/api/metrics', metricsLimiter, wrap(async (req, res) => {
+        if (viewerOf(req)) { res.json({ ok: true, accepted: 0 }); return; }
         const list: unknown[] = Array.isArray(req.body?.events) ? req.body.events.slice(0, 30) : [];
         const sid = req.body?.sid;
         const org = currentUser(req)?.orgId;
@@ -1200,7 +1249,9 @@ export function registerAccountRoutes(app: express.Express, store: AccountStore,
 
     app.get('/api/org', wrap((req, res) => {
         const actor = requireStaff(req);
-        res.json(orgJson(orgForRequest(req, actor), actor));
+        const result = orgJson(orgForRequest(req, actor), actor);
+        if (viewerOf(req)) result.invites = [];
+        res.json(result);
     }));
 
     app.patch('/api/org', wrap(async (req, res) => {

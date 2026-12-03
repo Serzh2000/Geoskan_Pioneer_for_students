@@ -2,13 +2,10 @@
 
 Which transport a Pioneer/Camera object gets is decided when it is created:
 
-* ``ip`` is a URL (``Pioneer(ip="https://simulator.example.org")``) - every
-  command and camera frame goes over HTTP(S) to that simulator. This is the
-  way to reach a simulator on another machine: it passes home routers,
-  school proxies and firewalls, unlike the drone's own UDP camera protocol.
+* ``ip`` is a URL (``Pioneer(ip="http://127.0.0.1:3010")``) - commands
+  and camera frames go to the local simulator over HTTP.
 * ``PIONEER_BROWSER_BRIDGE_URL`` is set - the same, to that URL.
-* otherwise, if a simulator answers on this computer (localhost:3000/3001/
-  1234) - mirror into it, as the IDLE integration always did;
+* otherwise, probe the local development API, packaged build and legacy ports;
 * otherwise - the real, unpatched pioneer_sdk: a real drone keeps working
   with this hook installed.
 """
@@ -32,10 +29,10 @@ BRIDGE_STATE_PATH = "/api/external-python-bridge/state"
 _CONFIGURED_BRIDGE_URL = os.environ.get("PIONEER_BROWSER_BRIDGE_URL", "").strip()
 DEFAULT_BRIDGE_URLS = [
     f"http://127.0.0.1:{port}{BRIDGE_PATH}"
-    for port in (3000, 3001, 1234)
+    for port in (3010, 1234, 3000, 3001)
 ] + [
     f"http://localhost:{port}{BRIDGE_PATH}"
-    for port in (3000, 3001, 1234)
+    for port in (3010, 1234, 3000, 3001)
 ]
 SESSION_ID = os.environ.get("PIONEER_BROWSER_BRIDGE_SESSION_ID", uuid.uuid4().hex)
 TIMEOUT_SECONDS = float(os.environ.get("PIONEER_BROWSER_BRIDGE_TIMEOUT", "0.35"))

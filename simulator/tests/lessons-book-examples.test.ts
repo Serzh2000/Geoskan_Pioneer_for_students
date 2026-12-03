@@ -117,8 +117,6 @@ type LuaExpectation = {
     trace?: string[];
     /** Что программа должна напечатать, по порядку. */
     prints?: string[];
-    /** Пример специально показывает ошибку: валидатор обязан её найти, запускать нельзя. */
-    deliberatelyBlocking?: boolean;
     /** Полёт запускается на геопривязанной карте в kudrovo-lua-altitude.test.ts. */
     kudrovo?: boolean;
     /** Что делает «мир» во время полёта: события автопилота, тумблеры пульта. */
@@ -155,7 +153,7 @@ const LUA_EXPECTATIONS: Record<string, LuaExpectation> = {
     'loops_while.lua': { seconds: 1, prints: ['5', '0'] },
     'loops_iterators.lua': { seconds: 1, prints: ['20\t40\t60', '2\t3'] },
     'lua_functions.lua': { seconds: 1, prints: ['1.5', '2.0', 'red\tzero'] },
-    'lua_platform_infinite_loop.lua': { deliberatelyBlocking: true },
+    'lua_platform_infinite_loop.lua': { seconds: 6, prints: ['Шаг 1', 'Шаг 2', 'Шаг 3', 'Шаг 4', 'Шаг 5'] },
     'mission_kudrovo_gnss.lua': { kudrovo: true },
     // --- светодиоды ----------------------------------------------------------
     'leds_basic_green.lua': { seconds: 1, trace: ['led 0 0,255,0', 'led 3 0,255,0'] },
@@ -274,10 +272,6 @@ describeBook('примеры из книги: Lua в симуляторе', () =
     test.each(luaRefs.map((ref) => [ref.file, ref.chapter]))('%s (%s)', (file) => {
         const code = fs.readFileSync(path.join(CODE, file), 'utf8');
         const expectation = LUA_EXPECTATIONS[path.basename(file)] ?? {};
-        if (expectation.deliberatelyBlocking) {
-            expect(collectLuaBlockingIssues(code)).not.toEqual([]);
-            return;
-        }
         expect(collectLuaBlockingIssues(code)).toEqual([]);
         expect(collectLuaIssues(code)).toEqual([]);
         if (expectation.kudrovo) return;
@@ -539,7 +533,8 @@ const PYTHON_EXPECTATIONS: Record<string, PythonExpectation> = {
             scenario: { seconds: 20 },
             trace: ['print --- замер 1 ---', 'print ускорение (ax, ay, az): (0.0, 0.0, 9.81)', 'print гироскоп, рад/с: (0.0, 0.0, 0.0)',
                 'print магнитометр: (0.2, 0.0, -0.45)', 'print крен, тангаж, курс, град: (0.0, 0.0, 0.0)', 'print высота, м: 0.0',
-                'print дальномер вниз, м: 0.0', 'print оптический поток (fx, fy, дальность): (0.0, 0.0, 0.0)',
+                'print дальномер вниз, м: 0.0', 'print оптический поток (fx, fy): (0.0, 0.0)',
+                'print дальность в оптическом отсчёте, м: 0.0', 'print разница дальностей, м: 0.0',
                 'print позиция LPS, м: (0.0, 0.0, 0.0)', 'print скорость LPS, м/с: (0.0, 0.0, 0.0)',
                 'print Ranger: справа, слева, спереди, сзади, снизу: нет данных', 'print обороты моторов: [0.0, 0.0, 0.0, 0.0]',
                 'print --- замер 3 ---', 'print обороты моторов: [0.0, 0.0, 0.0, 0.0]', 'exit'],

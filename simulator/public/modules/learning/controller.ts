@@ -24,6 +24,7 @@ import { getAcademySceneEvidence, prepareAcademyScene, prepareMini2PeopleScene, 
 import { ACADEMY_GPS_LESSON } from '../ui/mission-guide/academy/gps-lesson.js';
 import { ACCOUNT_TRACKS, TRACK_NAMES, type AccountTrack, ApiError, fetchProgress, getLastAuthKind, getUser, isSessionExpired, onUserChange, reportAttempt, reportCompleted, restoreSession, startKeepAlive, trackEvent } from './account.js';
 import { initAccountUi, openAccountPanel } from './account-ui.js';
+import { initMessages } from './messages.js';
 import { markAuthNudgeShown, shouldShowAuthNudge, showAuthNudge } from './auth-nudge.js';
 import { handleInviteLink, watchPendingJoin } from './invite-link.js';
 import { watchConsent } from './consent-gate.js';
@@ -1169,6 +1170,7 @@ export function initLearningMode(): void {
     });
     useTrack(loadTrack());
     enableHudDrag();
+    initMessages();
     initAccountUi(document.getElementById('account-host') ?? document.body, {
         openTeacher: () => { void openTeacherPanel(); },
         openCabinet: () => { void openStudentCabinet({ openQuest: openQuestById }); },

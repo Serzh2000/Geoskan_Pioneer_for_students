@@ -314,6 +314,13 @@ export function completePointReached(drone: DroneState) {
     return true;
 }
 
+const landingCompletions = new WeakMap<DroneState, number>();
+let nextLandingCompletion = 0;
+
+export function landingCompletionId(drone: DroneState): number {
+    return landingCompletions.get(drone) ?? 0;
+}
+
 export function completeLanding(drone: DroneState) {
     if (isAutopilotFailsafeActive(drone)) drone.rcRearmBlocked = true;
     drone.preflightDeadlineMs = null;
@@ -321,6 +328,7 @@ export function completeLanding(drone: DroneState) {
     drone.pendingLocalPointSource = null;
     drone.pendingLocalPointTarget = null;
     setDroneFsmState(drone, 'IDLE');
+    landingCompletions.set(drone, ++nextLandingCompletion);
 }
 
 export function isMovementReached(drone: DroneState) {

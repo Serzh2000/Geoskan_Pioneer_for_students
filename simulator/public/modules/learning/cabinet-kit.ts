@@ -2,7 +2,7 @@
  * Общие части личных кабинетов ученика и учителя: экранирование, значки, даты, календарь активности, достижения
  * и перехват фокуса в окне. DOM здесь только в двух функциях (focus trap и календарь возвращает строку).
  */
-import { TRACK_NAMES, type AccountTrack, type CabinetData, type HonestStats } from './account.js';
+import { TRACK_NAMES, getUser, type AccountTrack, type CabinetData, type HonestStats } from './account.js';
 import { questGroups, type Quest } from './quests.js';
 import type { Glyph, Tier } from './achievement-art.js';
 
@@ -14,6 +14,7 @@ const svg = (body: string, size = 18) => `<svg viewBox="0 0 24 24" width="${size
 
 /** Значки одного набора: контур 1.8, скруглённые концы. */
 export const ICON = {
+    mail: svg('<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m4 7 8 6 8-6"/>'),
     check: svg('<path d="M5 12.5l4.5 4.5L19 7.5"/>', 14),
     close: svg('<path d="M18 6L6 18M6 6l12 12"/>'),
     play: svg('<path d="M8 5.5v13l11-6.5z"/>'),
@@ -37,6 +38,13 @@ export const ICON = {
     sortUp: svg('<path d="M8 14l4-4 4 4"/>', 14),
     sortDown: svg('<path d="M8 10l4 4 4-4"/>', 14)
 };
+
+export function inboxButton(): string {
+    const preview = getUser()?.viewAs;
+    const railBadge = document.querySelector<HTMLElement>('#inbox-button .inbox-badge');
+    const count = !preview && railBadge && !railBadge.hidden ? railBadge.textContent ?? '' : '';
+    return `<button type="button" class="cab-btn cab-btn--ghost cab-btn--sm" data-inbox-open aria-label="Сообщения${count ? ', непрочитанных ' + esc(count) : ''}"${preview ? ' disabled title="Переписка доступна владельцу аккаунта"' : ''}>${ICON.mail}<span>Сообщения</span><span class="inbox-badge"${count ? '' : ' hidden'}>${esc(count)}</span></button>`;
+}
 
 /* ---------- Даты ---------- */
 
@@ -192,6 +200,8 @@ export function trapFocus(root: HTMLElement, onEscape: () => void): () => void {
     const opener = document.activeElement as HTMLElement | null;
     const handler = (event: KeyboardEvent) => {
         if (!root.isConnected) return;
+        const dialog = document.querySelector('dialog[open]');
+        if (dialog && !root.contains(dialog)) return;
         if (event.key === 'Escape') {
             // Открытый внутри диалог закрывается первым.
             const inner = root.querySelector<HTMLElement>('[data-cab-modal-close]');

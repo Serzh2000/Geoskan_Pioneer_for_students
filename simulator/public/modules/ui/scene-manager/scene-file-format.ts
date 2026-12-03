@@ -1,4 +1,4 @@
-import { REVISION } from '../../environment/kudrovo/plan.js';
+import { isKudrovoSnapshot } from '../../environment/kudrovo/loader.js';
 import type { BuildingConfig, MarkerMapOptions, ScenePathPoint, VehicleConfig } from '../../environment/obstacles.js';
 import { TRAINING_PROFILES, TRAINING_PROFILE_LABELS, type TrainingLayout } from '../../environment/training/layout.js';
 
@@ -177,7 +177,7 @@ export function parseSceneImport(raw: string): SceneExportFile {
             !fields(entry, false) || (entry.closed !== undefined && typeof entry.closed !== 'boolean') ||
             !optional(entry, ['removedComponents'], ids) || (entry.components !== undefined && !components(entry.components))) return fail();
         if (entry.sceneType === 'map-kudrovo') {
-            if (hasMap || entry.mapVersion !== REVISION || entry.trainingPlan !== undefined) return fail();
+            if (hasMap || !isKudrovoSnapshot(entry.mapVersion) || entry.trainingPlan !== undefined) return fail();
             hasMap = true;
         } else if (entry.sceneType.startsWith('training-')) {
             if (hasMap) throw new Error('В файле сцены должен быть один учебный полигон');

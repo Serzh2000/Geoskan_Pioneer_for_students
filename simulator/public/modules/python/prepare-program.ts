@@ -11,7 +11,14 @@ def _sim_program_imports(source):
             names.update(item.name.split('.')[0] for item in node.names)
         elif isinstance(node, _sim_ast.ImportFrom) and node.module and not node.level:
             names.add(node.module.split('.')[0])
-        elif isinstance(node, _sim_ast.Attribute) and node.attr == 'get_cv_frame':
+            if node.module == 'pioneer_sdk' and any(item.name in ('Camera', '*') for item in node.names):
+                names.add('numpy')
+        elif isinstance(node, _sim_ast.Attribute) and node.attr in ('Camera', 'get_cv_frame'):
+            names.add('numpy')
+        elif (isinstance(node, _sim_ast.Call) and isinstance(node.func, _sim_ast.Name)
+              and node.func.id == 'getattr' and len(node.args) >= 2
+              and isinstance(node.args[1], _sim_ast.Constant)
+              and node.args[1].value in ('Camera', 'get_cv_frame')):
             names.add('numpy')
     return _sim_json.dumps(sorted(names))
 _sim_program_imports(${JSON.stringify(code)})
@@ -25,13 +32,15 @@ export async function prepareBrowserPythonProgram(code: string): Promise<void> {
     const imports = programImports(pyodide, code);
     const packages = [];
     if (['numpy', 'cv2', 'pioneer_rknn', 'mediapipe', 'pioneer_mediapipe'].some(name => imports.has(name))) packages.push('numpy');
+    if (imports.has('cv2') && !imports.has('matplotlib')) packages.push('pillow');
     if (imports.has('matplotlib')) packages.push('matplotlib');
     if (imports.has('yaml')) packages.push('pyyaml');
-    const pending = packages.filter(name => !pyodide.loadedPackages[name]);
+    const isLoaded = (name: string) => Object.keys(pyodide.loadedPackages).some(loaded => loaded.toLowerCase() === name);
+    const pending = packages.filter(name => !isLoaded(name));
     if (pending.length) {
         try {
             await pyodide.loadPackage(pending);
-            const missing = pending.filter(name => !pyodide.loadedPackages[name]);
+            const missing = pending.filter(name => !isLoaded(name));
             if (missing.length) throw new Error(missing.join(', '));
         } catch (cause) {
             throw new Error(`Не удалось загрузить библиотеки примера (${pending.join(', ')}). Повторите попытку.`, { cause });

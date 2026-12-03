@@ -98,10 +98,10 @@ def _check_model(drone_id):
             "Для этого дрона выбран не pioneer_sdk2. Выберите язык «Python · SDK2» в панели «Рой» "
             "(у Пионера Базового для него нужна Radxa Zero 3W) или используйте pioneer_sdk.")
 
-def _front_camera_present():
+def _front_camera_present(drone_id):
     # Подделки в тестах могут не знать этой функции: тогда считаем, что камера есть.
     check = getattr(_js, "pioneer2_front_camera", None)
-    return True if check is None else bool(check(str(_js.SIM_DRONE_ID)))
+    return True if check is None else bool(check(drone_id))
 
 def _board_config(drone_id):
     # board_config.json борта (Razero) или None. Подделки в тестах могут не знать этой функции: тогда это Мини 2.
@@ -660,29 +660,35 @@ CameraType = _enum.Enum("CameraType", {"MAIN": "main", "OPT": "opt"})
 
 class Camera:
     def __init__(self, camera_type=CameraType.MAIN):
-        _check_model(str(_js.SIM_DRONE_ID))
+        self._owner = str(_js.SIM_DRONE_ID)
+        _check_model(self._owner)
         self.camera_type = camera_type
         view = "bottom" if camera_type == CameraType.OPT else "front"
         self._camera = _sdk1.Camera(view=view)
-        if camera_type == CameraType.MAIN and not _front_camera_present():
+        if camera_type == CameraType.MAIN and not _front_camera_present(self._owner):
             _sim_note("У Пионера Базового с pioneer_sdk2 передней камеры нет: CameraType.MAIN даёт NO SIGNAL. "
                       "Камера Radxa 8M 219 смотрит вниз - используйте CameraType.OPT.")
 
     # Как у настоящей камеры: get_cv_frame ждёт следующий кадр, кадров - 30 в секунду.
     # Заодно цикл стрима отдаёт браузеру время на основную сцену.
     async def get_cv_frame(self, timeout=5.0):
-        if self.camera_type == CameraType.MAIN and not _front_camera_present():
+        if self.camera_type == CameraType.MAIN and not _front_camera_present(self._owner):
             raise RuntimeError("NO SIGNAL: у Пионера Базового с pioneer_sdk2 нет передней камеры. "
                                "Единственная камера (Radxa 8M 219) смотрит вниз: Camera(camera_type=CameraType.OPT).")
-        now = _asyncio.get_event_loop().time()
-        wait = getattr(self, "_next_frame_at", 0) - now
-        if wait > 0:
-            await _asyncio.sleep(wait)
-        self._next_frame_at = max(now, getattr(self, "_next_frame_at", 0)) + 1 / 30
-        frame = self._camera.get_cv_frame()
-        if frame is None:
-            raise TimeoutError(f"Не удалось получить кадр в течение {timeout} секунд. Проверьте исправность камеры/media-server.")
-        return frame
+        loop = _asyncio.get_event_loop()
+        deadline = loop.time() + max(0, float(timeout))
+        while True:
+            wait = min(getattr(self, "_next_frame_at", 0), deadline) - loop.time()
+            if wait > 0:
+                await _asyncio.sleep(wait)
+            if _js.py_is_cancelled(self._owner):
+                raise RuntimeError("PYTHON_CANCELLED")
+            frame = self._camera.get_cv_frame()
+            self._next_frame_at = loop.time() + 1 / 30
+            if frame is not None:
+                return frame
+            if loop.time() >= deadline:
+                raise TimeoutError(f"Не удалось получить кадр в течение {timeout} секунд. Проверьте исправность камеры/media-server.")
 
     async def stop(self):
         self._camera.disconnect()

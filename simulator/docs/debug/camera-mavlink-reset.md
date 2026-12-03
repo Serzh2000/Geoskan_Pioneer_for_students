@@ -25,11 +25,10 @@
 ## Доказательства
 - По глобальному поиску в серверной части не найдено ни одного `dgram`, `createSocket`, `udp4/udp6` или другой реализации UDP-сокета для `8001/18001`.
 - Серверная часть реализует только HTTP-маршруты:
-  - `/api/python-runtime/run|stop|status`
   - `/api/external-python-bridge/event|state|events`
 - В `public/modules/python/pioneer-sdk-module.ts` есть отдельная браузерная подмена `pioneer_sdk`, где `Pioneer` и `Camera` работают через `js.pioneer_*`, то есть через встроенный JS bridge, а не через реальный MAVLink/UDP сокет.
-- В уже существующем журнале `debug-pioneer-sdk-ports.md` зафиксировано, что поддержка `pioneer_sdk` в этом проекте строится вокруг browser/local HTTP bridge, а не вокруг полноценного сетевого сокетного сервера MAVLink.
+- В уже существующем журнале `debug-pioneer-sdk-ports.md` зафиксировано, что поддержка `pioneer_sdk` в этом проекте строится вокруг внешнего HTTP-моста, а не вокруг полноценного сетевого сокетного сервера MAVLink.
 - Ваш stack trace (`pymavlink.recvfrom -> ConnectionResetError [WinError 10054]`) согласуется с ситуацией, когда UDP-пакеты отправляются на localhost-порт без живого совместимого listener.
 
 ## Статус
-- Корневая причина практически подтверждена: текущая интеграция не предоставляет прямую UDP/MAVLink-совместимость для внешнего `pioneer_sdk.Pioneer`/`Camera` на `127.0.0.1:8001/18001`; ожидаемый путь интеграции здесь — browser/local bridge.
+- Корневая причина практически подтверждена: текущая интеграция не предоставляет прямую UDP/MAVLink-совместимость для внешнего `pioneer_sdk.Pioneer`/`Camera` на `127.0.0.1:8001/18001`; ожидаемый путь интеграции здесь — внешний HTTP-мост.

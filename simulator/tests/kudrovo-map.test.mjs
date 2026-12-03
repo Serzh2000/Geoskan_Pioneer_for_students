@@ -1,6 +1,7 @@
 import { readFileSync, readdirSync } from 'node:fs';
-import { gunzipSync } from 'node:zlib';
+import { gunzipSync, gzipSync } from 'node:zlib';
 import { convert, noFootTraffic, permitsTwoWayCars } from '../tools/kudrovo/convert.mjs';
+import { verifyPublishedPlan } from '../tools/kudrovo/snapshot.mjs';
 import { origin, project, surface } from '../tools/kudrovo/geometry.mjs';
 import { applyPublicPlaces } from '../tools/kudrovo/shopfronts.mjs';
 import { residentialEntranceCounts } from '../tools/kudrovo/entrances.mjs';
@@ -10,6 +11,15 @@ const read = (name) => readFileSync(new URL(name, import.meta.url));
 const dir = '../public/assets/maps/kudrovo/';
 const json = read(dir + 'kudrovo-plan.json');
 const plan = JSON.parse(json);
+
+test('prebuild rejects a stale snapshot and an out-of-sync compressed map', () => {
+    const snapshot = '2026-12-01T10:00:00Z';
+    const updated = JSON.stringify({ ...plan, snapshot });
+    const oldGzip = read(dir + 'kudrovo-plan.json.gz');
+    expect(() => verifyPublishedPlan(json, oldGzip, snapshot)).toThrow('последнему снимку');
+    expect(() => verifyPublishedPlan(updated, oldGzip, snapshot)).toThrow('разные планы');
+    expect(() => verifyPublishedPlan(updated, gzipSync(updated), snapshot)).not.toThrow();
+});
 
 test('a substantial multi-storey school-site shell uses classroom windows without reclassifying ancillary buildings', () => {
     const rect = (x, y, w, h) => [[[x,y],[x+w,y],[x+w,y+h],[x,y+h],[x,y]]];

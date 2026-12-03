@@ -3,7 +3,8 @@ import { createPerson, dressPerson, placePerson, poseNow, promoteCivilian, type 
 import { prepareSilhouettes, silhouetteFrame } from '../../world/person-lod.js';
 import { briskWalk } from '../../world/person-gait.js';
 import { PersonAccessory } from '../../world/person-accessories.js';
-import { civilianOutfit, material } from '../../world/person-model.js';
+import { civilianOutfit, material, personSize } from '../../world/person-model.js';
+import type { WorldSolid } from '../../world/runtime.js';
 import { atmosphereState } from '../../world/atmosphere-settings.js';
 import type { AtmosphereState } from '../../world/atmosphere-model.js';
 import { schoolPeriod, streetOuting, outingPose, type Outing, type StreetResident } from './street-routines.js';
@@ -26,6 +27,12 @@ type Walker = {
     frames?: THREE.BufferGeometry[][]; proxy?: THREE.Mesh; stroller?: PersonAccessory; handheld?: PersonAccessory;
 };
 type Pose = NonNullable<ReturnType<typeof outingPose>>;
+
+function memberPosition(pose: Pose, outing: Outing, member: number, background: boolean) {
+    const passing = background ? -.24 * Math.cos(pose.heading - pose.pathHeading) : 0;
+    const offset = passing + (outing.members.length === 2 ? (member ? .38 : -.38) : 0);
+    return { x: pose.x - Math.sin(pose.pathHeading) * offset, y: pose.y + Math.cos(pose.pathHeading) * offset };
+}
 
 function socialPose(person: Person, pose: Pose, outing: Outing, member: number, time: number, seed: number) {
     person.head.rotation.y = outing.activity === 'phone' ? .33 * pose.attention : 0;
@@ -112,26 +119,52 @@ function makeWalker(member: StreetResident, seed: number, outing: Outing, climat
         streetProp: streetAccessory(outing.activity, seed, outing.members.length === 1) };
 }
 
-/** A group's shared clock and route survive camera changes. Only nearby groups have active rigs. */
-export function createStreetWalkers(root: THREE.Group, walks: readonly StreetWalk[], readClimate = (): AtmosphereState => atmosphereState,
+/** Collision bodies and visual rigs sample the same outings on the simulation clock. */
+export function createStreetPedestrians(root: THREE.Group, walks: readonly StreetWalk[], readClimate = (): AtmosphereState => atmosphereState,
     pavements: readonly StreetWalk[] = []) {
     const cache = new Map<string, Walker>(), visible = new Set<Walker>(), eye = new THREE.Vector3();
     const visit = nearbyWalkSlots(walks, pavements);
     let previousPeriod: ReturnType<typeof schoolPeriod> | undefined, periodStart = 0, lastTime = -1;
-    return (time: number, worldEye: THREE.Vector3, tier = 1) => {
-        root.worldToLocal(eye.copy(worldEye));
+    function advance(time: number) {
         const climate = readClimate(), period = schoolPeriod(climate);
         if (previousPeriod !== period || time < lastTime) { periodStart = time; previousPeriod = period; }
         lastTime = time;
-        const budget = budgets[tier] ?? budgets[1];
+        return { climate, period };
+    }
+
+    function visitOutings(time: number, x: number, y: number, range: number,
+        callback: (seed: number, outing: Outing, pose: Pose) => void) {
+        const { climate, period } = advance(time);
         const population = pedestriansAtHour(climate.mode === 'theme' ? 12 : climate.hour);
-        const nearby: { i: number; outing: Outing; pose: Pose; distance: number }[] = [];
-        if (Math.abs(eye.z) < budget.radius) visit(eye.x, eye.y, budget.radius, ({ walk, seed:i, threshold, group }) => {
+        visit(x, y, range, ({ walk, seed: i, threshold, group }) => {
             if (population < threshold) return;
             const outing = group ?? streetOuting(i, walk.park, climate, period);
             if (!outing) return;
             const pose = outingPose(walk, i, outing, time, period, periodStart);
             if (!pose) return;
+            callback(i, outing, pose);
+        });
+    }
+
+    function solidsNear(time: number, x: number, y: number, range: number, output: WorldSolid[]) {
+        const reach = range + 1;
+        visitOutings(time, x, y, reach, (i, outing, pose) => {
+            if (Math.abs(pose.x - x) > reach || Math.abs(pose.y - y) > reach) return;
+            outing.members.forEach((member, n) => {
+                const position = memberPosition(pose, outing, n, i >= walks.length);
+                const size = personSize(member.profile);
+                output.push({ ...position, z0: 0, z1: size.height, heading: pose.heading,
+                    halfLength: size.radius, halfWidth: size.radius, round: true });
+            });
+        });
+    }
+
+    function render(time: number, worldEye: THREE.Vector3, tier = 1) {
+        root.worldToLocal(eye.copy(worldEye));
+        const { climate } = advance(time);
+        const budget = budgets[tier] ?? budgets[1];
+        const nearby: { i: number; outing: Outing; pose: Pose; distance: number }[] = [];
+        if (Math.abs(eye.z) < budget.radius) visitOutings(time, eye.x, eye.y, budget.radius, (i, outing, pose) => {
             const distance = (eye.x - pose.x) ** 2 + (eye.y - pose.y) ** 2 + eye.z ** 2;
             if (distance < budget.radius ** 2) nearby.push({ i, outing, pose, distance });
         });
@@ -150,10 +183,8 @@ export function createStreetWalkers(root: THREE.Group, walks: readonly StreetWal
                     if (actor.handheld) root.add(actor.handheld.root);
                     if (actor.streetProp) root.add(actor.streetProp.root);
                 }
-                const passing = i >= walks.length ? -.24 * Math.cos(pose.heading - pose.pathHeading) : 0;
-                const offset = passing + (outing.members.length === 2 ? (n ? .38 : -.38) : 0);
-                renderResident(actor, pose, outing, n, pose.x - Math.sin(pose.pathHeading) * offset,
-                    pose.y + Math.cos(pose.pathHeading) * offset, renderDistance, seed, time, climate.season, climate.weather);
+                const { x, y } = memberPosition(pose, outing, n, i >= walks.length);
+                renderResident(actor, pose, outing, n, x, y, renderDistance, seed, time, climate.season, climate.weather);
                 current.add(actor);
             });
         }
@@ -171,5 +202,10 @@ export function createStreetWalkers(root: THREE.Group, walks: readonly StreetWal
             cache.get(oldest)?.streetProp?.dispose();
             cache.delete(oldest);
         }
-    };
+    }
+    return { advance, render, solidsNear };
+}
+
+export function createStreetWalkers(...args: Parameters<typeof createStreetPedestrians>) {
+    return createStreetPedestrians(...args).render;
 }

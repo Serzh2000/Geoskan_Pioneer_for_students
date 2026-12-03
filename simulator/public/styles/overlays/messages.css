@@ -1,0 +1,51 @@
+#inbox-button { position: relative; }
+#inbox-button[hidden], [data-inbox-open][hidden], .inbox [hidden], .inbox-badge[hidden] { display: none; }
+.inbox-badge, .inbox-count { display: inline-grid; place-items: center; min-width: 1.45em; padding: 0 0.25em; height: 1.45em; border-radius: 1em; font: 650 11px/1 system-ui; color: #141414; background: var(--accent-color); }
+#inbox-button .inbox-badge { position: absolute; inset: 2px 3px auto auto; }
+#inbox-rail-count { position: absolute; top: 5px; left: 4px; }
+body.is-rail-docked #inbox-rail-count { display: none; }
+.inbox { box-sizing: border-box; width: min(1080px, 96vw); height: min(780px, 92dvh); max-width: 100vw; max-height: 100dvh; margin: auto; padding: 0; color: var(--text-color); background: var(--panel-bg); border: 1px solid var(--border-strong); border-radius: 16px; box-shadow: 0 24px 100px #0005; }
+.inbox[open] { display: flex; flex-direction: column; }
+.inbox::backdrop { background: #101114a8; }
+.inbox-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 15px 22px; border-bottom: 1px solid var(--border-color); }
+.inbox h2, .inbox h3, .inbox p { margin: 0; }
+.inbox h2 { font-size: 21px; }
+.inbox h3 { font-size: 19px; line-height: 1.35; overflow-wrap: anywhere; }
+.inbox-layout { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(215px, 32%) minmax(0, 1fr); }
+.inbox-side, .inbox-main { display: flex; flex-direction: column; align-items: stretch; min-width: 0; min-height: 0; gap: 12px; padding: 20px; }
+.inbox-side { border-right: 1px solid var(--border-color); }
+.inbox-list, .inbox-history { min-height: 0; overflow-y: auto; }
+.inbox-list { display: grid; align-content: start; gap: 4px; }
+.inbox-row { position: relative; display: grid; gap: 3px; width: 100%; padding: 10px 24px 10px 10px; text-align: left; border: 0; border-radius: 8px; background: transparent; color: var(--text-color); font: inherit; cursor: pointer; }
+.inbox-row:hover { background: var(--panel-bg-strong); }
+.inbox-row[aria-current="true"] { background: var(--accent-soft); }
+.inbox-row strong, .inbox-preview { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.inbox-count { position: absolute; top: 12px; right: 3px; }
+.inbox-preview, .inbox-meta { font-size: 12px; color: var(--text-muted); }
+.inbox-main { overflow-y: auto; }
+.inbox-history { flex: 1 1 auto; min-height: 72px; }
+.inbox-item { padding: 12px 0; border-bottom: 1px solid var(--border-color); overflow-wrap: anywhere; }
+.inbox-item > small { margin-inline-start: 9px; }
+.inbox-item p { margin: 5px 0; white-space: pre-wrap; line-height: 1.5; }
+.inbox-file, .inbox-actions, .inbox-pending { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.inbox-file { min-height: 29px; }
+.inbox-item .inbox-actions:not(:empty) { margin-top: 9px; gap: 14px; }
+.inbox-item .inbox-actions .cab-link { color: var(--text-muted); font-weight: 500; }
+.inbox-item .inbox-actions .cab-link:hover { color: var(--text-strong); }
+.inbox-actions > [type=submit] { margin-inline-start: auto; }
+.inbox-form fieldset { display: grid; gap: 10px; padding: 0; margin: 0; min-width: 0; border: 0; }
+.inbox-fields { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(180px,100%),1fr)); gap: 8px; }
+.inbox-field { display: grid; gap: 4px; font-size: 13px; color: var(--text-muted); }
+.inbox-form textarea { resize: vertical; min-height: 45px; max-height: 26dvh; }
+.inbox-error { color: var(--danger); font-size: 13px; }
+.inbox-error:not(:empty) { margin: 8px 16px; }
+.inbox-error:empty, .inbox-pending:empty, .inbox-fields:empty { display: none; }
+@media (max-width: 640px) {
+    .inbox { width: 100%; height: 100dvh; border-radius: 0; }
+    .inbox-layout { display: flex; flex-direction: column; }
+    .inbox-side { padding: 10px 14px; max-height: 25dvh; border: 0; border-bottom: 1px solid var(--border-color); gap: 4px; }
+    .inbox-side > button { align-self: flex-start; }
+    .inbox-main { flex: 1; padding: 14px; }
+    .inbox-list { display: flex; overflow: auto; }
+    .inbox-row { flex: 0 0 165px; }
+}

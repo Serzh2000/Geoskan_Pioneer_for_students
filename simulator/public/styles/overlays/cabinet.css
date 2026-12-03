@@ -237,13 +237,6 @@ textarea.cab-input { resize: vertical; min-height: 64px; }
 .cabt-filter[data-empty='true']:not(.is-active) { opacity: 0.55; }
 .cabt-filter--stuck:not([data-empty='true']) b { color: var(--cab-bad); }
 
-.cabt-activity { display: grid; gap: 8px; padding: 14px 18px 10px; background: var(--panel-bg); border: 1px solid var(--border-color); border-radius: var(--cab-radius); }
-.cabt-activity__head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
-.cabt-activity h3 { margin: 0; font-size: 14px; font-weight: 650; color: var(--text-strong); }
-.cabt-bars { display: grid; grid-template-columns: repeat(14, minmax(0, 1fr)); gap: 6px; height: 72px; align-items: end; }
-.cabt-bars__col { display: grid; grid-template-rows: 1fr auto; height: 100%; gap: 4px; justify-items: stretch; align-items: end; }
-.cabt-bars__col i { display: block; min-height: 3px; background: var(--accent-color); border-radius: 4px 4px 2px 2px; }
-.cabt-bars__col b { font-size: 11px; font-weight: 500; text-align: center; color: var(--text-muted); font-variant-numeric: tabular-nums; }
 
 .cabt-bulk { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 14px; background: var(--accent-soft); border: 1px solid color-mix(in srgb, var(--accent-color) 45%, transparent); border-radius: 12px; }
 
@@ -267,8 +260,6 @@ th[aria-sort='ascending'] .cabt-sort, th[aria-sort='descending'] .cabt-sort { co
 .cabt-name:hover strong { color: var(--accent-color-strong); text-decoration: underline; text-underline-offset: 3px; }
 .cabt-prog { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
 .cabt-seen { color: var(--text-muted); white-space: nowrap; }
-.cabt-chipbtn { cursor: pointer; font: inherit; font-size: 12.5px; font-weight: 600; max-width: 100%; white-space: normal; text-align: left; }
-.cabt-chipbtn:hover { border-color: var(--cab-bad); }
 .cabt-link { padding: 0; font: inherit; color: var(--text-strong); background: none; border: 0; text-decoration: underline; text-decoration-color: var(--border-strong); text-underline-offset: 3px; cursor: pointer; text-align: left; }
 .cabt-link:hover { color: var(--accent-color-strong); text-decoration-color: currentColor; }
 
@@ -352,7 +343,6 @@ th[aria-sort='ascending'] .cabt-sort, th[aria-sort='descending'] .cabt-sort { co
 @media (max-width: 480px) {
     .cab-top h2 { font-size: 20px; }
     .cab-next__title { font-size: 19px; }
-    .cabt-bars { gap: 3px; }
 }
 
 /* Планшет: таблица класса помещается без горизонтальной прокрутки */
@@ -540,22 +530,6 @@ tr:hover .cabt-rename, .cabt-rename:focus-visible, .cabt-student__who h3:hover .
 .cabt-gm thead th { background: var(--panel-bg-strong); border-bottom: 1px solid var(--border-color); vertical-align: bottom; }
 .cabt-g-name { position: sticky; left: 0; z-index: 2; width: 190px; padding: 0 14px !important; text-align: left; background: var(--panel-bg); border-right: 1px solid var(--border-color); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 thead .cabt-g-name { background: var(--panel-bg-strong); height: 108px; color: var(--text-muted); font-weight: 600; }
-.cabt-g-head { --g-hue: 24; display: table-cell; padding: 10px 6px 8px !important; text-align: center; font-weight: 600; color: var(--text-muted); background: linear-gradient(180deg, hsl(var(--g-hue) 70% 50% / .16), transparent) , var(--panel-bg-strong) !important; }
-.cabt-g-badge { display: grid; place-items: center; width: 30px; height: 30px; margin: 0 auto 6px; color: #fff; background: linear-gradient(145deg, hsl(var(--g-hue) 75% 58%), hsl(var(--g-hue) 70% 40%)); border-radius: 9px; }
-.cabt-g-badge svg { width: 17px; height: 17px; }
-.cabt-g-label { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; font-size: 11px; line-height: 1.25; color: var(--text-color); min-height: 3.75em; overflow-wrap: break-word; hyphens: auto; }
-.cabt-g-total { display: none; }
-.cabt-g-cell { --g-hue: 24; --f: 0%; height: 52px; padding: 5px !important; border-top: 1px solid var(--panel-bg); }
-.cabt-g-cell button { position: relative; overflow: hidden; display: flex; align-items: baseline; justify-content: center; gap: 1px; width: 100%; height: 100%; padding: 0; font: inherit; color: var(--text-strong); cursor: pointer; border: 1px solid hsl(var(--g-hue) 50% 55% / .35); border-radius: 10px; background: linear-gradient(to top, hsl(var(--g-hue) 75% 55% / .55) var(--f), hsl(var(--g-hue) 20% 50% / .12) var(--f)); transition: transform .12s ease, box-shadow .12s ease; }
-.cabt-g-cell button b { align-self: center; font-size: 15px; font-variant-numeric: tabular-nums; }
-.cabt-g-cell button span:not(.cab-sr) { align-self: center; font-size: 11px; color: var(--text-muted); }
-.cabt-g-cell button:hover { transform: translateY(-1px); box-shadow: 0 6px 14px hsl(var(--g-hue) 80% 40% / .28); }
-.cabt-g-cell button:focus-visible { outline: 2px solid var(--accent-color); outline-offset: 1px; }
-.cabt-g-cell.is-empty button { background: hsl(var(--g-hue) 20% 50% / .10); border-color: var(--border-color); }
-.cabt-g-cell.is-empty button b { color: var(--text-muted); font-weight: 500; }
-.cabt-g-cell.is-done button { background: linear-gradient(145deg, color-mix(in srgb, var(--cab-ok) 75%, #fff 0%), color-mix(in srgb, var(--cab-ok) 55%, #000)); border-color: var(--cab-ok); color: #fff; }
-.cabt-g-cell.is-done button span:not(.cab-sr) { color: rgba(255, 255, 255, .8); }
-.cabt-g-cell.is-stuck button { border-color: var(--cab-bad); box-shadow: 0 0 0 1px var(--cab-bad), 0 0 14px color-mix(in srgb, var(--cab-bad) 40%, transparent); }
 .cabt-g-avg th, .cabt-g-avg td { height: 40px; border-top: 1px solid var(--border-color); background: var(--panel-bg-strong); color: var(--text-muted); font-weight: 600; text-align: center; font-variant-numeric: tabular-nums; }
 .cabt-g-avg .cabt-g-name { text-align: left; background: var(--panel-bg-strong); }
 @media (max-width: 860px) { .cabt-g-name { width: 120px; } }
@@ -734,3 +708,103 @@ thead .cabt-g-name { background: var(--panel-bg-strong); height: 108px; color: v
     .cabo-invite-form { grid-template-columns: 1fr 1fr; }
     .cabo-invite-form .cab-btn { grid-column: 1 / -1; justify-content: center; }
 }
+
+/* Список класса и журнал блоков: цвет означает только состояние. */
+.cabt-pulse { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin: 0; font-size: 13px; color: var(--text-color); }
+.cabt-pulse__bars { display: inline-flex; align-items: flex-end; gap: 3px; height: 22px; }
+.cabt-pulse__bars i { display: block; width: 7px; min-height: 2px; background: var(--text-muted); border-radius: 1px; }
+.cabt-strip { display: flex; align-items: center; gap: 8px; min-width: 110px; }
+.cabt-strip__bar { display: flex; flex: 1; gap: 2px; }
+.cabt-seg-block { flex-basis: 0; height: 8px; overflow: hidden; background: color-mix(in srgb, var(--text-muted) 16%, transparent); border-radius: 2px; }
+.cabt-seg-block i { display: block; height: 100%; background: var(--text-muted); }
+.cabt-seg-block.is-stuck i { background: var(--cab-bad); }
+.cabt-strip__num { flex: none; min-width: 26px; text-align: right; }
+.cabt-stuckmark { display: block; margin: 3px 0 0; padding: 0; font: inherit; font-size: 12px; text-align: left; color: var(--cab-bad); background: none; border: 0; cursor: pointer; }
+.cabt-stuckmark:hover { text-decoration: underline; }
+.cabt-stuckmark:focus-visible { outline: 2px solid var(--accent-color); outline-offset: 2px; }
+.cabt-table:not(.cabt-table--plain) td { padding-top: 6px; padding-bottom: 6px; }
+.cabt-table:not(.cabt-table--plain) td[data-label='Ученик'] { flex-wrap: wrap; row-gap: 0; }
+.cabt-table .cab-avatar { display: none; }
+.cabt-table .cabt-rename { border-color: transparent; background: none; }
+@media (hover: hover) { .cabt-table .cabt-rename { opacity: 0; } .cabt-table tr:hover .cabt-rename, .cabt-table .cabt-rename:focus-visible { opacity: 1; } }
+.cabt-g-head { padding: 10px 6px !important; text-align: center; font-weight: 600; color: var(--text-muted); }
+.cabt-g-label { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; min-height: 3.75em; font-size: 11px; line-height: 1.25; color: var(--text-color); overflow-wrap: break-word; hyphens: auto; }
+.cabt-g-total { display: block; font-size: 11px; font-weight: 400; }
+.cabt-g-cell { --f: 0%; height: 36px; padding: 2px !important; }
+.cabt-g-cell button { width: 100%; height: 100%; padding: 0; font: inherit; font-variant-numeric: tabular-nums; color: var(--text-strong); cursor: pointer; border: 1px solid transparent; border-radius: 4px; background: linear-gradient(to right, color-mix(in srgb, var(--text-muted) 28%, transparent) var(--f), color-mix(in srgb, var(--text-muted) 9%, transparent) var(--f)); }
+.cabt-g-cell button b { font-size: 13px; font-weight: 500; }
+.cabt-g-cell button:hover { border-color: var(--text-muted); }
+.cabt-g-cell button:focus-visible { outline: 2px solid var(--accent-color); outline-offset: 1px; }
+.cabt-g-cell.is-empty button { background: none; border-color: var(--border-color); }
+.cabt-g-cell.is-done button { background: color-mix(in srgb, var(--cab-ok) 22%, transparent); }
+.cabt-g-cell.is-stuck button { border-color: var(--cab-bad); background: color-mix(in srgb, var(--cab-bad) 16%, transparent); }
+.cabt-key.is-done { background: color-mix(in srgb, var(--cab-ok) 35%, transparent); }
+.cabt-key.is-part { background: color-mix(in srgb, var(--text-muted) 35%, transparent); border-color: var(--text-muted); }
+.cabt-g-name { width: 240px; }
+thead .cabt-g-name { height: 72px; }
+@media (max-width: 860px) {
+    .cabt-g-name { width: 120px; }
+    .cabt-table:not(.cabt-table--plain) .cabt-trackcell { grid-column: 1 / -1 !important; grid-row: auto !important; }
+    .cabt-table:not(.cabt-table--plain) td[data-label='Был'], .cabt-table:not(.cabt-table--plain) td[data-label='Класс'] { grid-row: auto !important; }
+}
+
+/* Единая сетка списка класса: общий левый край, одна высота управления, колонки заданной ширины. */
+.cabt-tabs .cabt-tab { padding-left: 0; padding-right: 0; margin-right: 28px; }
+.cabt-filters .cabt-filter, .cabt-toolbar .cab-input, .cabt-toolbar .cab-btn { box-sizing: border-box; height: 36px; min-height: 36px; padding-top: 0; padding-bottom: 0; }
+.cabt-filters .cabt-filter { border-radius: 8px; }
+.cabt-toolbar .cab-input { border-radius: 8px; font-size: 14px; }
+.cabt-search { max-width: 460px; }
+@media (min-width: 861px) {
+    .cabt-toolbar .cabt-card-sort { display: none; }
+    .cabt-table:not(.cabt-table--plain) { table-layout: fixed; }
+    .cabt-table:not(.cabt-table--plain) th, .cabt-table:not(.cabt-table--plain) td { padding-left: 16px; padding-right: 16px; }
+    .cabt-table:not(.cabt-table--plain) th + th, .cabt-table:not(.cabt-table--plain) td + td { border-left: 1px solid var(--border-color); }
+    .cabt-table:not(.cabt-table--plain) tbody td { height: 52px; vertical-align: middle; }
+    .cabt-table:not(.cabt-table--plain) .cabt-check { width: 52px; text-align: center; }
+    .cabt-table:not(.cabt-table--plain) .cabt-col-name { width: 300px; }
+    .cabt-table:not(.cabt-table--plain) .cabt-col-class { width: 96px; }
+    .cabt-table:not(.cabt-table--plain) .cabt-col-seen { width: 140px; }
+}
+@media (hover: hover) and (min-width: 861px) { .cabt-table td[data-label='Ученик'] .cabt-rename { margin-left: auto; } }
+.cab-overlay h2, .cab-overlay .cabt-tabs { padding-left: 2px; }
+@media (max-width: 600px) {
+    .cabt-top__actions [data-inbox-open] > span:not(.inbox-badge) { display: none; }
+    .cabt-top__actions [data-inbox-open] { min-width: 38px; padding-inline: 8px; }
+}
+
+/*
+ * Палитра кабинетов. Правила тёмной темы, по которым она собрана:
+ * 1) нейтральные поверхности одной температуры, высота показывается светлотой, а не тенью;
+ * 2) три уровня текста; 3) один приглушённый акцент: главное действие, активный раздел, фокус;
+ * 4) прочий цвет означает только состояние (пройдено, застрял) и не заливает большие площади;
+ * 5) никаких градиентов, свечений, водяных знаков и «своего цвета» у каждого блока.
+ */
+.cab-overlay { --accent-color: #d8692a; --accent-color-strong: #bf5a1f; --accent-soft: rgba(216, 105, 42, 0.10); --success: #3b7a5c; --danger: #b2463d; --warning: #99702f; }
+:root[data-theme='dark'] .cab-overlay {
+    --panel-bg: #1a1b1d; --panel-bg-strong: #222326; --card-bg: #1a1b1d;
+    --border-color: rgba(255, 255, 255, 0.08); --border-strong: rgba(255, 255, 255, 0.15);
+    --text-strong: rgba(255, 255, 255, 0.88); --text-color: rgba(255, 255, 255, 0.76); --text-muted: rgba(255, 255, 255, 0.52);
+    --accent-color: #c99170; --accent-color-strong: #d8a688; --accent-soft: rgba(201, 145, 112, 0.10);
+    --success: #85ab94; --danger: #d58b84; --warning: #bba57a;
+    background-color: #121213;
+}
+.cab-overlay :is(.cab-group, .cab-gcard, .cab-track, .cabt-shero, .cab-rank, .cab-next, .cab-pcard, .cab-privacy, .cab-medal.is-earned, .cabt-sgroup.is-complete) { background: var(--panel-bg); border-color: var(--border-color); box-shadow: none; }
+.cab-overlay .cab-gcard:hover { border-color: var(--border-strong); box-shadow: none; transform: none; }
+.cab-overlay .cab-gcard:focus-visible { outline-color: var(--accent-color); }
+.cab-overlay .cab-group__art { display: none; }
+.cab-overlay .cab-group__badge, .cab-overlay .cabt-sgroup.is-complete .cab-group__badge, .cab-overlay .cab-pcard__avatar { color: var(--text-muted); background: var(--panel-bg-strong); box-shadow: none; }
+.cab-overlay .cabt-sgroup.is-complete .cab-group__badge { color: var(--cab-ok); }
+.cab-overlay .cab-group__meter i, .cab-overlay .cabt-sgroup.is-complete .cab-group__meter i { background: var(--text-muted); }
+.cab-overlay .cab-track__ring, .cab-overlay .cabt-shero__ring { background: conic-gradient(var(--text-muted) calc(var(--p) * 1%), var(--panel-bg-strong) 0); }
+.cab-overlay .cab-avatar { color: var(--text-color); background: var(--panel-bg-strong); }
+.cab-overlay .cabt-tile.is-done { background: var(--panel-bg-strong); border-color: var(--border-color); }
+.cab-overlay .cabt-tile.is-done .cabt-tile__sub { color: var(--text-muted); }
+.cab-overlay .cabt-tile.is-done .cabt-tile__mark { color: var(--cab-ok); background: transparent; border-color: var(--cab-ok); }
+.cab-overlay .cabt-quick.is-on, .cab-overlay .cabt-quick.is-on:hover { color: var(--cab-ok); background: var(--panel-bg-strong); border-color: var(--border-color); }
+.cab-overlay .cabt-shero__chips li { background: transparent; border-color: var(--border-color); }
+.cab-overlay .cabt-shero__chips li.is-ok b { color: var(--text-strong); }
+:root[data-theme='dark'] .cab-overlay :is(.cab-medals, .cab-rank svg, .cab-track__medals) { filter: saturate(0.35); }
+:root[data-theme='dark'] .cab-overlay .cab-btn--primary { color: #17110d; }
+:root[data-theme='dark'] .cab-overlay .cabt-seg-block { background: rgba(255, 255, 255, 0.09); }
+:root[data-theme='dark'] .cab-overlay .cabt-seg-block i { background: rgba(255, 255, 255, 0.55); }
+.cab-overlay h2, .cab-overlay .cabt-tabs { padding-left: 2px; }

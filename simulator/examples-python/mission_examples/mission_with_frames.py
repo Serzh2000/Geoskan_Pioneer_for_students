@@ -46,9 +46,10 @@ waypoints = [
 try:
     go_to_start_point()            # Взлет на 1 м
     fly_through_points(waypoints)  # Полет по точкам
-    mini.land()                    # Посадка
 except KeyboardInterrupt:
     print('Остановка программы, производится посадка')
-    mini.land()
 finally:
-    mini.land()  
+    if mini.get_autopilot_state() == 'MISSION':
+        mini.land()
+    camera.disconnect()
+    mini.close_connection()

@@ -36,7 +36,6 @@ function fly(id: string, slot: number, mode?: number, yaw = 0) {
     }
     state.simSettings.gamepadConnected = true;
     drone.fsmState = 'FLYING_HOVER';
-    drone.previousRcArmActive = true;
     drone.orientation.yaw = yaw;
     const pad = { axes: [slot - 1] } as unknown as Gamepad;
     drone.rcChannels = [1500, 2000, 1500, 1500, readRefRcValue(pad, 'a0', 'mode', false), 2000, 1000, 1000];

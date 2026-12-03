@@ -264,7 +264,6 @@
 - [`server/mavlink-bridge.ts`](#server-mavlink-bridge-ts)
 - [`server/metrics.ts`](#server-metrics-ts)
 - [`server/pioneer-connection.ts`](#server-pioneer-connection-ts)
-- [`server/python-runtime.ts`](#server-python-runtime-ts)
 - [`tests/academy-drone.test.ts`](#tests-academy-drone-test-ts)
 - [`tests/academy-explainers.test.ts`](#tests-academy-explainers-test-ts)
 - [`tests/academy-flight.test.ts`](#tests-academy-flight-test-ts)
@@ -379,9 +378,7 @@
 - [`tests/plazlink.test.ts`](#tests-plazlink-test-ts)
 - [`tests/python-camera-frames.test.ts`](#tests-python-camera-frames-test-ts)
 - [`tests/python-cv2-emulation.test.ts`](#tests-python-cv2-emulation-test-ts)
-- [`tests/python-runtime-concurrency.test.ts`](#tests-python-runtime-concurrency-test-ts)
 - [`tests/python-runtime-globals.test.ts`](#tests-python-runtime-globals-test-ts)
-- [`tests/python-runtime.test.ts`](#tests-python-runtime-test-ts)
 - [`tests/python-sdk-docs-coverage.test.ts`](#tests-python-sdk-docs-coverage-test-ts)
 - [`tests/python-sdk2-module.test.ts`](#tests-python-sdk2-module-test-ts)
 - [`tests/quality-governor.test.ts`](#tests-quality-governor-test-ts)
@@ -2367,14 +2364,6 @@
 - Кратко: Файл проекта.
 - Обнаружено функций/методов: 0
 
-<a id="server-python-runtime-ts"></a>
-### `server/python-runtime.ts`
-
-- Исходник: [открыть файл](../../server/python-runtime.ts)
-- Кратко: Файл проекта.
-- Обнаружено функций/методов: 11
-- Ключевые символы: `appendRuntimeChunk`, `appendRuntimeOutput`, `buildSpawnCommand`, `countRunningLocalPythonRuns`, `createRuntimeWrapperSource`, `flushRuntimeBuffer`, `registerPythonRuntimeRoutes`, `sanitizePioneerConnectionConfig`, `startLocalPythonRun`, `stopAllLocalPythonRuns`, `stopLocalPythonRun`
-
 <a id="tests-academy-drone-test-ts"></a>
 ### `tests/academy-drone.test.ts`
 
@@ -3258,14 +3247,6 @@
 - Обнаружено функций/методов: 1
 - Ключевые символы: `run`
 
-<a id="tests-python-runtime-concurrency-test-ts"></a>
-### `tests/python-runtime-concurrency.test.ts`
-
-- Исходник: [открыть файл](../../tests/python-runtime-concurrency.test.ts)
-- Кратко: Автоматические тесты и тестовые помощники.
-- Обнаружено функций/методов: 1
-- Ключевые символы: `makeApp`
-
 <a id="tests-python-runtime-globals-test-ts"></a>
 ### `tests/python-runtime-globals.test.ts`
 
@@ -3273,14 +3254,6 @@
 - Кратко: Автоматические тесты и тестовые помощники.
 - Обнаружено функций/методов: 2
 - Ключевые символы: `run`, `transformerSource`
-
-<a id="tests-python-runtime-test-ts"></a>
-### `tests/python-runtime.test.ts`
-
-- Исходник: [открыть файл](../../tests/python-runtime.test.ts)
-- Кратко: Автоматические тесты и тестовые помощники.
-- Обнаружено функций/методов: 2
-- Ключевые символы: `makeApp`, `uniqueDroneId`
 
 <a id="tests-python-sdk-docs-coverage-test-ts"></a>
 ### `tests/python-sdk-docs-coverage.test.ts`

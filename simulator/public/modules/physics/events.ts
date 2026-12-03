@@ -2,10 +2,10 @@ import * as THREE from 'three';
 import { getAutopilotRuntimeConfig } from '../autopilot/params-runtime.js';
 import { isAutopilotFailsafeActive } from '../autopilot/fsm-runtime.js';
 import type { DroneState } from '../core/state.js';
-import { completePointReached, completeTakeoff, isMovementReached } from '../autopilot/fsm.js';
+import { completePointReached, completeTakeoff, isMovementReached, setDroneFsmState } from '../autopilot/fsm.js';
 import { triggerLuaCallback } from '../lua/index.js';
 import { getObstacles } from '../drone/index.js';
-import { supportObjectBelow, terrainHeightAt } from './ground.js';
+import { supportHeightBelow, supportObjectBelow, terrainHeightAt } from './ground.js';
 import { droneCollisionClearance } from './constants.js';
 import { TAKEOFF_REACHED_EPSILON } from '../autopilot/fsm-internals.js';
 import { log } from '../shared/logging/logger.js';
@@ -17,6 +17,22 @@ export const AIRBORNE_ALTITUDE_EPSILON = 0.1;
 export const GROUND_IMPACT_MIN_HEIGHT = 0.5;
 export const GROUND_IMPACT_VERTICAL_SPEED_THRESHOLD = 5.0;
 export const GROUND_IMPACT_TOTAL_SPEED_THRESHOLD = 7.0;
+
+export function disarmAtCurrentPosition(simState: DroneState, id: string, reason: string) {
+    const support = supportHeightBelow(simState);
+    if (simState.pos.z > support + AIRBORNE_ALTITUDE_EPSILON) {
+        beginDisarmedFall(simState, id, reason);
+        return;
+    }
+    setDroneFsmState(simState, 'IDLE');
+    simState.pendingLocalPoint = false;
+    simState.pendingLocalPointSource = null;
+    simState.pendingLocalPointTarget = null;
+    simState.pointReachedFlag = false;
+    simState.vel = { x: 0, y: 0, z: 0 };
+    simState.target_pos = { ...simState.pos, z: support };
+    simState.target_alt = support;
+}
 
 export function beginDisarmedFall(simState: DroneState, id: string, reason: string) {
     if (simState.status === 'CRASHED' || simState.status === 'DISARMED_FALL') return;
@@ -80,7 +96,7 @@ export function applyCrashState(simState: DroneState, id: string, reason: string
     log(`[Physics] Дрон ${id} разбился: ${reason}`, 'warn');
 }
 
-export function checkPhysicsEvents(simState: DroneState, prevPos: { x: number; y: number; z: number }) {
+export function checkPhysicsEvents(simState: DroneState, prevPos: { x: number; y: number; z: number }, landingSupport?: THREE.Object3D) {
     if (
         simState.status === 'CRASHED'
         || simState.status === 'IDLE'
@@ -108,15 +124,15 @@ export function checkPhysicsEvents(simState: DroneState, prevPos: { x: number; y
     const leavingSupport = simState.fsmState === 'TAKEOFF_PROCESS'
         && typeof liftoffZ === 'number'
         && Math.min(prevPos.z, simState.pos.z) < liftoffZ + footprint.wallRadius + 0.12;
-    let support: THREE.Object3D | null | undefined;
+    let support: THREE.Object3D | null | undefined = landingSupport;
     for (const obj of obstacles) {
         if (!obj.userData || !obj.userData.type) continue;
 
         if (checkObstacles && obstacleHasCollision(obj, samples, null, footprint)) {
             if (leavingSupport) {
                 if (support === undefined) support = supportObjectBelow(prevPos.x, prevPos.y, liftoffZ!);
-                if (support && !obstacleHasCollision(obj, samples, support, footprint)) continue;
             }
+            if (support && !obstacleHasCollision(obj, samples, support, footprint)) continue;
             simState.pos = { ...prevPos };
             applyCrashState(simState, id, `столкновение с объектом "${obj.userData.type}"`);
             return;

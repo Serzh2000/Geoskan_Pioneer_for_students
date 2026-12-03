@@ -8,18 +8,16 @@ import { isRtlApproachingHome, recordManualRcControl } from '../autopilot/params
 import { isAutopilotFailsafeActive, isDroneAirborneState } from '../autopilot/fsm-runtime.js';
 import type { DroneState } from '../core/state.js';
 import { emitMissionGamepadOverride } from '../core/mission-notices.js';
-import { enterPreflight, enterTakeoffProcess, setDroneFsmState } from '../autopilot/fsm.js';
+import { enterPreflight, enterTakeoffProcess } from '../autopilot/fsm.js';
 import { matchesAuxRange, simSettings } from '../core/state.js';
 import { droneModelProfile } from '../core/drone-models.js';
 import { triggerLuaCallback } from '../lua/index.js';
 import { shouldDispatchLuaEvent } from '../lua/mission-guard.js';
-import {
-    AIRBORNE_ALTITUDE_EPSILON,
-    beginDisarmedFall
-} from './events.js';
+import { disarmAtCurrentPosition } from './events.js';
 import {
     MANUAL_TAKEOFF_THROTTLE,
-    NON_COLLIDABLE_TYPES
+    NON_COLLIDABLE_TYPES,
+    PHYSICS_FIXED_DT
 } from './constants.js';
 import { bodyPlanarToWorld, worldPlanarToBody } from './frames.js';
 import { updateVerticalVelocity } from './vertical-controller.js';
@@ -46,11 +44,12 @@ function isAutonomousMissionControlling(simState: DroneState) {
 
 function updateFlightModeFromRc(simState: DroneState, id: string, isFlying: boolean, failsafeActive: boolean, channels: readonly number[] | undefined) {
     if (!channels) {
-        simState.previousRcArmActive = null;
+        simState.rcArmSwitch = null;
         return;
     }
 
     const virtual = channels !== simState.rcChannels;
+    const source = virtual ? 'virtual' : 'physical';
     if (!failsafeActive) {
         const slot = rcSlotForChannel(channels[4], virtual);
         const mode = slot && rcModeForSlot(slot, id).mode;
@@ -63,9 +62,11 @@ function updateFlightModeFromRc(simState: DroneState, id: string, isFlying: bool
     // An idle arm switch is not a repeated disarm command. Scripts may start
     // a mission using another RC channel (the official example uses CH8).
     // A deliberate armed -> disarmed switch transition still stops the motors.
-    const disarmRequested = !armActive && (simState.previousRcArmActive === true || (!failsafeActive && !simState.running));
-    simState.previousRcArmActive = armActive;
-    const isAirborne = simState.pos.z > AIRBORNE_ALTITUDE_EPSILON;
+    const previous = simState.rcArmSwitch;
+    const switchedOff = previous?.source === source && previous.active;
+    const disarmRequested = !armActive && (switchedOff
+        || (!failsafeActive && !simState.running && simState.fsmState === 'PREFLIGHT'));
+    if (previous?.source !== source || previous.active !== armActive) simState.rcArmSwitch = { source, active: armActive };
     if (armActive && !simState.rcRearmBlocked && simState.fsmState === 'IDLE' && simState.status !== 'DISARMED_FALL') {
         if (enterPreflight(simState)) {
             // Manual arming should stay latched while the arm switch remains active.
@@ -73,14 +74,7 @@ function updateFlightModeFromRc(simState: DroneState, id: string, isFlying: bool
             if (shouldDispatchLuaEvent(simState, 11)) triggerLuaCallback(id, 11);
         }
     } else if (disarmRequested && (simState.fsmState === 'PREFLIGHT' || isFlying)) {
-        if (isAirborne) {
-            beginDisarmedFall(simState, id, 'DISARM в воздухе: двигатели отключены, начинается свободное падение.');
-        } else {
-            setDroneFsmState(simState, 'IDLE');
-            simState.vel = { x: 0, y: 0, z: 0 };
-            simState.target_pos = { ...simState.pos, z: 0 };
-            simState.target_alt = 0;
-        }
+        disarmAtCurrentPosition(simState, id, 'DISARM в воздухе: двигатели отключены, начинается свободное падение.');
     }
 
     const throttle = channels[2];
@@ -242,10 +236,16 @@ type TimedGoToStep = {
 
 function timedProgress(elapsed: number, duration: number, ramp: number) {
     const cruise = duration - ramp;
-    if (elapsed < ramp) return { position: elapsed ** 2 / (2 * ramp * cruise), speed: elapsed / ramp, accel: 1 / ramp };
+    if (elapsed < ramp) {
+        const speed = elapsed / ramp;
+        return { position: 0.5 * speed * (elapsed / cruise), speed, accel: 1 / ramp };
+    }
     const remaining = duration - elapsed;
     if (remaining <= 0) return { position: 1, speed: 0, accel: 0 };
-    if (remaining < ramp) return { position: 1 - remaining ** 2 / (2 * ramp * cruise), speed: remaining / ramp, accel: -1 / ramp };
+    if (remaining < ramp) {
+        const speed = remaining / ramp;
+        return { position: 1 - 0.5 * speed * (remaining / cruise), speed, accel: -1 / ramp };
+    }
     return { position: (elapsed - ramp / 2) / cruise, speed: 1, accel: 0 };
 }
 
@@ -274,9 +274,16 @@ function resolveTimedGoTo(simState: DroneState, mission: AutopilotRuntimeConfig[
 
     const from = timed.from;
     const delta = { x: target.x - from.x, y: target.y - from.y, z: target.z - from.z };
-    const ramp = Math.min(0.12, timed.duration * 0.15);
-    const minimumDuration = Math.hypot(delta.x, delta.y, delta.z) / TIMED_GOTO_MAX_SPEED + ramp;
-    const duration = Math.max(timed.duration, minimumDuration);
+    const distance = Math.hypot(delta.x, delta.y, delta.z);
+    if (distance === 0) {
+        simState.timedGoTo = null;
+        return null;
+    }
+    // A trajectory with motion needs at least one integration step.
+    const requestedDuration = Math.max(PHYSICS_FIXED_DT, timed.duration);
+    const ramp = Math.min(0.12, requestedDuration * 0.15);
+    const minimumDuration = distance / TIMED_GOTO_MAX_SPEED + ramp;
+    const duration = Math.max(requestedDuration, minimumDuration);
     const peak = {
         x: delta.x / (duration - ramp),
         y: delta.y / (duration - ramp),

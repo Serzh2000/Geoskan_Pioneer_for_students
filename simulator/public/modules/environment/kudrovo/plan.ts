@@ -2,7 +2,6 @@ import { extent, type Rings, type XY } from './spatial.js';
 import type { FacadeStyle } from './facade-atlas.js';
 
 export const MAP_TYPE = 'map-kudrovo';
-export const REVISION = '2026-11-29T14:57:51Z';
 export const START: XY = [-612, -383];
 export interface Area {
     fence?:boolean;

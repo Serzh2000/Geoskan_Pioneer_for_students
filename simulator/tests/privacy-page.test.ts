@@ -10,7 +10,7 @@ describe('страница /privacy/', () => {
         expect(html).toContain(`<meta name="policy-version" content="${CONSENT_VERSION}">`);
     });
     test('есть разделы: данные, условия, права, контакты', () => {
-        for (const id of ['data', 'terms', 'rights', 'contacts']) expect(html).toContain(`id="${id}"`);
+        for (const id of ['data', 'terms', 'rights', 'contacts', 'messages']) expect(html).toContain(`id="${id}"`);
     });
     test('не обещает «никаких персональных данных» и не использует внешние ресурсы', () => {
         expect(html).not.toMatch(/не хранит (вообще )?никаких персональных/i);

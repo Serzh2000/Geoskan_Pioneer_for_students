@@ -1,17 +1,19 @@
 import * as THREE from 'three';
 import civic from '../../../assets/models/props/kudrovo-civic-v1.mesh.json';
 import retail from '../../../assets/models/props/kudrovo-retail-v1.mesh.json';
-import { START, REVISION } from './plan.js';
+import { START } from './plan.js';
 
 import { IndexedLandscape } from './tiles.js';
 import type { FacadeStyle } from './facade-atlas.js';
 
-export function addLandmarks(root: IndexedLandscape, styles: Map<string, FacadeStyle>) {
-    for (const pack of [retail, civic]) addPack(root, pack, styles);
+export function addLandmarks(root: IndexedLandscape, styles: Map<string, FacadeStyle>, snapshot: string) {
+    for (const pack of [retail, civic]) {
+        // Detailed meshes must match the building footprints in this snapshot.
+        if (pack.snapshot === snapshot) addPack(root, pack, styles);
+    }
 }
 
 function addPack(root: IndexedLandscape, pack: typeof retail, styles: Map<string, FacadeStyle>) {
-    if (pack.snapshot !== REVISION) throw new Error('Версия моделей Кудрова не совпадает со снимком');
     const material = new THREE.MeshLambertMaterial({
         vertexColors: true,
         side: THREE.DoubleSide

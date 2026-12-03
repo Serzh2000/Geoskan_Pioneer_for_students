@@ -393,6 +393,44 @@ describe('команда организации', () => {
 });
 
 describe('администратор', () => {
+    test('просмотр учителя из другой организации ограничен её данными и сохраняет его аккаунт', async () => {
+        const setup = await makeApp();
+        const { a, b, studentsA, studentsB, classB } = await twoOrgs(setup);
+        const admin = await loginAs(setup.app, 'admin', 'admin-pass');
+        const path = `/api/admin/teachers/${b.user.id}/view`;
+        expect((await a.agent.post(path)).status).toBe(403);
+        expect((await admin.post(`/api/admin/teachers/${studentsB[0].id}/view`)).status).toBe(404);
+        const invite = (await b.agent.post('/api/org/invites').send({ kind: 'teacher' })).body.invite;
+        const account = setup.store.findById(b.user.id)!;
+        const lastActive = account.lastActiveAt;
+        const view = await admin.post(path);
+        expect(view.status).toBe(200);
+        expect(view.body.user).toMatchObject({ id: b.user.id, role: 'teacher', org: { name: 'Школа Б' }, viewAs: expect.any(Object) });
+        const overview = await admin.get('/api/teacher/overview').set('x-pioneer-org', '*');
+        expect(overview.body.students.map((row: { id: string }) => row.id).sort()).toEqual(studentsB.map(row => row.id).sort());
+        expect((await admin.get(`/api/teacher/students/${studentsA[0].id}`)).status).toBe(404);
+        expect((await admin.get('/api/admin/orgs')).status).toBe(403);
+        const org = await admin.get('/api/org');
+        expect(org.body.invites).toEqual([]);
+        expect(JSON.stringify(org.body)).not.toContain(invite.token);
+        const changes = await Promise.all([
+            admin.post('/api/teacher/classes').send({ name: 'Новый класс' }),
+            admin.delete(`/api/teacher/classes/${classB}`),
+            admin.post(`/api/teacher/students/${studentsB[0].id}/view`),
+            admin.post(`/api/teacher/students/${studentsB[0].id}/reset-password`),
+            admin.put(`/api/teacher/students/${studentsB[0].id}/progress`).send({ track: 'lua', questId: '1', done: true }),
+            admin.patch('/api/org').send({ name: 'Новое название' }),
+            admin.post('/api/org/invites').send({ kind: 'student' }),
+            admin.patch('/api/auth/profile').send({ fullName: 'Новое имя' })
+        ]);
+        expect(changes.map(change => change.status)).toEqual(changes.map(() => 403));
+        const metric = await admin.post('/api/metrics').send({ sid: 'session01', events: [{ name: 'cabinet_open' }] });
+        expect(metric.body.accepted).toBe(0);
+        expect(account.lastActiveAt).toBe(lastActive);
+        expect((await admin.post('/api/auth/view-exit')).body.user).toMatchObject({ login: 'admin', role: 'admin' });
+        expect((await admin.get('/api/admin/orgs')).status).toBe(200);
+    });
+
     test('видит все организации и работает с чужими учениками, выбрав организацию заголовком', async () => {
         const setup = await makeApp();
         const { studentsB } = await twoOrgs(setup);

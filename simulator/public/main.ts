@@ -14,7 +14,7 @@ import { finishScriptRun, scriptRunToken } from './modules/core/script-runs.js';
 import { initEditor, getEditorValue, layoutEditor, loadMainBricksProject, setEditorValue } from './modules/editor/index.js';
 import { openLibraryExample } from './modules/app/open-library-example.js';
 import { initUI, type UICallbacks } from './modules/ui/index.js';
-import { prepareSavedLandscape, restoreSceneSession, saveSceneSessionNow, startSceneSessionAutosave } from './modules/app/scene-session.js';
+import { initializeSceneSession, saveSceneSessionNow } from './modules/app/scene-session.js';
 import { log } from './modules/shared/logging/logger.js';
 import { resetScriptExecutionNoticeState, showScenarioValidationNotice, showScriptFailureNotice, validateScenarioBeforeLaunch, wireMissionNotices } from './modules/app/script-execution-notice.js';
 import { configureSimulationControls, restartAndRunSimulation } from './modules/app/simulation-controls.js';
@@ -106,16 +106,9 @@ async function init() {
     if (container) {
         init3D(container);
         // The scene and the drone's place survive a reload; only the restart button starts them over.
-        const pendingMap = prepareSavedLandscape();
-        let canRestore = true;
-        if (pendingMap) try { await pendingMap; } catch {
-            canRestore = false;
-            log('Не удалось восстановить карту Кудрова. Сохранённая сцена доступна после перезагрузки.', 'warn');
-        }
-        if (canRestore && restoreSceneSession(uiCallbacks) === null && is3DActive) {
+        if (await initializeSceneSession(uiCallbacks) === null && is3DActive) {
             (window as any).setCameraMode('drone');
         }
-        if (canRestore) startSceneSessionAutosave(uiCallbacks);
     }
 
     // Start screen and learning mode sit on top of the finished simulator.

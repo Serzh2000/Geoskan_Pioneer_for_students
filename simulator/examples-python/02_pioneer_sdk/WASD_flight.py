@@ -1,85 +1,76 @@
-from pioneer_sdk import Pioneer, Camera
-import cv2
-import numpy as np
 import time
 
-if __name__ == "__main__":
-    print(
-        """
-    1 -- arm
-    2 -- disarm
-    3 -- takeoff
-    4 -- land
+import cv2
+import numpy as np
+from pioneer_sdk import Camera, Pioneer
 
-    ↶q  w↑  e↷    i-↑
-    ←a      d→     k-↓
-        s↓"""
-    )
-    pioneer_mini = Pioneer()
+
+# Скорости вправо, вперёд и вверх в м/с, скорость поворота в рад/с.
+STOP = (0, 0, 0, 0)
+MOVEMENT = {
+    ord("w"): (0, 0.8, 0, 0),
+    ord("s"): (0, -0.8, 0, 0),
+    ord("a"): (-0.8, 0, 0, 0),
+    ord("d"): (0.8, 0, 0, 0),
+    ord("q"): (0, 0, 0, -0.6),
+    ord("e"): (0, 0, 0, 0.6),
+    ord("i"): (0, 0, 0.4, 0),
+    ord("k"): (0, 0, -0.4, 0),
+}
+
+
+def land_and_wait(pioneer):
+    active_states = ("TAKEOFF", "MISSION", "LANDING")
+    if pioneer.get_autopilot_state() in ("TAKEOFF", "MISSION"):
+        pioneer.land()
+    deadline = time.monotonic() + 15
+    while pioneer.get_autopilot_state() in active_states and time.monotonic() < deadline:
+        time.sleep(0.1)
+
+
+if __name__ == "__main__":
+    print("1 — подготовка, 2 — остановка моторов, 3 — взлёт, 4 — посадка")
+    print("WASD — движение, Q/E — поворот, I/K — высота, Esc — выход")
+    pioneer = Pioneer()
     camera = Camera()
-    min_v = 1300
-    max_v = 1700
+    movement = STOP
+    valid_until = 0
+
     try:
         while True:
-            ch_1 = 1500
-            ch_2 = 1500
-            ch_3 = 1500
-            ch_4 = 1500
-            ch_5 = 2000
             frame = camera.get_frame()
-            if frame is not None:
-                camera_frame = cv2.imdecode(
-                    np.frombuffer(frame, dtype=np.uint8), cv2.IMREAD_COLOR
-                )
-                cv2.imshow("pioneer_camera_stream", camera_frame)
-            key = cv2.waitKey(1)
-            if key == 27:  # esc
-                print("esc pressed")
-                cv2.destroyAllWindows()
-                pioneer_mini.land()
-                break
-            elif key == ord("1"):
-                pioneer_mini.arm()
-            elif key == ord("2"):
-                pioneer_mini.disarm()
-            elif key == ord("3"):
-                time.sleep(2)
-                pioneer_mini.arm()
-                time.sleep(1)
-                pioneer_mini.takeoff()
-                time.sleep(2)
-            elif key == ord("4"):
-                time.sleep(2)
-                pioneer_mini.land()
-                time.sleep(2)
-            elif key == ord("w"):
-                ch_3 = min_v
-            elif key == ord("s"):
-                ch_3 = max_v
-            elif key == ord("a"):
-                ch_4 = min_v
-            elif key == ord("d"):
-                ch_4 = max_v
-            elif key == ord("q"):
-                ch_2 = 2000
-            elif key == ord("e"):
-                ch_2 = 1000
-            elif key == ord("i"):
-                ch_1 = 2000
-            elif key == ord("k"):
-                ch_1 = 1000
+            if frame:
+                image = cv2.imdecode(np.frombuffer(frame, dtype=np.uint8), cv2.IMREAD_COLOR)
+                if image is not None:
+                    cv2.imshow("pioneer_camera_stream", image)
 
-            pioneer_mini.send_rc_channels(
-                channel_1=ch_1,
-                channel_2=ch_2,
-                channel_3=ch_3,
-                channel_4=ch_4,
-                channel_5=ch_5,
-            )
+            key = cv2.waitKey(1)
+            if key == 27:
+                break
+            if key == ord("1") and pioneer.get_autopilot_state() == "DISARMED":
+                pioneer.arm()
+            elif key == ord("2") and pioneer.get_autopilot_state() == "ARMED":
+                pioneer.disarm()
+            elif key == ord("3"):
+                if pioneer.get_autopilot_state() == "DISARMED":
+                    pioneer.arm()
+                    time.sleep(1)
+                if pioneer.get_autopilot_state() == "ARMED":
+                    pioneer.takeoff()
+            elif key == ord("4"):
+                land_and_wait(pioneer)
+            elif key in MOVEMENT:
+                movement = MOVEMENT[key]
+                valid_until = time.monotonic() + 0.18
+
+            if pioneer.get_autopilot_state() == "MISSION":
+                speed = movement if time.monotonic() < valid_until else STOP
+                pioneer.set_manual_speed_body_fixed(*speed)
             time.sleep(0.02)
     finally:
-        time.sleep(1)
-        pioneer_mini.land()
-
-        pioneer_mini.close_connection()
-        del pioneer_mini
+        land_and_wait(pioneer)
+        if pioneer.get_autopilot_state() == "ARMED":
+            pioneer.disarm()
+        cv2.destroyAllWindows()
+        camera.disconnect()
+        pioneer.close_connection()

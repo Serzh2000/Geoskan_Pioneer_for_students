@@ -210,50 +210,17 @@ test('a replaced drone cannot receive a late error from its previous Python prog
     expect(replacement.leds[0].r).toBe(255);
 });
 
-test('stopping a local host pending start reaches the backend after start and leaves Lua running', async () => {
+test('legacy Python connection settings run and stop in the browser', async () => {
     const drone = makeDrone();
-    ensureDronePythonConnectionSettings(drone.id).executionTarget = 'local';
-    const startRequested = deferred<void>();
-    const stopRequested = deferred<void>();
-    const startResponse = deferred<Response>();
-    const calls: string[] = [];
-    const http = jest.spyOn(globalThis, 'fetch').mockImplementation((url) => {
-        calls.push(String(url));
-        if (String(url).endsWith('/run')) {
-            startRequested.resolve(undefined);
-            return startResponse.promise;
-        }
-        stopRequested.resolve(undefined);
-        return Promise.resolve(new Response('{"ok":true}'));
-    });
-    try {
-        const starting = runPythonScript(drone.id, 'print(1)');
-        await startRequested.promise;
-        runLuaScript(drone.id, onboard);
-        stopPythonScript(drone.id);
-        expect(calls).toEqual(['/api/python-runtime/run']);
-        startResponse.resolve(new Response('{"ok":true}'));
-        expect(await starting).toBe(false);
-        await stopRequested.promise;
-        expect(calls).toEqual(['/api/python-runtime/run', '/api/python-runtime/stop']);
-        expect(drone.running).toBe(true);
-        expect(drone.status).toBe('РАБОТАЕТ');
-    } finally {
-        http.mockRestore();
-    }
-});
-
-test('a bundled browser lesson uses its prepared runtime even when local Python is selected', async () => {
-    const drone = makeDrone();
-    const settings = ensureDronePythonConnectionSettings(drone.id);
-    settings.executionTarget = 'local';
+    const connection = ensureDronePythonConnectionSettings(drone.id);
+    Object.assign(connection, JSON.parse('{"executionTarget":"local","pythonExecutable":"python","mavlinkPort":8010}'));
     const http = jest.spyOn(globalThis, 'fetch');
     try {
-        expect(await runPythonScript(drone.id, '# @simulator-browser\r\nimport mediapipe')).toBe(true);
+        expect(await runPythonScript(drone.id, 'print(1)')).toBe(true);
         expect(backend.runPythonAsync).toHaveBeenCalledTimes(1);
         stopPythonScript(drone.id);
         expect(http).not.toHaveBeenCalled();
-        expect(settings.executionTarget).toBe('local');
+        expect(connection.mavlinkPort).toBe(8010);
         hostResult.resolve(undefined);
     } finally {
         http.mockRestore();

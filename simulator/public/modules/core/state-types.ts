@@ -1,11 +1,8 @@
 export interface Vector3 { x: number; y: number; z: number; }
 export interface Orientation { roll: number; pitch: number; yaw: number; }
 export interface LedColor { r: number; g: number; b: number; w: number; }
-export type PythonExecutionTarget = 'browser' | 'local';
 export type PioneerConnectionMethod = 'udpin' | 'udpout' | 'serial';
 export interface PioneerConnectionSettings {
-    executionTarget: PythonExecutionTarget;
-    simulator: boolean;
     allowExternalBridge: boolean;
     name: string;
     ip: string;
@@ -14,9 +11,6 @@ export interface PioneerConnectionSettings {
     connectionMethod: PioneerConnectionMethod;
     device: string;
     baud: number;
-    logger: boolean;
-    logConnection: boolean;
-    pythonExecutable: string;
 }
 export type DroneFsmState =
     | 'IDLE'
@@ -141,7 +135,7 @@ export interface DroneState {
     fsmState: DroneFsmState;
     flightMode: FlightMode;
     rcChannels: number[];
-    previousRcArmActive: boolean | null;
+    rcArmSwitch: { source: 'physical' | 'virtual'; active: boolean } | null;
     rcRearmBlocked: boolean;
     magnetGripper: {
         active: boolean;

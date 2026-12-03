@@ -2,6 +2,7 @@ import type { AutopilotSettingsState } from './types.js';
 
 export const MAX_ALTITUDE_PARAMETER = 'Flight_com_maxAltitude';
 const TRAINING_PROFILE_NAMES = new Set(['Встроенный шаблон', 'Встроенный учебный профиль']);
+const FLY_WITHOUT_RC = 'Copter_flyWithoutRc';
 
 export function legacyTeachingCeiling(state: AutopilotSettingsState) {
     if (!state.sourceFileName || !TRAINING_PROFILE_NAMES.has(state.sourceFileName)
@@ -52,13 +53,24 @@ export function loadAutopilotState(params: {
             return createInitialAutopilotState(params.templateDefaultValues, params.templateSourceFileName);
         }
         const parsed = JSON.parse(raw) as Partial<AutopilotSettingsState>;
+        const values = { ...params.templateDefaultValues, ...(parsed.values || {}) };
+        const auditLog = Array.isArray(parsed.auditLog) ? parsed.auditLog : [];
+        // Only the old built-in template shipped with a default of zero.
+        // An imported profile or an explicit edit keeps its RC requirement.
+        if (parsed.sourceFileName === 'Встроенный шаблон' && !parsed.importedAt
+            && values[FLY_WITHOUT_RC] === 0 && params.templateDefaultValues[FLY_WITHOUT_RC] === 1) {
+            const lastChange = auditLog.find(entry => entry?.parameterKey === FLY_WITHOUT_RC && entry.status === 'applied');
+            if (!lastChange || (lastChange.source === 'reset' && lastChange.nextValue === 0)) {
+                values[FLY_WITHOUT_RC] = 1;
+            }
+        }
         return {
-            values: { ...params.templateDefaultValues, ...(parsed.values || {}) },
+            values,
             author: params.safeAuthor(parsed.author),
             sourceFileName: parsed.sourceFileName || 'Локальное хранилище',
             importedAt: parsed.importedAt || null,
             updatedAt: parsed.updatedAt || new Date().toISOString(),
-            auditLog: Array.isArray(parsed.auditLog) ? parsed.auditLog.slice(0, params.maxAuditEntries) : [],
+            auditLog: auditLog.slice(0, params.maxAuditEntries),
             rawExtras: parsed.rawExtras && typeof parsed.rawExtras === 'object' ? { ...parsed.rawExtras } : {}
         };
     } catch (error) {

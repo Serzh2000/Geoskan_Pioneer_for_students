@@ -54,10 +54,14 @@ class _Thread:
         self.daemon = daemon
         self._task = None
 
+    def run(self):
+        if self._target is not None:
+            return self._target(*self._args, **self._kwargs)
+
     async def start(self):
-        if self._task is not None or self._target is None:
+        if self._task is not None:
             return None
-        result = self._target(*self._args, **self._kwargs)
+        result = self.run()
         if inspect.isawaitable(result):
             self._task = asyncio.create_task(result)
         else:

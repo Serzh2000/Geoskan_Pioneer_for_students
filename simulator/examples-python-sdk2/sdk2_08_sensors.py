@@ -21,8 +21,14 @@ try:
         show("магнитометр", pioneer.get_mag())
         show("крен, тангаж, курс, град", pioneer.get_orientation())
         show("высота, м", pioneer.get_altitude())
-        show("дальномер вниз, м", pioneer.get_dist_sensor_data())
-        show("оптический поток (fx, fy, дальность)", pioneer.get_optical_data())
+        laser_range = pioneer.get_dist_sensor_data()
+        optical = pioneer.get_optical_data()
+        optical_range = None if optical is None else optical[2]
+        show("дальномер вниз, м", laser_range)
+        show("оптический поток (fx, fy)", None if optical is None else optical[:2])
+        show("дальность в оптическом отсчёте, м", optical_range)
+        if laser_range is not None and optical_range is not None:
+            show("разница дальностей, м", round(optical_range - laser_range, 2))
         show("позиция LPS, м", pioneer.get_local_position_lps())
         show("скорость LPS, м/с", pioneer.get_local_velocity_lps())
 

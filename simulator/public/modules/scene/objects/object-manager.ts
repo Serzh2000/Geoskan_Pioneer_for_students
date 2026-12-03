@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { log } from '../../shared/logging/logger.js';
 import { transformControl, controls, droneMeshes, selectedObject, multiSelectedObjects, toggleMultiSelectObject } from '../core/scene-init.js';
 import { drones, currentDroneId } from '../../core/state.js';
-import { activeSceneLandscape, envGroup, addObjectToScene, updateSceneObjectPoints, updateSceneObjectValue } from '../../environment/index.js';
+import { activeSceneLandscape, envGroup, addObjectToScene, sceneReplacements, updateSceneObjectPoints, updateSceneObjectValue } from '../../environment/index.js';
 import { randomTrainingSeed } from '../../environment/training/layout.js';
 import { MarkerMapOptions, SceneObjectOptions, ScenePathPoint, updateMarkerMapSettings } from '../../environment/obstacles.js';
 import { handleDeselection } from '../interaction/selection.js';
@@ -24,6 +24,11 @@ import {
 export function groupObjects() {
     if (multiSelectedObjects.length < 2) {
         log('Для группировки нужно выбрать хотя бы два объекта: Ctrl+щелчок в списке или Shift+щелчок в сцене', 'warn');
+        return false;
+    }
+
+    if (multiSelectedObjects.some(obj => obj.userData.worldBounds || obj.userData.trainingLayout)) {
+        log('Учебный полигон должен оставаться отдельным объектом сцены', 'warn');
         return false;
     }
 
@@ -290,6 +295,7 @@ export function addObject(type: string, options: AddObjectOptions = {}): string 
         handleDeselection();
         const viewportCenter = getViewportCenterSelectionPoint();
         handleSelection(obj, viewportCenter.x, viewportCenter.y, false, false);
+        if (isMap && !options.stagingSceneFile) sceneReplacements.dispatchEvent(new Event('change'));
         log(`Добавлен объект: ${obj.userData?.type || obj.name}`, 'success');
         return obj.uuid;
     }

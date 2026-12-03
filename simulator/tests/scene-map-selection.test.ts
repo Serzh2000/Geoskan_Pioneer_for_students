@@ -1,10 +1,11 @@
 import { jest } from '@jest/globals';
 // @ts-expect-error jsdom is used by the project's DOM tests without @types/jsdom.
 import { JSDOM } from 'jsdom';
-import { REVISION } from '../public/modules/environment/kudrovo/plan.js';
 import type { BindingOptions } from '../public/modules/ui/scene-manager/bindings/shared.js';
 import { beginMapSelection, selectKudrovo } from '../public/modules/environment/kudrovo/loader.js';
 import { registerSceneIoBindings } from '../public/modules/ui/scene-manager/bindings/scene-io.js';
+
+const REVISION = '2026-11-29T14:57:51Z';
 
 test('a later map choice cancels a pending scene file and clears the previous loading indicator', async () => {
     const dom = new JSDOM('<button></button><span id="kudrovo-load-status"></span><input id="scene-import-input" type="file">');

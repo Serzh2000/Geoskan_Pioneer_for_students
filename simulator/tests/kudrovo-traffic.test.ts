@@ -40,8 +40,8 @@ test('vehicles occupy right-hand lanes and keep distinct continuous motion; inac
 test('density changes outside the view and instanced geometry obeys each tier budget', () => {
     const root = new THREE.Group(), eye = new THREE.Vector3(0, 0, 3);
     const climate: AtmosphereState = { ...DEFAULT_ATMOSPHERE, mode: 'clock', hour: 12 };
-    const update = createStreetTraffic(root, rows, () => climate);
-    update(0, eye);
+    const traffic = createStreetTraffic(root, rows, () => climate);
+    traffic.render(eye);
     const stats = root.userData.streetTraffic;
     expect(stats.active).toBe(stats.fleet);
     expect(stats.visible).toBe(12);
@@ -51,15 +51,18 @@ test('density changes outside the view and instanced geometry obeys each tier bu
     const group = root.getObjectByName('Дорожное движение')!;
     const first = group.children.find(child => child.visible) as THREE.InstancedMesh;
     const initial = first.instanceMatrix.array.slice();
-    update(0, eye);
+    traffic.render(eye);
     expect(first.instanceMatrix.array).toEqual(initial);
-    update(.05, eye);
+    traffic.step(.05, [eye]);
+    traffic.render(eye);
     expect(first.instanceMatrix.array).not.toEqual(initial);
     climate.hour = 0;
-    update(.1, eye, 4);
+    traffic.step(.05, [eye]);
+    traffic.render(eye, 4);
     expect(stats.visible).toBe(6);
     expect(stats.active).toBe(stats.fleet);
-    update(.2, eye.set(0, 0, 500));
+    traffic.step(.1, []);
+    traffic.render(eye.set(0, 0, 500));
     expect(stats.draws).toBe(0);
     expect(stats.active).toBe(Math.round(stats.fleet * trafficAtHour(0)));
     expect(trafficAtHour(24)).toBeCloseTo(trafficAtHour(0), 12);

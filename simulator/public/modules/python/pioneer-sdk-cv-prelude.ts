@@ -173,6 +173,23 @@ class _ArucoNamespace:
         return _ArucoDictionary(_aruco_dictionary_name(kind))
 
     @staticmethod
+    def generateImageMarker(dictionary, id, sidePixels, img=None, borderBits=1):
+        import json
+        np = _numpy_or_none()
+        matrix = json.loads(js.pioneer_cv_marker_bits(_aruco_dictionary_name(dictionary), int(id)))
+        if matrix is None or borderBits < 1:
+            raise cv2.error('Неизвестная метка или неверная ширина рамки')
+        cells = np.pad(np.array(matrix, dtype=np.uint8) * 255, borderBits)
+        if sidePixels < cells.shape[0]:
+            raise cv2.error('Изображение слишком маленькое для этой метки')
+        indices = np.arange(sidePixels) * cells.shape[0] // sidePixels
+        image = cells[indices[:, None], indices]
+        if img is not None:
+            img[...] = image
+            return img
+        return image
+
+    @staticmethod
     def DetectorParameters():
         return {}
 
@@ -197,6 +214,7 @@ class _ArucoNamespace:
         return frame
 
 cv2 = types.ModuleType('cv2')
+cv2.IMREAD_GRAYSCALE = 0
 cv2.IMREAD_COLOR = 1
 cv2.FILE_STORAGE_READ = 0
 cv2.error = Exception
@@ -315,8 +333,62 @@ cv2.rectangle = _cv2_rectangle
 cv2.resize = _cv2_resize
 cv2.cvtColor = _cv2_cvt_color
 
-cv2.imwrite = lambda *args, **kwargs: True
-cv2.imdecode = lambda buffer, flags=1: SimCvFrame({"buffer_size": len(buffer) if buffer is not None else 0, "flags": flags})
+def _cv2_read_image(source, flags):
+    from PIL import Image
+    np = _numpy_or_none()
+    try:
+        with Image.open(source) as image:
+            if flags == cv2.IMREAD_GRAYSCALE:
+                return np.array(image.convert('L'))
+            return np.array(image.convert('RGB'))[..., ::-1].copy()
+    except (OSError, ValueError):
+        return None
+
+def _cv2_imdecode(buffer, flags=cv2.IMREAD_COLOR):
+    from io import BytesIO
+    if buffer is None:
+        return None
+    return _cv2_read_image(BytesIO(bytes(buffer)), flags)
+
+def _cv2_imwrite(filename, frame):
+    from PIL import Image
+    np = _numpy_or_none()
+    if isinstance(frame, SimCvFrame):
+        frame = np.frombuffer(frame.tobytes(), dtype=np.uint8).reshape(frame.shape)
+    if frame.ndim == 3:
+        frame = frame[..., [2, 1, 0, 3] if frame.shape[2] == 4 else [2, 1, 0]]
+    try:
+        Image.fromarray(frame).save(filename)
+    except (OSError, ValueError):
+        return False
+    return True
+
+def _cv2_copy_make_border(frame, top, bottom, left, right, borderType, value=0):
+    np = _numpy_or_none()
+    if borderType != cv2.BORDER_CONSTANT:
+        raise cv2.error('Поддерживается рамка сплошного цвета')
+    h, w = frame.shape[:2]
+    bordered = np.empty((top + h + bottom, left + w + right) + frame.shape[2:], dtype=frame.dtype)
+    bordered[...] = value
+    bordered[top:top+h, left:left+w] = frame
+    return bordered
+
+def _cv2_arrowed_line(frame, start, end, color, thickness=1, line_type=8, shift=0, tipLength=0.1):
+    import math
+    _cv2_line(frame, start, end, color, thickness)
+    direction = math.atan2(start[1] - end[1], start[0] - end[0])
+    tip = math.hypot(end[0] - start[0], end[1] - start[1]) * tipLength
+    for angle in (direction - math.pi / 4, direction + math.pi / 4):
+        point = (round(end[0] + tip * math.cos(angle)), round(end[1] + tip * math.sin(angle)))
+        _cv2_line(frame, end, point, color, thickness)
+    return frame
+
+cv2.BORDER_CONSTANT = 0
+cv2.copyMakeBorder = _cv2_copy_make_border
+cv2.arrowedLine = _cv2_arrowed_line
+cv2.imread = lambda filename, flags=cv2.IMREAD_COLOR: _cv2_read_image(filename, flags)
+cv2.imwrite = _cv2_imwrite
+cv2.imdecode = _cv2_imdecode
 cv2.imshow = _cv2_imshow
 cv2.circle = _cv2_circle
 cv2.line = _cv2_line

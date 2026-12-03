@@ -3,7 +3,9 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { atmosphereState } from '../../world/atmosphere-settings.js';
 import { vehicleParts } from '../../world/car-model.js';
 import { createTrafficOnRoadPlan, type TrafficAgent } from '../../world/traffic.js';
-import type { VehicleKind } from '../../world/vehicle-kinds.js';
+import { VEHICLES, type VehicleKind } from '../../world/vehicle-kinds.js';
+import type { WorldSolid } from '../../world/runtime.js';
+import type { Vector3 } from '../../core/state.js';
 import type { Road } from './plan.js';
 import { trafficRoads } from './traffic-roads.js';
 
@@ -37,8 +39,6 @@ function vehicleBatch(kind: VehicleKind, group: THREE.Group, paint: THREE.Materi
         mesh.name = 'Автомобили · ' + kind;
         mesh.frustumCulled = false;
         mesh.userData.collidable = false;
-        // The map disposes owned geometries on removal; release the separate instance buffers then too.
-        mesh.geometry.addEventListener('dispose', () => mesh.dispose());
         mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
         mesh.count = 0;
         group.add(mesh);
@@ -63,24 +63,34 @@ export function createStreetTraffic(root: THREE.Group, roads: readonly Road[], r
     const distances = new Float64Array(fleet.length), nearby: TrafficAgent[] = [];
     const stats = { fleet: fleet.length, active: 0, visible: 0, movingNearby: 0, draws: 0, triangles: 0 };
     root.userData.streetTraffic = stats;
-    let previousTime: number | undefined;
 
-    return (time: number, worldEye: THREE.Vector3, tier = 1) => {
-        root.worldToLocal(eye.copy(worldEye));
+    function step(delta: number, dronePositions: readonly Vector3[]) {
         const climate = readClimate(), target = Math.round(fleet.length * trafficAtHour(climate.mode === 'theme' ? 12 : climate.hour));
-        const range = tier >= 3 ? 145 : RANGE;
-        const limit = tier >= 3 ? 6 : MAX_VISIBLE;
         for (let i = 0; i < fleet.length; i++) {
             const want = Number(i < target), car = fleet[i];
             if (enabled[i] === want) continue;
-            // Cars leaving or joining the simulation must be outside even the highest detail range.
-            if (previousTime !== undefined && (car.x - eye.x) ** 2 + (car.y - eye.y) ** 2 + eye.z ** 2 < (RANGE + 25) ** 2) continue;
+            // Avoid adding or removing a body near a drone, even with a distant free camera.
+            if (dronePositions.some(pos => (car.x - pos.x) ** 2 + (car.y - pos.y) ** 2 + pos.z ** 2 < (RANGE + 25) ** 2)) continue;
             if (traffic.setActive(car, Boolean(want))) enabled[i] = want;
         }
-        const delta = previousTime === undefined ? 0 : THREE.MathUtils.clamp(time - previousTime, 0, .2);
-        previousTime = time;
         const steps = Math.ceil(delta / .05);
         for (let i = 0; i < steps; i++) traffic.update(delta / steps);
+        stats.active = traffic.agents.length;
+    }
+
+    function solidsNear(x: number, y: number, range: number, output: WorldSolid[]) {
+        for (const car of traffic.agents) {
+            const spec = VEHICLES[car.kind];
+            if (Math.abs(car.x - x) > range + spec.length || Math.abs(car.y - y) > range + spec.length) continue;
+            output.push({ x: car.x, y: car.y, z0: .01, z1: .01 + spec.height, heading: car.heading,
+                halfLength: spec.length / 2, halfWidth: spec.width / 2, round: false });
+        }
+    }
+
+    function render(worldEye: THREE.Vector3, tier = 1) {
+        root.worldToLocal(eye.copy(worldEye));
+        const range = tier >= 3 ? 145 : RANGE;
+        const limit = tier >= 3 ? 6 : MAX_VISIBLE;
 
         nearby.length = 0;
         for (const car of traffic.agents) {
@@ -118,7 +128,8 @@ export function createStreetTraffic(root: THREE.Group, roads: readonly Road[], r
                 stats.draws += 2;
             }
         }
-        stats.active = traffic.agents.length;
         stats.visible = nearby.length;
-    };
+    }
+    step(0, []);
+    return { step, render, solidsNear };
 }

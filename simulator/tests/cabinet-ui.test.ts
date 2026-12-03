@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, jest, test } from '@jest/globals';
 // @ts-expect-error jsdom is used by the project's DOM tests without @types/jsdom.
 import { JSDOM } from 'jsdom';
-import { login, teacherApi, type AccountUser, type CabinetData, type Overview, type OverviewStudent } from '../public/modules/learning/account.js';
+import { login, logout, teacherApi, type AccountUser, type CabinetData, type Overview, type OverviewStudent } from '../public/modules/learning/account.js';
 import { initAccountUi } from '../public/modules/learning/account-ui.js';
 import { closeStudentCabinet, openStudentCabinet } from '../public/modules/learning/student-cabinet.js';
 import { closeTeacherPanel, openTeacherPanel } from '../public/modules/learning/teacher-panel.js';
@@ -58,6 +58,61 @@ afterEach(() => {
         if (descriptor) Object.defineProperty(globalThis, name, descriptor);
         else Reflect.deleteProperty(globalThis, name);
     });
+});
+
+test('администратор открывает кабинет учителя и возвращается с теми же правами', async () => {
+    const admin = { id: 'admin', login: 'admin', fullName: 'Администратор', role: 'admin' };
+    const teacher = { id: 'teacher', login: 'teacher', fullName: 'Ирина Иванова', role: 'teacher', viewAs: { teacherName: admin.fullName } };
+    jest.spyOn(globalThis, 'fetch').mockImplementation(async (path) => {
+        switch (String(path).split('?')[0]) {
+            case '/api/auth/login':
+            case '/api/auth/view-exit': return Response.json({ user: admin });
+            case '/api/admin/teachers/teacher/view': return Response.json({ user: teacher });
+            case '/api/admin/orgs': return Response.json({ orgs: [] });
+            case '/api/org': return Response.json({ org: { name: 'Школа Б' }, teachers: [teacher], invites: [], counts: { students: 1, teachers: 1 } });
+            case '/api/teacher/overview': return Response.json(roster);
+            default: return Response.json({});
+        }
+    });
+    await login('admin', 'password');
+    await openTeacherPanel();
+    expect(by<HTMLButtonElement>('[data-inbox-open]').disabled).toBe(false);
+    by('[data-view="org"]').click();
+    await tick();
+    action('view-teacher').click();
+    await tick();
+    expect(by('#cabt-title').textContent).toBe('Кабинет учителя');
+    expect(by('.cabt-content').textContent).toContain('Ирина Иванова · только просмотр');
+    expect(action('add-open').disabled).toBe(true);
+    expect(by<HTMLButtonElement>('[data-inbox-open]').disabled).toBe(true);
+    expect(by('[data-view="admin"]')).toBeNull();
+    by('[data-view="matrix"]').click();
+    expect(by('[data-view="matrix"]').getAttribute('aria-selected')).toBe('true');
+    action('exit-view').click();
+    await tick();
+    expect(by('#cabt-title').textContent).toBe('Кабинет администратора');
+    expect(action('add-open').disabled).toBe(false);
+    await logout();
+});
+
+test('при просмотре ученика доступны все разделы, а переписка и изменение профиля закрыты', async () => {
+    const viewed = { ...pupil, viewAs: { teacherName: 'Учитель' } };
+    jest.spyOn(globalThis, 'fetch').mockImplementation(async (path) => Response.json(
+        String(path).startsWith('/api/me/cabinet') ? studentCabinet : { user: viewed }
+    ));
+    await login(pupil.login, 'password');
+    await openStudentCabinet({ openQuest: jest.fn() });
+    expect(by('[data-cab-exit-view]')).not.toBeNull();
+    expect(by<HTMLButtonElement>('[data-inbox-open]').disabled).toBe(true);
+    for (const tab of ['missions', 'awards', 'profile']) {
+        by(`[data-cab-tab="${tab}"]`).click();
+        expect(by(`[data-cab-tab="${tab}"]`).getAttribute('aria-selected')).toBe('true');
+    }
+    expect(by<HTMLInputElement>('[data-cab-name] input').disabled).toBe(true);
+    expect(by<HTMLButtonElement>('[data-cab-password] button').disabled).toBe(true);
+    expect(by('[data-cab-logout]')).toBeNull();
+    await logout();
+    expect(by('.cab-overlay')).toBeNull();
 });
 
 test('при смене класса выбор сбрасывается, «Без класса» нужно выбрать явно', async () => {

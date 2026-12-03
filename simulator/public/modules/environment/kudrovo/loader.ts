@@ -1,34 +1,45 @@
 import type { Group } from 'three';
 import type { Plan } from './plan.js';
-import { REVISION } from './plan.js';
 
 let factory: (() => Group) | undefined;
 let pending: Promise<void> | undefined;
+let publishedSnapshot: string | undefined;
 
-export function prepareKudrovo(revision = REVISION) {
-    if (revision !== REVISION) return Promise.reject(new Error('Версия карты Кудрова недоступна'));
+export function isKudrovoSnapshot(value: unknown): value is string {
+    if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(value)) return false;
+    const time = Date.parse(value);
+    return Number.isFinite(time) && new Date(time).toISOString() === value.replace('Z', '.000Z');
+}
+
+export function prepareKudrovo(revision?: string) {
     if (!pending)
         pending = Promise.all([
             import('./scene.js'),
             fetch(new URL('../../../assets/maps/kudrovo/kudrovo-plan.json', import.meta.url)).then(async (res) => {
                 if (!res.ok) throw new Error('Не удалось загрузить карту Кудрова');
                 const p: Plan = await res.json();
-                if (p.version !== 1 || p.snapshot !== revision || !p.extent.length || !p.buildings.length)
+                if (p?.version !== 1 || !isKudrovoSnapshot(p.snapshot) || !p.extent?.length || !p.buildings?.length)
                     throw new Error('Неверная версия плана Кудрова');
                 return p;
             })
         ])
             .then(([module, plan]) => {
                 factory = () => module.createKudrovo(plan);
+                publishedSnapshot = plan.snapshot;
             })
             .catch((e) => {
                 pending = undefined;
                 throw e;
             });
-    return pending;
+    return pending.then(() => {
+        if (!isKudrovoPrepared(revision)) throw new Error('Версия карты Кудрова недоступна');
+    });
 }
-export function isKudrovoPrepared() {
-    return factory !== undefined;
+export function isKudrovoPrepared(revision?: string) {
+    // Scene coordinates are relative to the fixed START. Older snapshots can
+    // use the current plan in place, keeping object and drone coordinates.
+    return publishedSnapshot !== undefined &&
+        (revision === undefined || (isKudrovoSnapshot(revision) && revision <= publishedSnapshot));
 }
 export function createPreparedKudrovo() {
     return factory?.();

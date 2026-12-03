@@ -20,9 +20,8 @@ function definitionsOf(gen: Blockly.CodeGenerator): Record<string, string> {
 // возвращает пустые байты, когда камера ни к чему не подключена — тогда
 // ученик видит ошибку в СВОЁМ коде, а не молча пустой файл. Сам снимок
 // сохраняет мост (pioneer-js-bridge-camera.ts, downloadDroneCameraPhoto):
-// в браузере у ученика нет файловой системы, а cv2.imwrite из того же примера
-// в симуляторе — заглушка (pioneer-sdk-cv-prelude.ts). `import js` — цена
-// этого: на реальном дроне вместо него была бы строка с cv2.imwrite.
+// он скачивает снимок в папку загрузок браузера. cv2.imwrite сохраняет файл
+// в файловой системе, доступной программе Python.
 function ensurePythonCameraHelper(gen: Blockly.CodeGenerator): void {
     const definitions = definitionsOf(gen);
     if (definitions.pioneer_camera_helper) return;

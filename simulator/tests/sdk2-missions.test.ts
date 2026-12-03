@@ -94,6 +94,31 @@ describe('структура трека sdk2', () => {
     });
 });
 
+test.each([
+    ['GPS: (1, 2, 3)', { gps: null }, false],
+    ['GPS: нет данных', null, false],
+    ['GPS: нет данных', { gps: [59.9022018, 30.5012345, 0] as const }, false],
+    ['GPS: (59.9022018, 30.5012345, 0)', { gps: [59.9022018, 30.5012345, 9] as const }, false],
+    ['GPS: нет данных', { gps: null }, true],
+    ['GPS: (59.9022018, 30.5012345, 9.0)', { gps: [59.9022018, 30.5012345, 9] as const }, true]
+] as const)('sdk2-nav сверяет вывод %s с показанием %j', (text, reading, solved) => {
+    const evaluation = gradeSdk2Mission('sdk2-nav', [{
+        elapsedMs: 2000,
+        snapshot: { pos: { x: 0, y: 0, z: 0 }, fsmState: 'IDLE', flightMode: 'AUTO', leds: [],
+            pointReachedFlag: false, recentApiCalls: [], fsmTransitions: [] }
+    }], [
+        { kind: 'param-read', paramSource: 'sdk2', text: 'get_nav_system', value: 1, time: 0 },
+        { kind: 'print', text: 'Навигация: LPS', time: 0 },
+        { kind: 'print', text: 'LPS: OK', time: 0 },
+        ...(reading ? [{ kind: 'gps-position' as const, gps: reading.gps, time: 0 }] : []),
+        { kind: 'print', text, time: 1 },
+        { kind: 'print', text: 'Опыт завершён', time: 2 }
+    ]);
+    expect(evaluation.diagnostics.filter(({ kind }) => kind === 'error').map(({ title }) => title))
+        .toEqual(solved ? [] : ['Результат чтения GPS не подтверждён']);
+    expect(evaluation.solved).toBe(solved);
+});
+
 describe('эталонные решения sdk2 в рантайме симулятора', () => {
     test.each(SDK2_MISSIONS.map((mission) => [mission.id, mission] as const))('%s: решение проходит, шаблон нет', (id, mission) => {
         // Проверяем сразу оба случая в одном тесте: решение — зачёт, заготовка с пропусками — нет.

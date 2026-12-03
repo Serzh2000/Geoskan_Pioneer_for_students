@@ -3,12 +3,12 @@
  * комментариями учителя, достижения и профиль. Данные приходят одним запросом (/api/me/cabinet); код попыток — по требованию.
  */
 import {
-    ACCOUNT_TRACKS, ApiError, cabinetApi, changePassword, getUser, isSessionExpired, logout, onSessionExpired, replaceUser, trackEvent,
+    ACCOUNT_TRACKS, ApiError, cabinetApi, changePassword, exitStudentView, getUser, isSessionExpired, logout, onSessionExpired, onUserChange, replaceUser, trackEvent,
     type AccountTrack, type AttemptRecord, type CabinetData
 } from './account.js';
 import { openAccountPanel } from './account-ui.js';
 import { renderMedal, renderRankBadge, rankFor } from './achievement-art.js';
-import { ago, completedChapters, computeAchievements, esc, experiencePoints, fmtDate, fmtDateTime, groupTheme, ICON, initials, plural, renderCalendar, TRACK_LABELS, trapFocus } from './cabinet-kit.js';
+import { ago, completedChapters, computeAchievements, esc, experiencePoints, fmtDate, fmtDateTime, groupTheme, ICON, inboxButton, initials, plural, renderCalendar, TRACK_LABELS, trapFocus } from './cabinet-kit.js';
 import { firstOpenQuest, questGroups, questStatus, type Quest } from './quests.js';
 import { createQuestCache, trackTotals } from './tracks.js';
 
@@ -42,6 +42,7 @@ const TABS: Array<{ id: Tab; label: string; icon: string }> = [
 let root: HTMLElement | null = null;
 let release: (() => void) | null = null;
 let stopWatchingSession: (() => void) | null = null;
+let stopWatchingAccount: (() => void) | null = null;
 let hooks: Hooks = { openQuest: () => undefined };
 let data: CabinetData | null = null;
 let failure: { message: string; expired: boolean } | null = null;
@@ -262,7 +263,7 @@ function renderAwards(cab: CabinetData): string {
     const earned = list.filter((item) => item.earned);
     const fresh = new Set(earned.filter((item) => !seen.has(item.id)).map((item) => item.id));
     // Награды показаны: в следующий раз они уже не «новые».
-    window.setTimeout(() => rememberAwards(cab.user.id, earned.map((item) => item.id)), 1500);
+    if (!getUser()?.viewAs) window.setTimeout(() => rememberAwards(cab.user.id, earned.map((item) => item.id)), 1500);
     const card = (item: (typeof list)[number]) => `<li class="cab-medal${item.earned ? ' is-earned' : ''}${fresh.has(item.id) ? ' is-new' : ''}">
         <div class="cab-medal__art">${renderMedal({ tier: item.tier, glyph: item.glyph, earned: item.earned, fraction: item.fraction, label: `${item.title}${item.earned ? ': получено' : `: ${item.progress}`}`, size: 144 })}</div>
         <strong>${esc(item.title)}</strong><p class="cab-muted">${esc(item.text)}</p>
@@ -326,7 +327,7 @@ function renderProfile(cab: CabinetData): string {
             <li><span class="cab-privacy__icon">${PROFILE_ICON.clock}</span><strong>Вход на два часа</strong><p>Вход действует два часа после последнего действия. Если он закончится, всё пройденное уже сохранено на сервере.</p></li>
         </ul>
     </section>
-    <div class="cab-actions"><button type="button" class="cab-btn cab-btn--ghost cab-btn--logout" data-cab-logout>${PROFILE_ICON.exit}<span>Выйти из аккаунта</span></button></div>`;
+    ${getUser()?.viewAs ? '' : `<div class="cab-actions"><button type="button" class="cab-btn cab-btn--ghost cab-btn--logout" data-cab-logout>${PROFILE_ICON.exit}<span>Выйти из аккаунта</span></button></div>`}`;
 }
 
 /* ---------- Каркас ---------- */
@@ -357,7 +358,7 @@ function render(): void {
         <div class="cab-shell" role="dialog" aria-modal="true" aria-labelledby="cab-title">
             <header class="cab-top">
                 <h2 id="cab-title">Мой кабинет</h2>
-                <button type="button" class="cab-btn cab-btn--ghost cab-btn--icon" data-cab-close aria-label="Закрыть кабинет">${ICON.close}</button>
+                <div class="cab-actions">${inboxButton()}<button type="button" class="cab-btn cab-btn--ghost cab-btn--icon" data-cab-close aria-label="Закрыть кабинет">${ICON.close}</button></div>
             </header>
             <div class="cab-layout">
                 <aside class="cab-side">
@@ -369,18 +370,23 @@ function render(): void {
                     <nav class="cab-nav" role="tablist" aria-label="Разделы кабинета" aria-orientation="vertical">${TABS.map((item) => `<button type="button" role="tab" class="cab-nav__btn${tab === item.id ? ' is-active' : ''}" aria-selected="${tab === item.id}" data-cab-tab="${item.id}">${item.icon}<span>${item.label}</span></button>`).join('')}</nav>
                 </aside>
                 <main class="cab-main" id="cab-main" tabindex="-1">
-                    ${cab?.user.mustChangePassword ? `<div class="cab-notice cab-notice--warn" role="status">${ICON.key}<span>Учитель выдал вам временный пароль. Придумайте свой в разделе «Профиль».</span><button type="button" class="cab-link" data-cab-tab="profile">Сменить</button></div>` : ''}
+                    ${user?.viewAs ? `<div class="cab-notice" role="status"><span>Кабинет ученика · ${esc(name)} · только просмотр</span><button type="button" class="cab-link" data-cab-exit-view>Вернуться к себе</button></div>` : ''}
+                    ${cab?.user.mustChangePassword && !user?.viewAs ? `<div class="cab-notice cab-notice--warn" role="status">${ICON.key}<span>Учитель выдал вам временный пароль. Придумайте свой в разделе «Профиль».</span><button type="button" class="cab-link" data-cab-tab="profile">Сменить</button></div>` : ''}
                     ${body}
                 </main>
             </div>
         </div>`;
     wire();
+    if (user?.viewAs) root.querySelectorAll<HTMLInputElement>('form input, form button').forEach(control => { control.disabled = true; });
 }
 
 function wire(): void {
     if (!root) return;
     const on = (selector: string, handler: (node: HTMLElement, event: Event) => void) => root!.querySelectorAll<HTMLElement>(selector).forEach((node) => node.addEventListener('click', (event) => handler(node, event)));
     on('[data-cab-close]', closeStudentCabinet);
+    on('[data-cab-exit-view]', () => {
+        void exitStudentView().catch((error: Error) => { failure = { expired: false, message: error.message }; render(); });
+    });
     on('[data-cab-retry]', () => { void load(); });
     on('[data-cab-login]', () => {
         const resume = hooks;
@@ -419,6 +425,7 @@ function wire(): void {
 
     root.querySelector<HTMLFormElement>('[data-cab-name]')?.addEventListener('submit', (event) => {
         event.preventDefault();
+        if (getUser()?.viewAs) return;
         const fullName = String(new FormData(event.target as HTMLFormElement).get('fullName') ?? '');
         void cabinetApi.rename(fullName).then((user) => {
             replaceUser(user);
@@ -428,6 +435,7 @@ function wire(): void {
     });
     root.querySelector<HTMLFormElement>('[data-cab-password]')?.addEventListener('submit', (event) => {
         event.preventDefault();
+        if (getUser()?.viewAs) return;
         const values = Object.fromEntries(new FormData(event.target as HTMLFormElement).entries()) as Record<string, string>;
         void changePassword(values.current, values.password, values.passwordRepeat).then(() => {
             if (data) data.user = { ...data.user, mustChangePassword: false };
@@ -458,6 +466,8 @@ async function load(): Promise<void> {
 }
 
 export function closeStudentCabinet(): void {
+    stopWatchingAccount?.();
+    stopWatchingAccount = null;
     stopWatchingSession?.();
     stopWatchingSession = null;
     release?.();
@@ -468,6 +478,7 @@ export function closeStudentCabinet(): void {
 
 export async function openStudentCabinet(next: Hooks): Promise<void> {
     closeStudentCabinet();
+    stopWatchingAccount = onUserChange(closeStudentCabinet);
     hooks = next;
     tab = 'overview';
     openedGroup = null;
@@ -498,6 +509,7 @@ export async function openStudentCabinet(next: Hooks): Promise<void> {
  * ещё не открывали, всё полученное раньше считается известным, и всплывает только то, что пришло этим зачётом.
  */
 export async function announceAwards(host: HTMLElement): Promise<void> {
+    if (getUser()?.viewAs) return;
     let cab: CabinetData;
     try { cab = await cabinetApi.get(); } catch { return; }
     const list = medalList(cab);

@@ -261,11 +261,11 @@ export const pythonSdk2ApiDocs: Record<string, ApiDoc> = {
         'get_mag()'
     ]),
     'Pioneer.get_optical_data': method([
-        'Оптический поток (flow_x, flow_y) и дальность до поверхности, м.',
+        'Оптический поток (flow_x, flow_y) и дальность в оптическом отсчёте. При нулевом качестве потока дальность недоступна. Отдельный дальномер может продолжать выдавать показания.',
         'pioneer.get_optical_data() -> (flow_x, flow_y, range)',
         'нет',
-        'кортеж или None',
-        'fx, fy, h = pioneer.get_optical_data()',
+        'кортеж (flow_x, flow_y, range), где range — число метров или None',
+        'fx, fy, h = pioneer.get_optical_data()\nif h is not None:\n    print(h)',
         'get_optical_data()'
     ]),
     'Pioneer.get_motors_rpm': method([
@@ -388,7 +388,7 @@ export const pythonSdk2ApiDocs: Record<string, ApiDoc> = {
         'latitude, longitude — градусы. altitude — метры над уровнем моря в API SDK2. На карте Кудрово используется учебная отметка начала 0 м. yaw — градусы.',
         'True, если команда отправлена, иначе False',
         'pioneer.go_to_global_point(59.902201814, 30.501234518, 6, 0)',
-        'go_to_global_point(latitude=${1:55.0}, longitude=${2:37.0}, altitude=${3:100}, yaw=${4:0})',
+        'go_to_global_point(latitude=${1:59.902201814}, longitude=${2:30.501234518}, altitude=${3:6}, yaw=${4:0})',
         ['gps', 'глобальная точка', 'широта', 'долгота']
     ]),
     'Pioneer.go_to_global_point_relative': method([

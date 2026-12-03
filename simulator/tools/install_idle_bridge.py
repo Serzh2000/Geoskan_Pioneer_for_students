@@ -54,9 +54,9 @@ def install() -> None:
     verify_installation()
     print("Restart Python IDLE after installation.")
     print()
-    print("Симулятор на другом компьютере/сервере: укажите его адрес как ip, например")
-    print("    Pioneer(ip='https://simulator.sakoryagin.ru', mavlink_port=8001)")
-    print("    Camera(ip='https://simulator.sakoryagin.ru', port=18001)")
+    print("Запустите симулятор на этом компьютере. Для npm start укажите адрес локального API:")
+    print("    Pioneer(ip='http://127.0.0.1:3010', mavlink_port=8001)")
+    print("    Camera(ip='http://127.0.0.1:3010', port=18001)")
     print("и нажмите «Разрешить внешние команды» у дрона в открытом симуляторе.")
     print("Обычный IP (192.168.4.1) без запущенного рядом симулятора - настоящий дрон.")
 

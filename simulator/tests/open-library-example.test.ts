@@ -52,6 +52,14 @@ afterEach(() => {
 
 const response = (content: unknown) => ({ ok: true, json: async () => ({ content }) } as Response);
 
+test('opens an attached Python program as text without fetching a library or preparing its runtime', async () => {
+    const content = 'print("из переписки")';
+    await openLibraryExample('program.py', 'python', 'pioneer-basic', undefined, { content });
+    expect(fetchExample).not.toHaveBeenCalled();
+    expect(prepareBrowserPythonProgram).not.toHaveBeenCalled();
+    expect(setEditorValue).toHaveBeenCalledWith(content);
+});
+
 test('uses the exact bundled examples and skips matching switches', async () => {
     const model = jest.fn();
     const language = jest.fn();
@@ -147,6 +155,21 @@ test('opens a Lua-only workspace in Blockly with the required Lua target', async
     await openLibraryExample('08_practice/practice_gnss_fix.json', 'blocks', 'pioneer-basic');
     expect(drones[currentDroneId].model).toBe('pioneer-basic');
     expect(currentScriptLanguage).toBe('lua');
+    expect(blocks).toBe(true);
+    expect(loadMainBlocklyJson).toHaveBeenCalledWith(content, undefined);
+});
+
+test('opens the classic battery workspace with SDK1 when the Python target was using SDK2', async () => {
+    setCurrentScriptLanguage('python');
+    drones[currentDroneId].pythonSdk = 'pioneer_sdk2';
+    const path = '08_practice/practice_ground_battery.json';
+    const content = readFileSync('examples-blocks/' + path, 'utf8');
+    fetchExample.mockResolvedValue(response(content));
+
+    await openLibraryExample(path, 'blocks', 'pioneer-basic');
+
+    expect(currentScriptLanguage).toBe('python');
+    expect(drones[currentDroneId].pythonSdk).toBe('pioneer_sdk');
     expect(blocks).toBe(true);
     expect(loadMainBlocklyJson).toHaveBeenCalledWith(content, undefined);
 });

@@ -208,11 +208,22 @@ pioneer.subscribe(on_event)
             g.basics(false).noArm();
             g.expectParameterPrint('Навигация:', g.parameterEvents('get_nav_system', 'sdk2')[0], 'Систему читает get_nav_system().name.', NAV_SYSTEM_NAMES);
             g.expectText('LPS:', 'OK', 'Статус читает get_nav_status_lps().name.');
-            const gps = g.texts('GPS:');
-            const coordinate = '[+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][+-]?\\d+)?';
-            const tuple = new RegExp(`^\\(\\s*${coordinate}\\s*,\\s*${coordinate}\\s*,\\s*${coordinate}\\s*\\)$`);
-            if (!gps.some((value) => value === 'нет данных' || tuple.test(value))) {
-                g.fail('Нет результата чтения GPS', 'Ожидается сообщение об отсутствии данных или три координаты.', 'Сравните ответ get_global_position_gps() с None через is.');
+            const coordinate = '([+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][+-]?\\d+)?)';
+            const tuple = new RegExp('^\\(\\s*' + [coordinate, coordinate, coordinate].join('\\s*,\\s*') + '\\s*\\)$');
+            let reading: readonly number[] | null | undefined;
+            let matched = false;
+            for (const event of g.events) {
+                if (event.kind === 'gps-position') reading = event.gps;
+                if (event.kind !== 'print' || !event.text?.startsWith('GPS:')) continue;
+                const printed = event.text.slice('GPS:'.length).trim();
+                const values = tuple.exec(printed)?.slice(1).map(Number);
+                const gps = reading;
+                matched = gps === null ? printed === 'нет данных'
+                    : Boolean(gps && values?.every((value, index) => Math.abs(value - gps[index]) <= (index === 2 ? 0.01 : 1e-8)));
+                if (!matched) break;
+            }
+            if (!matched) {
+                g.fail('Результат чтения GPS не подтверждён', 'Вывод должен совпадать с последним полученным показанием ГНСС.', 'Вызовите get_global_position_gps() и выведите полученные координаты или «GPS: нет данных» при ответе None.');
             }
         }
     },

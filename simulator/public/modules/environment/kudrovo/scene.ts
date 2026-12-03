@@ -14,7 +14,7 @@ import { addCourtyards } from './courtyards.js';
 import { addTrees } from './trees.js';
 import { Batches, vertex, shells } from './shells.js';
 import { extent, SpatialGrid, solidMaps, type Rings, type XY, type Solid } from './spatial.js';
-import { createStreetWalkers } from './pedestrians.js';
+import { createStreetPedestrians } from './pedestrians.js';
 import { createStreetTraffic } from './traffic.js';
 import { pedestrianNetwork } from './footpaths.js';
 import { IndexedLandscape } from './tiles.js';
@@ -195,16 +195,24 @@ export function createKudrovo(source: Plan) {
     root.userData.streetFurniture=streetProps(root,plan,grid);
     root.userData.fences=parkingFences(root,plan,grid);
     addShopfronts(root,plan.shops??[]);
-    addLandmarks(root, landmarkStyles);
+    addLandmarks(root, landmarkStyles, plan.snapshot);
     bridgeDecks(root, plan, grid);
     const { households, pavements } = pedestrianNetwork(plan, grid);
     root.userData.pedestrianPaths = { park: households.filter(w => w.park).length, total: households.length,
         pavements: pavements.length, metres: Math.round(pavements.reduce((sum, p) => sum + p.length, 0)) };
-    const updateWalkers = createStreetWalkers(root, households, undefined, pavements);
-    const updateTraffic = createStreetTraffic(root, plan.roads);
+    const walkers = createStreetPedestrians(root, households, undefined, pavements);
+    const traffic = createStreetTraffic(root, plan.roads);
+    root.stepStreetActors = (time, dt, dronePositions) => {
+        walkers.advance(time);
+        traffic.step(dt, dronePositions);
+    };
+    root.streetSolidsNear = (time, x, y, range, output) => {
+        walkers.solidsNear(time, x, y, range, output);
+        traffic.solidsNear(x, y, range, output);
+    };
     root.updateStreetWalkers = (time, eye, tier) => {
-        updateWalkers(time, eye, tier);
-        updateTraffic(time, eye, tier);
+        walkers.render(time, eye, tier);
+        traffic.render(eye, tier);
     };
     const pad = createStyledLandingPad('S', '#2563eb');
     pad.position.z = 0.025;

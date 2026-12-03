@@ -35,12 +35,12 @@ function vehicleUnitOf(node: THREE.Object3D | null): THREE.Object3D | null {
     return null;
 }
 
-export function measureSurfaceBelow(position: { x: number; y: number; z: number }): SurfaceBelow {
+export function measureSurfaceBelow(position: { x: number; y: number; z: number }, maxDistance = Infinity): SurfaceBelow {
     const ground: SurfaceBelow = { range: Math.max(0, position.z), velocity: new THREE.Vector3(), onVehicle: false, object: null };
     if (!envGroup || position.z <= 0) return ground;
 
     raycaster.set(new THREE.Vector3(position.x, position.y, position.z), DOWN);
-    raycaster.far = position.z + 0.05;
+    raycaster.far = Math.min(maxDistance, position.z + 0.05);
     for (const hit of raycaster.intersectObjects(envGroup.children, true)) {
         const mesh = hit.object as THREE.Mesh;
         if (!mesh.isMesh || !mesh.visible) continue;

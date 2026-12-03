@@ -1,8 +1,9 @@
 import { prepareKudrovo } from '../environment/kudrovo/loader.js';
+import { sceneReplacements } from '../environment/index.js';
 import { drones } from '../core/state.js';
 import { log } from '../shared/logging/logger.js';
 import type { UICallbacks } from '../ui/index.js';
-import { applySceneImport, buildSceneExport } from '../ui/scene-manager/scene-io.js';
+import { applySceneImport, buildSceneExport, replaceSceneObjects } from '../ui/scene-manager/scene-io.js';
 import { dronePoseForRestore, parseSceneSession, SCENE_SESSION_KEY, SESSION_VERSION, type DronePose, type SceneSession } from './scene-session-data.js';
 
 /*
@@ -49,7 +50,7 @@ function writeSession(session: SceneSession): void {
     }
 }
 
-export function prepareSavedLandscape(): Promise<void> | undefined {
+function prepareSavedLandscape(): Promise<void> | undefined {
     try {
         const session = parseSceneSession(localStorage.getItem(SCENE_SESSION_KEY));
         const map = session?.objects.find(o => o.sceneType === 'map-kudrovo');
@@ -58,7 +59,7 @@ export function prepareSavedLandscape(): Promise<void> | undefined {
 }
 
 /** Returns the restored object count, or null if there was no saved scene. A saved scene can contain just drone poses. */
-export function restoreSceneSession(callbacks: UICallbacks): number | null {
+function restoreSceneSession(callbacks: UICallbacks): number | null {
     let session: SceneSession | null;
     try {
         session = parseSceneSession(localStorage.getItem(SCENE_SESSION_KEY));
@@ -70,12 +71,17 @@ export function restoreSceneSession(callbacks: UICallbacks): number | null {
 
     let restored = 0;
     if (session.objects.length) {
-        try {
-            restored = applySceneImport(callbacks, { format: 'pioneer-scene', version: 2, objects: session.objects }).added;
-        } catch (error) {
-            log(`Не удалось восстановить объекты сцены: ${(error as Error).message}`, 'warn');
+        const scene = { format: 'pioneer-scene', version: 3, objects: session.objects } as const;
+        if (session.objects.some(entry => entry.sceneType === 'map-kudrovo')) {
+            restored = replaceSceneObjects(callbacks, scene).added;
+        } else {
+            try {
+                restored = applySceneImport(callbacks, scene).added;
+            } catch (error) {
+                log(`Не удалось восстановить объекты сцены: ${(error as Error).message}`, 'warn');
+            }
+            callbacks.sceneManager?.clearSelection();
         }
-        callbacks.sceneManager?.clearSelection();
     }
 
     for (const [id, saved] of Object.entries(session.drones)) {
@@ -93,14 +99,33 @@ export function restoreSceneSession(callbacks: UICallbacks): number | null {
 }
 
 let activeCallbacks: UICallbacks | null = null;
+let awaitingSceneChoice = false;
+
+export async function initializeSceneSession(callbacks: UICallbacks): Promise<number | null | undefined> {
+    let restored: number | null | undefined;
+    try {
+        await prepareSavedLandscape();
+        restored = restoreSceneSession(callbacks);
+    } catch (error) {
+        log(`Не удалось восстановить сцену: ${(error as Error).message}. Сохранённая сцена доступна после перезагрузки.`, 'warn');
+    }
+    awaitingSceneChoice = restored === undefined;
+    sceneReplacements.addEventListener('change', resumeSceneSessionAutosave);
+    startSceneSessionAutosave(callbacks);
+    return restored;
+}
+
+function resumeSceneSessionAutosave(): void {
+    awaitingSceneChoice = false;
+}
 
 /** Writes the scene now. The restart button calls it so the reset pose is what a reload finds. */
 export function saveSceneSessionNow(): void {
-    if (activeCallbacks) writeSession(buildSceneSession(activeCallbacks));
+    if (activeCallbacks && !awaitingSceneChoice) writeSession(buildSceneSession(activeCallbacks));
 }
 
 /** Saves after the student lets go of the mouse or presses a key, every few seconds, and when the page goes away. */
-export function startSceneSessionAutosave(callbacks: UICallbacks): void {
+function startSceneSessionAutosave(callbacks: UICallbacks): void {
     activeCallbacks = callbacks;
     let timer: number | undefined;
     const soon = () => {

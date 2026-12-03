@@ -22,7 +22,7 @@ import {
 } from '../autopilot/fsm.js';
 import { showDronePrintBubble } from '../drone/index.js';
 import { log } from '../shared/logging/logger.js';
-import { beginDisarmedFall, AIRBORNE_ALTITUDE_EPSILON } from '../physics/events.js';
+import { disarmAtCurrentPosition } from '../physics/events.js';
 import { triggerLuaCallback } from '../lua/index.js';
 import { shouldDispatchLuaEvent } from '../lua/mission-guard.js';
 import { runLuaScript, stopLuaScript } from '../lua/runtime.js';
@@ -123,18 +123,7 @@ export function installJsRuntimeAPI() {
     w.pioneer_disarm = (id: string) => {
         if (w.py_is_cancelled(id)) throw new Error('PYTHON_CANCELLED');
         const d = getDroneOrDefault(id);
-        if (d.pos.z > AIRBORNE_ALTITUDE_EPSILON) {
-            beginDisarmedFall(d, id, 'pioneer.disarm() в воздухе');
-        } else {
-            setDroneFsmState(d, 'IDLE');
-            d.pendingLocalPoint = false;
-            d.pendingLocalPointSource = null;
-            d.pendingLocalPointTarget = null;
-            d.pointReachedFlag = false;
-            d.vel = { x: 0, y: 0, z: 0 };
-            d.target_pos = { ...d.pos, z: 0 };
-            d.target_alt = 0;
-        }
+        disarmAtCurrentPosition(d, id, 'pioneer.disarm() в воздухе');
         return true;
     };
 

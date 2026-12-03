@@ -1,6 +1,7 @@
 import { latestMarkerDetections, markersInFrame } from './marker-detection.js';
 import { recordLearningEvent } from '../core/learning-journal.js';
 import { getDroneOrDefault } from './runtime-shared.js';
+import { markerBitMatrix } from '../environment/obstacles/markers/texture.js';
 import { destroyAllCvWindows, drawCvFrame, isCvWindowShowing, openCvWindow, setCvWindowCloseHandler, showCvText, type CvTextOverlay } from './cv-window.js';
 
 let cvKeyboardInstalled = false;
@@ -62,6 +63,7 @@ function renderCvFrameSummary(frame: unknown) {
 
 export function installCvRuntimeAPI(w: any) {
     installCvKeyboardBridge();
+    w.pioneer_cv_marker_bits = (dictionary: string, id: number) => JSON.stringify(markerBitMatrix(dictionary, id));
     // Кнопка «Закрыть» окна - как Esc: cv2.waitKey вернёт 27.
     setCvWindowCloseHandler(() => { lastCvKeyCode = 27; });
     // [[id, [[x, y] x4]], ...] for the last captured frame, one dictionary.

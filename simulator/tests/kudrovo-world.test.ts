@@ -1,12 +1,19 @@
 import * as THREE from 'three';
+import { jest } from '@jest/globals';
 import { readFileSync } from 'node:fs';
 import { createKudrovo } from '../public/modules/environment/kudrovo/scene.js';
-import { REVISION, START, type Plan } from '../public/modules/environment/kudrovo/plan.js';
+import { START, type Plan } from '../public/modules/environment/kudrovo/plan.js';
 import { extent, inside, distanceSquared, solidMaps } from '../public/modules/environment/kudrovo/spatial.js';
-import { parseSceneImport } from '../public/modules/ui/scene-manager/scene-io.js';
+import { parseSceneImport } from '../public/modules/ui/scene-manager/scene-file-format.js';
 import { SpatialGrid, mapCollision, type Solid } from '../public/modules/environment/kudrovo/spatial.js';
 import { IndexedLandscape, floorTiles } from '../public/modules/environment/kudrovo/tiles.js';
 import { roadFinish } from '../public/modules/environment/kudrovo/pavement.js';
+import { obstacleHasCollision } from '../public/modules/physics/collisions.js';
+import type { WorldSolid } from '../public/modules/world/runtime.js';
+
+jest.unstable_mockModule('../public/modules/environment/ground.js', () => ({ createGround() {} }));
+const { updateWorld } = await import('../public/modules/world/runtime.js');
+const env = await import('../public/modules/environment/index.js');
 
 test('footways keep their mapped surfaces and vehicular asphalt keeps its road class', () => {
     expect(roadFinish('asphalt', 'footway', true)[0]).toBe('asphalt');
@@ -89,7 +96,7 @@ test('the full fixed map builds at the origin with four real marker objects and 
     try {
         const root = createKudrovo(plan);
         root.updateMatrixWorld(true);
-        expect(root.userData.mapVersion).toBe(REVISION);
+        expect(root.userData.mapVersion).toBe(plan.snapshot);
         expect(root.children.filter((c) => c.userData.markerKind).map((c) => Number(c.userData.value))).toEqual([
             10, 11, 12, 13
         ]);
@@ -129,6 +136,36 @@ test('the full fixed map builds at the origin with four real marker objects and 
             return root.children.some(child => child.userData.person && child.visible);
         });
         expect(populated).toBe(true);
+        env.setupEnvironment(new THREE.Scene());
+        env.envGroup.add(root);
+        const walker = root.children.find(child => child.userData.person && child.visible)!;
+        const walkerPosition = walker.position.clone().setZ(.8);
+        root.updateStreetWalkers!(0, new THREE.Vector3(0, 0, 2000));
+        expect(root.children.some(child => child.userData.person && child.visible)).toBe(false);
+        expect(mapCollision(root, grid, [walkerPosition], .22, null)).toBe(false);
+        expect(obstacleHasCollision(root, [walkerPosition])).toBe(true);
+        const firstCar = () => {
+            const solids: WorldSolid[] = [];
+            root.streetSolidsNear!(0, 0, 0, 5000, solids);
+            return solids.find(solid => !solid.round)!;
+        };
+        const car = firstCar();
+        const carPosition = new THREE.Vector3(car.x, car.y, .8);
+        expect(mapCollision(root, grid, [carPosition], .22, null)).toBe(false);
+        expect(obstacleHasCollision(root, [carPosition])).toBe(true);
+        updateWorld(.1);
+        expect(firstCar()).not.toMatchObject({ x: car.x, y: car.y });
+
+        root.position.set(1700, -1800, 4);
+        root.rotation.z = .7;
+        root.scale.setScalar(1.5);
+        const transformedWalker = root.localToWorld(walkerPosition.clone());
+        expect(mapCollision(root, grid, [transformedWalker], .22, null)).toBe(false);
+        expect(obstacleHasCollision(root, [transformedWalker])).toBe(true);
+        root.position.set(0, 0, 0);
+        root.rotation.z = 0;
+        root.scale.setScalar(1);
+        root.updateMatrixWorld(true);
         for (let time = 0; time <= 100; time += 2) {
             root.updateStreetWalkers!(time, eye);
             for (const person of root.children.filter(child => child.userData.person && child.visible)) {
@@ -155,7 +192,7 @@ test('the full fixed map builds at the origin with four real marker objects and 
         const data = {
             format: 'pioneer-scene',
             version: 3,
-            objects: [{ sceneType: 'map-kudrovo', mapVersion: REVISION }]
+            objects: [{ sceneType: 'map-kudrovo', mapVersion: plan.snapshot }]
         };
         expect(parseSceneImport(JSON.stringify(data)).objects).toEqual(data.objects);
         expect(() =>

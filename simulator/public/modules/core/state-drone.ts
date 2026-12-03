@@ -14,8 +14,6 @@ const BATTERY_FULL_VOLTAGE = 8.4;
 
 export function createDefaultPioneerConnectionSettings(): PioneerConnectionSettings {
     return {
-        executionTarget: 'browser',
-        simulator: false,
         allowExternalBridge: false,
         name: 'pioneer',
         ip: '192.168.4.1',
@@ -23,10 +21,7 @@ export function createDefaultPioneerConnectionSettings(): PioneerConnectionSetti
         cameraPort: 18001,
         connectionMethod: 'udpout',
         device: '/dev/serial0',
-        baud: 115200,
-        logger: true,
-        logConnection: true,
-        pythonExecutable: 'python'
+        baud: 115200
     };
 }
 
@@ -81,7 +76,7 @@ export function createDroneRecord(
         fsmState: 'IDLE',
         flightMode: 'AUTO',
         rcChannels: [1500, 1500, 1000, 1500, 1000, 1000, 1000, 1000],
-        previousRcArmActive: null,
+        rcArmSwitch: null,
         rcRearmBlocked: false,
         magnetGripper: {
             active: false,
@@ -146,7 +141,7 @@ export function resetDroneRuntimeState(drone: DroneState) {
     drone.timers = [];
     drone.leds = Array.from({ length: 29 }, () => ({ r: 0, g: 0, b: 0, w: 0 }));
     drone.rcChannels = [1500, 1500, 1000, 1500, 1000, 1000, 1000, 1000];
-    drone.previousRcArmActive = null;
+    drone.rcArmSwitch = null;
     drone.rcRearmBlocked = false;
     drone.magnetGripper.active = false;
     drone.magnetGripper.attachedObjectId = null;

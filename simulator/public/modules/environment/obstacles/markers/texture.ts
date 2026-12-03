@@ -22,6 +22,13 @@ function bytesToBitMatrix(bytes: number[], markerSize: number) {
     return matrix;
 }
 
+export function markerBitMatrix(dictionaryId: string, markerId: number) {
+    if (!Object.hasOwn(MARKER_DICTIONARIES, dictionaryId)) return null;
+    const definition = MARKER_DICTIONARIES[dictionaryId as MarkerDictionaryId];
+    const bytes = definition.firstRotationBytes[markerId];
+    return bytes ? bytesToBitMatrix(bytes, definition.markerSize) : null;
+}
+
 function getMarkerMatrix(kind: MarkerKind, dictionaryId: MarkerDictionaryId, value: string) {
     const definition = MARKER_DICTIONARIES[dictionaryId];
     const markerId = parseMarkerId(normalizeMarkerValue(kind, dictionaryId, value));

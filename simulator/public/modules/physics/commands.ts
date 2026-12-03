@@ -3,15 +3,11 @@ import {
     enterLandingProcess,
     enterPreflight,
     enterTakeoffProcess,
-    setDroneFsmState,
     withCommandSource
 } from '../autopilot/fsm.js';
 import { triggerLuaCallback } from '../lua/index.js';
 import { shouldDispatchLuaEvent } from '../lua/mission-guard.js';
-import {
-    AIRBORNE_ALTITUDE_EPSILON,
-    beginDisarmedFall
-} from './events.js';
+import { disarmAtCurrentPosition } from './events.js';
 
 export type CommandQueueResult = 'continue';
 
@@ -37,18 +33,7 @@ export function processCommandQueue(simState: DroneState, id: string): CommandQu
         }
 
         if (next.commandId === 5) {
-            if (simState.pos.z > AIRBORNE_ALTITUDE_EPSILON) {
-                beginDisarmedFall(simState, id, 'DISARM в воздухе: двигатели отключены, начинается свободное падение.');
-            } else {
-                setDroneFsmState(simState, 'IDLE');
-                simState.pendingLocalPoint = false;
-                simState.pendingLocalPointSource = null;
-                simState.pendingLocalPointTarget = null;
-                simState.pointReachedFlag = false;
-                simState.vel = { x: 0, y: 0, z: 0 };
-                simState.target_pos = { ...simState.pos, z: 0 };
-                simState.target_alt = 0;
-            }
+            disarmAtCurrentPosition(simState, id, 'DISARM в воздухе: двигатели отключены, начинается свободное падение.');
         }
     });
 

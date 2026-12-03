@@ -13,11 +13,13 @@ import { findPython } from './helpers/python-sdk-harness.js';
 const python = findPython();
 const hasNumpy = python ? spawnSync(python, ['-c', 'import numpy'], { encoding: 'utf8' }).status === 0 : false;
 const pythonTest = hasNumpy ? test : test.skip;
+const imageTest = hasNumpy && spawnSync(python!, ['-c', 'import PIL']).status === 0 ? test : test.skip;
 
 const HEADER = `
 import sys, types, json, math
 js = types.ModuleType('js'); sys.modules['js'] = js
 js.pioneer_cv_detect_markers = lambda *a: []
+js.pioneer_cv_marker_bits = lambda *a: json.dumps([[1, 0], [0, 1]])
 js.pioneer_cv_annotation = lambda *a, **k: None
 exec(compile(open(sys.argv[1], encoding='utf-8').read(), 'prelude', 'exec'))
 import numpy as np
@@ -32,7 +34,7 @@ function run(scenario: string): any {
         fs.writeFileSync(path.join(dir, 'prelude.py'), PIONEER_CV_PRELUDE, 'utf8');
         fs.writeFileSync(path.join(dir, 'scenario.py'), HEADER + scenario, 'utf8');
         const result = spawnSync(python!, [path.join(dir, 'scenario.py'), path.join(dir, 'prelude.py')], {
-            encoding: 'utf8', timeout: 60_000, env: { ...process.env, PYTHONIOENCODING: 'utf-8' }
+            cwd: dir, encoding: 'utf8', timeout: 60_000, env: { ...process.env, PYTHONIOENCODING: 'utf-8' }
         });
         if (result.status !== 0) throw new Error(`Python завершился с ошибкой:\n${result.stdout}\n${result.stderr}`);
         const line = result.stdout.split(/\r?\n/).filter((item) => item.startsWith('@@')).pop();
@@ -41,6 +43,27 @@ function run(scenario: string): any {
         fs.rmSync(dir, { recursive: true, force: true });
     }
 }
+
+imageTest('writes a real PNG and decodes its BGR pixels from a file and a buffer', () => {
+    const got = run(`
+frame = np.array([[[0, 40, 255], [128, 200, 30]]], dtype=np.uint8)
+assert cv2.imwrite('sample.png', frame)
+raw = open('sample.png', 'rb').read()
+assert raw[:8] == bytes([137, 80, 78, 71, 13, 10, 26, 10])
+out([cv2.imread('sample.png'), cv2.imdecode(np.frombuffer(raw, np.uint8)), cv2.imread('missing.png')])`);
+    const pixels = [[[0, 40, 255], [128, 200, 30]]];
+    expect(got).toEqual([pixels, pixels, null]);
+});
+
+pythonTest('expands marker bits with a black border and preserves the corners when adding a quiet zone', () => {
+    const got = run(`
+marker = cv2.aruco.generateImageMarker(cv2.aruco.DICT_4X4_50, 0, 8)
+padded = cv2.copyMakeBorder(marker, 1, 1, 1, 1, cv2.BORDER_CONSTANT, value=255)
+out([marker[::2, ::2], padded.shape, padded[0, 0], padded[1, 1]])`);
+    expect(got).toEqual([
+        [[0, 0, 0, 0], [0, 255, 0, 0], [0, 0, 255, 0], [0, 0, 0, 0]], [10, 10], 255, 0
+    ]);
+});
 
 describe('cv2: цвет и маски', () => {
     pythonTest('cvtColor BGR->HSV даёт эталонные значения OpenCV (H в 0..179)', () => {

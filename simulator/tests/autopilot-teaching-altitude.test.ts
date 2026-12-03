@@ -44,6 +44,9 @@ beforeEach(() => {
     altitudeSource.mockClear();
     longFlight.mockClear();
     environment.setupEnvironment(new THREE.Scene());
+    const exercise = new THREE.Group();
+    exercise.userData.teachingRangefinderLoss = true;
+    environment.envGroup.add(exercise);
     syncAutopilotRuntimeFromValues({ Copter_pos_vUp: 1.1, Copter_pos_vDown: 0.8 });
     onMissionNotices({
         scriptFailure: jest.fn(), missionGamepadOverride: jest.fn(), missingCallbackMission: jest.fn(),
@@ -61,6 +64,7 @@ test('a high waypoint without a sensor call warns, loses altitude, then resumes 
     syncAutopilotRuntimeFromValues({});
     expect(applyGoToLocalPointRequest(drone, { x: 0, y: 0, z: 100 })).toBe(true);
     expect(altitudeSource).toHaveBeenCalledTimes(1);
+    expect(altitudeSource).toHaveBeenCalledWith(drone.name, drone.model, true);
     expect(longFlight).toHaveBeenCalledTimes(1);
     let peak = drone.pos.z;
     for (let second = 0; second < 9; second++) {
@@ -76,6 +80,23 @@ test('a high waypoint without a sensor call warns, loses altitude, then resumes 
     expect(altitudeSource).toHaveBeenCalledTimes(1);
     markAltitudeObservation(drone, 'barometer');
     step(12);
+    expect(drone.pos.z).toBeCloseTo(7, 1);
+    expect(drone.fsmState).toBe('FLYING_HOVER');
+});
+
+test('free flight warns once above the laser range and reaches its waypoint without the exercise failure', () => {
+    environment.envGroup.children.find(scene => scene.userData.teachingRangefinderLoss)!.visible = false;
+    const drone = hovering(1);
+    const waypoint = { x: 0, y: 0, z: 4 };
+    expect(applyGoToLocalPointRequest(drone, waypoint)).toBe(true);
+    expect(altitudeSource).not.toHaveBeenCalled();
+    for (const height of [4.1, 7]) {
+        beginEventCallbackPhase(drone);
+        expect(applyGoToLocalPointRequest(drone, { ...waypoint, z: height })).toBe(true);
+    }
+    expect(altitudeSource).toHaveBeenCalledTimes(1);
+    expect(altitudeSource).toHaveBeenCalledWith(drone.name, drone.model, false);
+    step(16);
     expect(drone.pos.z).toBeCloseTo(7, 1);
     expect(drone.fsmState).toBe('FLYING_HOVER');
 });

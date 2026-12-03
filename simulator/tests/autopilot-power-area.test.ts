@@ -12,12 +12,18 @@ const { ros2StateOf } = await import('../public/modules/python/pioneer-ros2-brid
 const { readMotorRpm } = await import('../public/modules/physics/motors.js');
 const dt = 1 / 60;
 
-function pair(key: string, a: number, b: number, common: Record<string, number> = {}) {
+function preflightPair(key: string, a: number, b: number, common: Record<string, number>) {
     syncAutopilotRuntimeFromValues(common);
     return [a, b].map((value, i) => {
         const drone = createDroneState('pair-' + i, 'Pioneer', 20, -10, 0);
         expect(setDroneAutopilotParameter(drone.id, key, value)).toBe(true);
         expect(enterPreflight(drone)).toBe(true);
+        return drone;
+    });
+}
+
+function pair(key: string, a: number, b: number, common: Record<string, number> = {}) {
+    return preflightPair(key, a, b, common).map(drone => {
         expect(enterTakeoffProcess(drone)).toBe(true);
         drone.pos.z = 5;
         drone.target_pos = { ...drone.pos };
@@ -79,20 +85,36 @@ test('Flight_com_engineMaxT lands the hotter-than-limit drone after sustained mo
     expect(normal.fsmState).toBe('FLYING_HOVER');
 });
 
-test('Copter_minPwm raises the measured minimum RPM and can trip the same RPM protection', () => {
-    const [normal, highFloor] = pair('Copter_minPwm', 0.12, 0.95, { Copter_stallRpm: 15500 });
+test('Copter_minPwm raises the measured minimum RPM when both profiles can take off', () => {
+    const [normal, highFloor] = pair('Copter_minPwm', 0.12, 0.95, { Copter_stallRpm: 20000 });
     expect(Math.min(...readMotorRpm(highFloor))).toBeGreaterThan(Math.max(...readMotorRpm(normal)));
+    expect(Math.min(...readMotorRpm(highFloor))).toBeGreaterThan(15500);
     step(2);
     expect(normal.fsmState).toBe('FLYING_HOVER');
-    expect(highFloor.status).toBe('DISARMED_FALL');
+    expect(highFloor.fsmState).toBe('FLYING_HOVER');
 });
 
-test('Copter_useStallGuard toggles motor cutoff for the same excessive RPM', () => {
-    const [off, on] = pair('Copter_useStallGuard', 0, 1, { Copter_stallRpm: 10000 });
-    step(3);
+test('the same stall threshold admits normal PWM and rejects an excessive PWM floor before liftoff', () => {
+    const [normal, highFloor] = preflightPair('Copter_minPwm', 0.12, 0.95, { Copter_stallRpm: 15500 });
+    expect(enterTakeoffProcess(normal)).toBe(true);
+    expect(enterTakeoffProcess(highFloor)).toBe(false);
+    step(60);
+    expect(normal.pos.z).toBeGreaterThan(0);
+    expect(highFloor.pos.z).toBe(0);
+});
+
+test('Copter_useStallGuard toggles motor cutoff for the same climb above the hover RPM', () => {
+    const threshold = 12200;
+    const [off, on] = pair('Copter_useStallGuard', 0, 1, { Copter_stallRpm: threshold, Copter_pos_vUp: 2 });
+    for (const drone of [off, on]) {
+        expect(Math.max(...readMotorRpm(drone))).toBeLessThan(threshold);
+        expect(applyGoToLocalPointRequest(drone, { ...drone.pos, z: 9 })).toBe(true);
+    }
+    for (let frame = 0; frame < 120 && on.status !== 'DISARMED_FALL'; frame++) step(1);
+    expect(Math.max(...readMotorRpm(off))).toBeGreaterThan(threshold);
     expect(on.status).toBe('DISARMED_FALL');
     expect(on.vel.z).toBeLessThan(off.vel.z);
-    expect(off.fsmState).toBe('FLYING_HOVER');
+    expect(off.fsmState).toBe('FLYING_MOVING');
 });
 
 test.each([

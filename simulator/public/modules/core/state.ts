@@ -10,7 +10,6 @@ export type {
     LuaDiagnosticLevel,
     LuaDiagnosticsState,
     PioneerConnectionMethod,
-    PythonExecutionTarget,
     ScriptLanguage,
     TickFlightCommand,
     TickCommandSignature,
