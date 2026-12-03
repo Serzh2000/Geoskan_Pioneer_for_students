@@ -13,17 +13,57 @@ const staffNote = 'Вопрос для коллег из учительской.
 const filename = 'практика.txt';
 const content = 'Пример для совместного разбора\n';
 const program = 'print("INBOX_PROGRAM_SAMPLE")';
+const waitMs = 60_000;
+
+async function useNativeFocus(page) {
+    // Playwright normally makes every headless page report that it has focus.
+    const session = await page.context().newCDPSession(page);
+    await session.send('Emulation.setFocusEmulationEnabled', { enabled: false });
+}
+
+async function leaveForSiblingTab(page) {
+    // Each isolated account has its own Chromium window. A sibling tab takes
+    // focus away inside that window, even if the two windows are both visible.
+    const sibling = await page.context().newPage();
+    await useNativeFocus(sibling);
+    await sibling.bringToFront();
+    await page.waitForFunction(() => !document.hasFocus(), undefined, { polling: 100 });
+}
 
 async function signIn(browser, origin, login, password) {
+    console.log('[messaging-ui] Restoring session for ' + login);
     const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, acceptDownloads: true });
+    ctx.setDefaultTimeout(waitMs);
     const auth = await ctx.request.post(origin + '/api/auth/login', { data: { login, password } });
     assert.equal(auth.status(), 200, 'Sign-in for ' + login);
+    const { user } = await auth.json();
     await ctx.addInitScript(() => localStorage.setItem('geoskan_onboarding_tour_v3', 'skipped'));
+    const sessionGate = Promise.withResolvers();
     // Do not contact analytics, map services or other external hosts during the test.
-    await ctx.route(/^https?:\/\//, route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
+    await ctx.route(/^https?:\/\//, async route => {
+        const url = new URL(route.request().url());
+        if (url.origin !== origin) return route.abort();
+        if (url.pathname === '/api/auth/me') await sessionGate.promise;
+        return route.continue();
+    });
     const page = await ctx.newPage();
-    await page.goto(origin, { waitUntil: 'domcontentloaded' });
-    await page.locator('#inbox-button').waitFor();
+    await useNativeFocus(page);
+    const [restored, initialCount] = await Promise.all([
+        page.waitForResponse(origin + '/api/auth/me'),
+        page.waitForResponse(origin + '/api/messages/unread'),
+        (async () => {
+            try {
+                await page.goto(origin, { waitUntil: 'commit' });
+                // Cover slow session restoration: let the inbox initialize before the real request proceeds.
+                await page.locator('#message-inbox').waitFor({ state: 'attached' });
+                assert.ok(await page.locator('#inbox-button').isHidden(), 'Inbox should await identity');
+            } finally { sessionGate.resolve(); }
+        })()
+    ]);
+    assert.ok(restored.ok());
+    assert.equal((await restored.json()).user.id, user.id);
+    assert.deepEqual(await initialCount.json(), { unread: 0 });
+    await page.locator('#inbox-button:not([hidden])').waitFor({ state: 'attached' });
     return page;
 }
 
@@ -71,12 +111,20 @@ async function send(page, inbox, text, create, setup) {
 }
 
 async function openUnread(page, text) {
-    await page.bringToFront();
-    await page.reload({ waitUntil: 'domcontentloaded' });
+    console.log('[messaging-ui] Returning to ' + (text === question ? 'teacher' : 'student') + ' tab and waiting for its unread request');
+    await page.evaluate(() => {
+        window.addEventListener('focus', event => {
+            if (event.isTrusted) performance.mark('messaging-test-tab-return');
+        }, { once: true });
+    });
+    const unreadUrl = new URL('/api/messages/unread', page.url()).href;
+    const [unreadResponse] = await Promise.all([page.waitForResponse(unreadUrl), page.bringToFront()]);
+    assert.ok(await page.evaluate(() => document.hasFocus() && performance.getEntriesByName('messaging-test-tab-return').length > 0),
+        'Unread request must follow a native return to the participant tab');
     const launch = page.locator('#inbox-button');
-    const unreadResponse = await page.request.get(new URL('/api/messages/unread', page.url()).href);
+    assert.ok(unreadResponse.ok());
     assert.deepEqual(await unreadResponse.json(), { unread: 1 });
-    await page.waitForFunction(() => document.getElementById('inbox-button')?.getAttribute('aria-label') === 'Сообщения, непрочитанных 1');
+    await page.locator('#inbox-button[aria-label="Сообщения, непрочитанных 1"]').waitFor({ state: 'attached' });
     const rail = page.locator('#rail-toggle-btn');
     if (await rail.getAttribute('aria-expanded') === 'false') {
         await rail.locator('#inbox-rail-count', { hasText: /^1$/ }).waitFor();
@@ -114,17 +162,24 @@ async function run() {
         server = await startServer({ port: 0, host: '127.0.0.1', serveStaticUi: true, packaged: false });
         const { url } = server;
         browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH,
+            args: ['--enable-unsafe-swiftshader', '--use-angle=swiftshader'],
             channel: !process.env.CHROMIUM_PATH && !existsSync(chromium.executablePath()) ? 'chrome' : undefined });
         const student = await signIn(browser, url, 'ui-student', password);
         const teacher = await signIn(browser, url, 'ui-teacher', password);
+        await leaveForSiblingTab(teacher);
 
+        console.log('[messaging-ui] Sending the program and file from the student editor');
         await writeProgram(student);
-        await send(student, await openInbox(student), question, true, async form => {
+        const studentDialog = await openInbox(student);
+        await send(student, studentDialog, question, true, async form => {
             await form.locator('input[type=file]').setInputFiles({ name: filename, mimeType: 'text/plain', buffer: Buffer.from(content) });
             await form.getByRole('button', { name: 'Моя программа' }).click();
             await form.getByRole('button', { name: 'program.lua ×' }).waitFor();
         });
+        await studentDialog.getByRole('button', { name: 'Закрыть', exact: true }).click();
+        await leaveForSiblingTab(student);
         const teachersInbox = await openUnread(teacher, question);
+        console.log('[messaging-ui] Downloading the file and opening the program as the teacher');
         const downloaded = teacher.waitForEvent('download');
         await teachersInbox.getByRole('button', { name: filename, exact: true }).click();
         const file = await downloaded;
@@ -146,11 +201,11 @@ async function run() {
         await teachersInbox.locator('.inbox-row').filter({ hasText: question }).click();
         await send(teacher, teachersInbox, reply, false);
         if (process.env.MESSAGING_SCREENSHOT) await teachersInbox.screenshot({ path: process.env.MESSAGING_SCREENSHOT });
-        await openUnread(student, reply);
+        const studentsInbox = await openUnread(student, reply);
+        await studentsInbox.getByRole('button', { name: 'Закрыть', exact: true }).click();
         const staffId = await send(teacher, teachersInbox, staffNote, true, form => form.locator('select').first().selectOption('staff'));
 
-        await student.reload({ waitUntil: 'domcontentloaded' });
-        const studentsInbox = await openInbox(student);
+        await openInbox(student);
         await studentsInbox.locator('.inbox-row').filter({ hasText: reply }).waitFor();
         assert.equal(await studentsInbox.locator('.inbox-row').count(), 1, 'A staff conversation leaked into the student list');
         const denied = await student.request.get(url + '/api/messages/threads/' + staffId);

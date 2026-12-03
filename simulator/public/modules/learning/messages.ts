@@ -281,10 +281,12 @@ export function initMessages(): void {
         void refresh();
     });
     dialog.addEventListener('close', () => {
+        if (dialog.open) return;
         listRequest++;
         clearPane();
         inbox = null;
         list.replaceChildren();
+        void refresh();
     });
     document.addEventListener('visibilitychange', () => { if (!document.hidden) void refresh(); });
     window.addEventListener('focus', () => { void refresh(); });

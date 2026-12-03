@@ -72,3 +72,18 @@ test('a late private response cannot reopen a mailbox after switching into a rea
     expect(document.getElementById('inbox-button')!.hidden).toBe(true);
     expect(request.mock.calls.some(call => call[1].endsWith('/read'))).toBe(false);
 });
+
+test('closing the inbox refreshes the badge even when a thread request is still in flight', async () => {
+    await tick();
+    launch();
+    await tick();
+    let finish!: (value: unknown) => void;
+    request.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    dialog().querySelector<HTMLButtonElement>('.inbox-row')!.click();
+    request.mockResolvedValueOnce({ unread: 2 });
+    dialog().close();
+    finish({ thread, messages: [message] });
+    await tick();
+    expect(document.querySelector('#inbox-button .inbox-badge')!.textContent).toBe('2');
+    expect(dialog().textContent).not.toContain(message.text);
+});
