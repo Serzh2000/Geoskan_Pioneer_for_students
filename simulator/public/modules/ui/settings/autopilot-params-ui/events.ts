@@ -2,20 +2,21 @@ import { log } from '../../../shared/logging/logger.js';
 import {
     exportAutopilotPropertiesText,
     resetAutopilotParameters,
-    updateAutopilotAuthor,
-    updateAutopilotParameter
+    updateAutopilotAuthor
 } from '../autopilot-params-model.js';
 import type { AutopilotSettingsState } from '../autopilot-params-model.js';
 import { downloadTextFile } from './helpers.js';
-import type { DraftState, FilterMode, FlashMessage, ParamsView, PickMode } from './types.js';
+import { PARAMETER_CATALOGS, type ParameterCatalog } from './catalog.js';
+import type { FilterMode, FlashMessage, ParamsView, PickMode } from './types.js';
 
 type AttachAutopilotParamsEventsArgs = {
     body: HTMLDivElement;
-    drafts: Map<string, DraftState>;
+    discardDraft: () => void;
     fileInputId: string;
     render: () => void;
     getSettingsState: () => AutopilotSettingsState;
     setActiveFilter: (filter: FilterMode) => void;
+    setCatalog: (catalog: ParameterCatalog) => void;
     setFlash: (flash: FlashMessage | null) => void;
     setSearch: (value: string) => void;
     setSourceDirty: (dirty: boolean) => void;
@@ -26,6 +27,7 @@ type AttachAutopilotParamsEventsArgs = {
     /** Вариант на шаге мастера выбран или снят повторным нажатием. */
     pickWizardOption: (group: string, option: string) => void;
     wizardPreview: () => void;
+    stageParameter: (key: string, value: string, input?: HTMLInputElement) => void;
     /** Файл выбран: показать, что в нём (предпросмотр), ничего не применяя. */
     onFileChosen: (fileName: string, text: string) => void;
     applyPreview: (target: 'sim' | 'drone') => Promise<void>;
@@ -43,7 +45,15 @@ export function attachAutopilotParamsEvents(args: AttachAutopilotParamsEventsArg
     const searchInput = query<HTMLInputElement>('#autopilot-search-input');
     const fileInput = query<HTMLInputElement>(`#${args.fileInputId}`);
     const author = () => authorInput?.value || state.author;
-    const scrollMainToTop = () => query('.autopilot-editor__main')?.scrollTo({ top: 0 });
+    const scrollMainToTop = () => query('.autopilot-editor__main')?.scrollTo?.({ top: 0 });
+    const catalog = query<HTMLSelectElement>('#autopilot-param-catalog');
+    catalog?.addEventListener('change', () => {
+        const selected = PARAMETER_CATALOGS.find(({ id }) => id === catalog.value);
+        if (!selected) return;
+        args.setCatalog(selected.id);
+        args.render();
+        scrollMainToTop();
+    });
 
     authorInput?.addEventListener('change', () => {
         updateAutopilotAuthor(authorInput.value);
@@ -90,7 +100,7 @@ export function attachAutopilotParamsEvents(args: AttachAutopilotParamsEventsArg
             const filter = (element as HTMLElement).dataset.filter as FilterMode | undefined;
             if (!filter) return;
             args.setActiveFilter(filter);
-            if (filter !== 'all') args.setGroup(null);
+            if (filter !== 'all' && filter !== 'invalid') args.setGroup(null);
             args.render();
             scrollMainToTop();
         });
@@ -104,31 +114,20 @@ export function attachAutopilotParamsEvents(args: AttachAutopilotParamsEventsArg
         args.onFileChosen(file.name, text);
     });
 
-    const applyValue = (key: string, raw: string) => {
-        const result = updateAutopilotParameter(key, raw, author());
-        if (result.ok) {
-            args.drafts.delete(key);
-            args.setSourceDirty(true);
-            args.setFlash({ kind: 'success', text: `${key} сохранён в профиле. Дрон получит новое значение при следующем запуске программы.` });
-        } else {
-            args.drafts.set(key, { value: raw, error: result.error || 'Некорректное значение.' });
-            args.setFlash({ kind: 'error', text: `Параметр ${key} не применен: ${result.error}` });
-        }
-        args.render();
-    };
-
     args.body.querySelectorAll('[data-parameter-key]').forEach((element) => {
-        element.addEventListener('change', (event) => {
+        const stage = (event: Event) => {
             const input = event.currentTarget as HTMLInputElement;
-            applyValue(input.dataset.parameterKey || '', input.value);
-        });
+            args.stageParameter(input.dataset.parameterKey || '', input.value, input);
+        };
+        element.addEventListener('input', stage);
+        element.addEventListener('change', stage);
     });
 
     // Кнопки вариантов значения и «Вернуть по умолчанию» на карточке параметра.
     args.body.querySelectorAll('[data-set-param]').forEach((element) => {
         element.addEventListener('click', () => {
             const target = element as HTMLElement;
-            applyValue(target.dataset.setParam || '', target.dataset.setValue || '');
+            args.stageParameter(target.dataset.setParam || '', target.dataset.setValue || '');
         });
     });
 
@@ -143,7 +142,7 @@ export function attachAutopilotParamsEvents(args: AttachAutopilotParamsEventsArg
     const resetToTemplate = () => {
         if (!window.confirm('Сбросить все параметры к шаблону исходного файла? Несохранённые правки пропадут.')) return;
         resetAutopilotParameters(author());
-        args.drafts.clear();
+        args.discardDraft();
         args.setSourceDirty(true);
         args.setFlash({ kind: 'info', text: 'Параметры сброшены к текущему шаблону исходного файла.' });
         log('[AUTOPILOT] Параметры автопилота сброшены к текущему шаблону.', 'warn');
@@ -165,6 +164,7 @@ export function attachAutopilotParamsEvents(args: AttachAutopilotParamsEventsArg
     const simple: Record<string, () => void> = {
         'open-editor': () => navigate('editor'),
         'open-wizard': () => navigate('wizard'),
+        'wizard-editor': () => navigate('editor'),
         'wizard-preview': () => args.wizardPreview(),
         'go-home': () => navigate('home'),
         'save-source': () => void args.persistSourceFile(),

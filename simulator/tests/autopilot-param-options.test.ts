@@ -1,5 +1,9 @@
 /** Варианты значения параметра автопилота из текста подсказки («0 - выключить; 1 - включить.»). */
 import { parseOptions, renderParam } from '../public/modules/ui/settings/autopilot-params-ui/param-markup.js';
+import { buildPreview } from '../public/modules/ui/settings/autopilot-params-ui/preview.js';
+import { renderAutopilotParamsPreview } from '../public/modules/ui/settings/autopilot-params-ui/preview-markup.js';
+import { describeParameterSupport } from '../public/modules/autopilot/parameter-support.js';
+import { buildDefinition } from '../public/modules/ui/settings/autopilot-params-model/template.js';
 import {
     exportAutopilotPropertiesText, getAutopilotParameterDefinitions, importAutopilotProperties
 } from '../public/modules/ui/settings/autopilot-params-model.js';
@@ -37,7 +41,48 @@ test('cards distinguish profile-only settings and show simulator limits without 
 
     expect(render('Flight_com_takeoffAlt')).toContain('Действует в симуляторе');
     expect(render('Flight_com_takeoffAlt')).toContain('value="40"');
-    expect(render('Flight_com_takeoffAlt')).toContain('Из панели в симуляторе <strong>20</strong> · диапазон 0.1–20');
+    expect(render('Flight_com_takeoffAlt')).toContain('В симуляторе будет <strong>20</strong> · диапазон 0.1–20. В профиле — 40.');
     expect(render('SensorMux_gnss')).toContain('Только профиль');
     expect(exportAutopilotPropertiesText()).toContain('Flight_com_takeoffAlt=40');
+});
+
+test.each(['file', 'wizard'] as const)('предпросмотр %s показывает значение симулятора до подтверждения и сохраняет исходное', (kind) => {
+    const text = 'Flight_com_takeoffAlt=40';
+    const preview = buildPreview(text, { Flight_com_takeoffAlt: 0.4 });
+    const rendered = renderAutopilotParamsPreview({
+        source: { kind, title: 'Проверка', fileName: 'takeoff.properties', text },
+        preview, mode: 'to-sim', flashMessage: null, isDroneBusy: false
+    });
+    expect(preview.rows[0]).toMatchObject({ current: 0.4, next: 40, unit: 'м' });
+    expect(rendered).toContain('<small>м</small>');
+    expect(rendered).toContain('В симуляторе будет <strong>20</strong>. В профиле — 40.');
+    const { state } = importAutopilotProperties(text, 'takeoff.properties', 'QA');
+    expect(state.values.Flight_com_takeoffAlt).toBe(40);
+    expect(exportAutopilotPropertiesText()).toContain(text);
+});
+
+test.each([
+    ['ICM20689_accelRange', 'Акселерометр · Базовый Пионер'],
+    ['ICM20689_bandwidth', 'Акселерометр · Базовый Пионер'],
+    ['ICM20689_gyroRange', 'Гироскоп · Базовый Пионер'],
+    ['ICM20689_sampleRate', 'Инерциальные датчики · Базовый Пионер'],
+    ['ICM40609_accelRange', 'Акселерометр · Мини 2'],
+    ['ICM40609_gyroRange', 'Гироскоп · Мини 2'],
+    ['BoardPioneer_modules_gnss', 'GNSS · Базовый Пионер']
+])('%s показывает модель в карточке и предпросмотре файла', (key, label) => {
+    expect(describeParameterSupport(key)).toMatchObject({ modeled: true, label });
+    const { state } = importAutopilotProperties(`${key}=0`, 'model.properties', 'QA');
+    const card = renderParam(buildDefinition(key, 1), { state, drafts: new Map() });
+    expect(card).toContain(`Действует в симуляторе · ${label}`);
+    const text = `${key}=0`;
+    const markup = renderAutopilotParamsPreview({
+        source: { kind: 'file', title: 'Проверка', fileName: 'model.properties', text },
+        preview: buildPreview(text, { [key]: 1 }), mode: 'to-sim', flashMessage: null, isDroneBusy: false
+    });
+    expect(markup).toContain(label);
+});
+
+test('модельные подписи не распространяются на сохранённые параметры других чипов', () => {
+    expect(describeParameterSupport('ICM20689_filter_t0')).toMatchObject({ modeled: false, label: 'Только профиль' });
+    expect(describeParameterSupport('Offsets_mag1_xOffset')).toMatchObject({ modeled: true, label: 'Датчики' });
 });

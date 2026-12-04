@@ -57,6 +57,24 @@ test('Sensors_rates_compass changes the held SDK2 field independently for two dr
     expect(api.pioneer2_mag(slow.id)).toEqual(api.pioneer2_mag(fast.id));
 });
 
+test.each([
+    ['Offsets_mag1_xOffset', 0],
+    ['Offsets_mag1_yOffset', 1],
+    ['Offsets_mag1_zOffset', 2]
+] as const)('%s corrects only that SDK2 magnetic axis at its next sample', (key, axis) => {
+    const calibrated = droneOf('pioneer-mini2');
+    const reference = droneOf('pioneer-mini2');
+    setDroneAutopilotParameter(calibrated.id, 'Sensors_rates_compass', 5);
+    tick();
+    const initial = api.pioneer2_mag(reference.id);
+    expect(setDroneAutopilotParameter(calibrated.id, key, 0.125)).toBe(true);
+    tick();
+    expect(api.pioneer2_mag(calibrated.id)).toEqual(initial);
+    for (let i = 0; i < 24; i++) tick();
+    expect(api.pioneer2_mag(reference.id)).toEqual(initial);
+    expect(api.pioneer2_mag(calibrated.id)).toEqual(initial.map((value, index) => index === axis ? value - 0.125 : value));
+});
+
 test('ICM20689_bandwidth changes the measured response to the same contact impulse', () => {
     function response(code: number) {
         syncAutopilotRuntimeFromValues({ ICM20689_bandwidth: code });

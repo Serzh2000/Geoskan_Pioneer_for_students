@@ -384,12 +384,32 @@ describe('drone FSM validation', () => {
         expect(drone.pos.z).toBeCloseTo(0.1, 5);
     });
 
-    test('adds the approach descent speed above the final landing height', () => {
+    test.each([
+        ['Copter_pos_vUp', 2, 5, 1],
+        ['Copter_pos_vDown', 5, 2, -1]
+    ] as const)('%s changes measured velocity on an untimed waypoint', (key, from, to, direction) => {
+        for (const speed of [0.2, 0.5]) {
+            syncAutopilotRuntimeFromValues({ [key]: speed });
+            drone.fsmState = 'FLYING_MOVING';
+            drone.pos.z = from;
+            drone.target_pos.z = to;
+            drone.target_alt = to;
+            drone.vel.z = 0;
+            updateActiveFlight(drone, drone.id, 1, true, () => []);
+            expect(drone.vel.z).toBeCloseTo(direction * speed, 5);
+        }
+    });
+
+    test.each([
+        { approach: 0.2, finalHeight: 0.3, expected: -0.3 },
+        { approach: 0.4, finalHeight: 0.3, expected: -0.5 },
+        { approach: 0.4, finalHeight: 2.1, expected: -0.1 }
+    ])('Copter_pos_vDesc=$approach and Flight_com_landingAlt=$finalHeight determine the descent speed at 2 m', ({ approach, finalHeight, expected }) => {
         syncAutopilotRuntimeFromValues({
             Copter_pos_vDown: 0.05,
             Copter_pos_vLanding: 0.1,
-            Copter_pos_vDesc: 0.4,
-            Flight_com_landingAlt: 0.3
+            Copter_pos_vDesc: approach,
+            Flight_com_landingAlt: finalHeight
         });
         drone.fsmState = 'LANDING_PROCESS';
         drone.pos.z = 2;
@@ -398,7 +418,7 @@ describe('drone FSM validation', () => {
 
         updateActiveFlight(drone, drone.id, 1, true, () => []);
 
-        expect(drone.vel.z).toBeCloseTo(-0.5);
+        expect(drone.vel.z).toBeCloseTo(expected);
     });
 
     test('a position tilt limit constrains both the attitude and the available acceleration in AUTO', () => {

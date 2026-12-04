@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { buildAutopilotProfile, parameterRules } from '../public/modules/autopilot/parameter-schema.js';
+import { describeParameterSupport } from '../public/modules/autopilot/parameter-support.js';
 import { canSetDroneAutopilotParameter, getAutopilotRuntimeConfig, getDroneAutopilotParameter } from '../public/modules/autopilot/params-runtime.js';
 import { MINI2_AUTOPILOT_PARAMS } from '../public/modules/python/autopilot-params-mini2.js';
 import {
@@ -47,6 +48,13 @@ test('the matrix lists all shipped profile keys, their sources, help, and simula
     expect(sourceKeys.slice(1, -1)).toEqual(AUTOPILOT_PRESETS.map(() => sourceKeys[1]));
     expect(tableRows.map(({ key }) => key).sort()).toEqual(keys);
     expect([...parameterRules.keys()].filter((key) => !profileGroups.has(key))).toEqual([]);
+    for (const { key, effect } of tableRows) {
+        const support = describeParameterSupport(key);
+        expect({ key, modeled: support.modeled, profileOnly: support.label === 'Только профиль' })
+            .toEqual({ key, modeled: flightKey(key), profileOnly: /только профиль/i.test(effect) });
+        expect(support.detail.trim()).not.toBe('');
+    }
+    expect(describeParameterSupport('Unknown_future_setting')).toMatchObject({ modeled: false, label: 'Только профиль' });
     // Keep a navigable link from every supported setting to a named behavioral check.
     for (const { key, effect } of tableRows.filter(row => flightKey(row.key))) {
         const links = [...effect.matchAll(/\]\((\.\.\/tests\/[\w-]+\.test\.ts)\)/g)];

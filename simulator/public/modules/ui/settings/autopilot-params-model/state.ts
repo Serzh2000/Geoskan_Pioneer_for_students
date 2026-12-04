@@ -83,6 +83,14 @@ function validateParameterValue(definition: AutopilotParameterDefinition, value:
     return null;
 }
 
+/** Проверяет ручную правку без записи профиля и журнала. */
+export function validateAutopilotDraftValue(key: string, raw: string, catalogDefinition?: AutopilotParameterDefinition): string | null {
+    const definition = autopilotDefinitionMap.get(key) ?? catalogDefinition;
+    if (!definition) return `Неизвестный параметр: ${key}.`;
+    if (!raw.trim()) return 'Введите числовое значение.';
+    return validateParameterValue(definition, Number(raw));
+}
+
 let runtimeState = loadAutopilotState({
     maxAuditEntries: MAX_AUDIT_ENTRIES,
     safeAuthor: safeAutopilotAuthor,
@@ -221,14 +229,14 @@ export function updateAutopilotParameter(parameterKey: string, rawValue: string,
     return { ok: true, error: null, state: getAutopilotSettingsState() };
 }
 
-export function importAutopilotProperties(text: string, fileName: string, author: string): AutopilotImportResult {
+/** Resolve the exact entries import will accept, without editing the profile. */
+export function inspectAutopilotProperties(text: string) {
     const parsed = parsePropertiesText(text);
-    const errors: string[] = [];
     const warnings: string[] = [];
-    const accepted = new Map<string, { value: number; line: number }>();
+    const accepted = new Map<string, number>();
     const duplicates: string[] = [];
-    const rawExtras: Record<string, string> = {};
-    const skipped: string[] = [];
+    const rawExtras: Record<string, string> = Object.create(null);
+    let skipped = parsed.malformedLines.length;
 
     parsed.malformedLines.forEach(({ line, text: lineText }) => {
         warnings.push(`Строка ${line}: не распознана как key=value, пропущена («${lineText.slice(0, 40)}»).`);
@@ -238,15 +246,15 @@ export function importAutopilotProperties(text: string, fileName: string, author
         if (entry.value === null) {
             // Нечисловое значение: схема его не знает — сохраняем как есть, в числовые параметры не попадает.
             if (entry.raw) rawExtras[entry.key] = entry.raw;
-            skipped.push(entry.key);
-            warnings.push(`Строка ${entry.line}: ${entry.key} — ${entry.error}; сохранено как текст без применения.`);
+            skipped++;
+            warnings.push(`Строка ${entry.line}: ${entry.key} — ${entry.error}.`);
             return;
         }
         const definition = autopilotDefinitionMap.get(entry.key);
         if (definition) {
             const hardError = validateHardConstraints(definition, entry.value);
             if (hardError) {
-                skipped.push(entry.key);
+                skipped++;
                 warnings.push(`Строка ${entry.line}: ${entry.key} = ${entry.value} пропущен, оставлено текущее значение. ${hardError}`);
                 return;
             }
@@ -256,24 +264,29 @@ export function importAutopilotProperties(text: string, fileName: string, author
             }
         }
         if (accepted.has(entry.key)) duplicates.push(entry.key);
-        accepted.set(entry.key, { value: entry.value, line: entry.line });
+        accepted.set(entry.key, entry.value);
     });
+
+    if (duplicates.length > 0) {
+        warnings.push(`Повторяются параметры (${duplicates.length}), использовано последнее допустимое значение: ${duplicates.slice(0, 3).join(', ')}.`);
+    }
+    return { accepted, rawExtras, skipped, warnings };
+}
+
+export function importAutopilotProperties(text: string, fileName: string, author: string): AutopilotImportResult {
+    const { accepted, rawExtras, skipped, warnings } = inspectAutopilotProperties(text);
 
     // Файл отвергается только если в нём нет ни одного пригодного параметра.
     if (accepted.size === 0) {
-        errors.push(skipped.length > 0
+        const error = skipped > 0
             ? 'В файле нет ни одного параметра с числовым значением, пригодным для применения.'
-            : 'Файл не содержит ни одного параметра автопилота.');
-        return { ok: false, errors, warnings, changedKeys: [], state: getAutopilotSettingsState() };
-    }
-
-    if (duplicates.length > 0) {
-        warnings.push(`Повторяются параметры (${duplicates.length}), использовано последнее значение: ${duplicates.slice(0, 3).join(', ')}.`);
+            : 'Файл не содержит ни одного параметра автопилота.';
+        return { ok: false, errors: [error], warnings, changedKeys: [], state: getAutopilotSettingsState() };
     }
 
     // Атомарное применение: схема и значения меняются только после успешного разбора всего файла.
     const newKeys = [...accepted.keys()].filter((key) => !autopilotDefinitionMap.has(key));
-    newKeys.forEach((key) => registerExtraDefinition(key, accepted.get(key)!.value));
+    newKeys.forEach((key) => registerExtraDefinition(key, accepted.get(key)!));
     if (newKeys.length > 0) {
         warnings.push(`Профиль новее текущего шаблона: добавлено новых параметров — ${newKeys.length}.`);
     }
@@ -286,7 +299,7 @@ export function importAutopilotProperties(text: string, fileName: string, author
     const previousState = cloneAutopilotState(runtimeState);
     const nextValues = { ...runtimeState.values };
     const changedKeys: string[] = [];
-    accepted.forEach(({ value }, key) => {
+    accepted.forEach((value, key) => {
         if (previousState.values[key] !== value) changedKeys.push(key);
         nextValues[key] = value;
     });

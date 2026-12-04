@@ -1,5 +1,5 @@
 import { isProtectedParam } from '../../../hardware/drone-params.js';
-import { parsePropertiesText } from '../autopilot-params-model/properties-parser.js';
+import { inspectAutopilotProperties } from '../autopilot-params-model/state.js';
 import { buildDefinition } from '../autopilot-params-model/template.js';
 
 export type PreviewRow = {
@@ -8,6 +8,7 @@ export type PreviewRow = {
     /** Значение сейчас; null - в текущем профиле такого параметра нет. */
     current: number | null;
     next: number;
+    unit?: string;
     /** Первая фраза описания, чтобы было понятно, что это за параметр. */
     description: string;
     /** Калибровка, номер борта или счётчик: на дрон по умолчанию не пишется. */
@@ -25,7 +26,7 @@ export type PreviewSummary = {
     skipped: number;
 };
 
-export type Preview = { rows: PreviewRow[]; summary: PreviewSummary };
+export type Preview = { rows: PreviewRow[]; summary: PreviewSummary; warnings: string[]; rawKeys: string[] };
 
 const firstSentence = (text: string) => (text.split(/(?<=[.!?])\s/)[0] || text).trim();
 
@@ -34,31 +35,29 @@ const firstSentence = (text: string) => (text.split(/(?<=[.!?])\s/)[0] || text).
  * Нужно, чтобы посмотреть набор или файл ещё до записи на дрон (подключённый дрон для этого не нужен).
  */
 export function buildPreview(text: string, currentValues: Record<string, number>): Preview {
-    const parsed = parsePropertiesText(text);
+    const { accepted, rawExtras, skipped, warnings } = inspectAutopilotProperties(text);
     const rows: PreviewRow[] = [];
     let unchanged = 0;
-    let skipped = parsed.malformedLines.length;
-    const seen = new Set<string>();
-    for (const entry of parsed.entries) {
-        if (entry.value === null) { skipped += 1; continue; }
-        if (seen.has(entry.key)) continue;
-        seen.add(entry.key);
-        const current = Object.prototype.hasOwnProperty.call(currentValues, entry.key) ? currentValues[entry.key] : null;
-        if (current !== null && current === entry.value) { unchanged += 1; continue; }
-        const definition = buildDefinition(entry.key, entry.value);
+    for (const [key, next] of accepted) {
+        const current = Object.prototype.hasOwnProperty.call(currentValues, key) ? currentValues[key] : null;
+        if (current === next) { unchanged += 1; continue; }
+        const definition = buildDefinition(key, next);
         rows.push({
-            key: entry.key,
+            key,
             group: definition.group,
             current,
-            next: entry.value,
+            next,
+            unit: definition.validation.unit,
             description: firstSentence(definition.description),
-            protectedParam: isProtectedParam(entry.key)
+            protectedParam: isProtectedParam(key)
         });
     }
     return {
         rows,
+        warnings,
+        rawKeys: Object.keys(rawExtras).filter(key => !Object.prototype.hasOwnProperty.call(currentValues, key) && !accepted.has(key)),
         summary: {
-            total: seen.size,
+            total: accepted.size,
             changed: rows.filter((row) => row.current !== null).length,
             added: rows.filter((row) => row.current === null).length,
             unchanged,

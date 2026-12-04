@@ -123,4 +123,13 @@ test('one live Lua route exposes both actions and opening them preserves the act
     expect(drone.script).toBe(script);
     expect(drone.running).toBe(true);
     expect(fetch).not.toHaveBeenCalled();
+    field!.value = '1.2';
+    field!.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(getAutopilotSettingsState().values[key]).toBe(0.8);
+    clickAction('#autopilot-params-overlay', 'Проверить изменения');
+    expect(overlay.querySelector('.autopilot-preview__param-name')?.textContent).toBe('Скорость набора высоты');
+    clickAction('#autopilot-params-overlay', 'Подтвердить и сохранить профиль');
+    expect(getAutopilotSettingsState().values[key]).toBe(1.2);
+    expect(getDroneAutopilotParameter(droneId, key)).toBe(0.45);
+    expect(drone.luaState).toBe(vm);
 });

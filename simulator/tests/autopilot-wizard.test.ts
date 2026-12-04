@@ -4,6 +4,11 @@
  */
 import { AUTOPILOT_PRESETS } from '../public/modules/ui/settings/autopilot-params-ui/presets.js';
 import { WIZARD_GROUPS, buildWizardProfile } from '../public/modules/ui/settings/autopilot-params-ui/station2-presets.js';
+import { jest } from '@jest/globals';
+// @ts-expect-error jsdom is used by the project's DOM tests without @types/jsdom.
+import { JSDOM } from 'jsdom';
+import { initAutopilotParamsUI } from '../public/modules/ui/settings/autopilot-params-ui.js';
+import { getAutopilotSettingsState } from '../public/modules/ui/settings/autopilot-params-model.js';
 
 const profile = (id: string) => Object.fromEntries(AUTOPILOT_PRESETS.find((preset) => preset.id === id)!.text.split('\n').filter(Boolean).map((line) => {
     const [key, value] = line.split('=');
@@ -54,4 +59,74 @@ describe('мастер настройки', () => {
         expect(lines).toContain('Copter_man_attScale=0.3');
         expect(lines.some((line) => line.startsWith('Flight_com_navSystem'))).toBe(false);
     });
+});
+
+test('кнопка настроек открывает все группы, мастер сохраняет изменения только после подтверждения', async () => {
+    const dom = new JSDOM('<button id="open-autopilot-params-btn">Мастер</button>', { url: 'http://localhost/' });
+    const globals = { window: dom.window, document: dom.window.document, localStorage: dom.window.localStorage };
+    const originals = Object.entries(globals).map(([key, value]) => {
+        const original = Object.getOwnPropertyDescriptor(globalThis, key);
+        Object.defineProperty(globalThis, key, { configurable: true, value });
+        return [key, original] as const;
+    });
+    const fetch = jest.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json({
+        content: 'Copter_man_velScale=0.5\nBoardPioneer_rc=0', fileName: 'test.properties'
+    }));
+    const node = <T extends HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
+    const click = (selector: string) => node<HTMLButtonElement>(selector).click();
+    try {
+        initAutopilotParamsUI();
+        click('#open-autopilot-params-btn');
+        expect(node('[data-view-heading]').textContent).toContain('Мастер настройки автопилота');
+        expect(document.querySelectorAll('.autopilot-nav__section').length).toBeGreaterThan(1);
+        await new Promise<void>((resolve) => setImmediate(resolve));
+        const before = getAutopilotSettingsState().values;
+        click('[data-action=open-wizard]');
+        click('[data-wizard-option=high]');
+        click('[data-action=wizard-editor]');
+        const input = node<HTMLInputElement>('#autopilot-param-Copter_man_velScale');
+        input.value = '1.25';
+        input.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+        expect(getAutopilotSettingsState().values).toEqual(before);
+        click('[data-action=wizard-preview]');
+        expect(node('.autopilot-preview__table').textContent).toContain('1.25');
+        expect(document.querySelector('[data-action=preview-apply-drone]')).toBeNull();
+        click('[data-action=preview-cancel]');
+        expect(node<HTMLInputElement>('#autopilot-param-Copter_man_velScale').value).toBe('1.25');
+        click('[data-action=open-wizard]');
+        expect(node('[data-wizard-option=high]').getAttribute('aria-pressed')).toBe('true');
+        click('[data-action=wizard-editor]');
+        click('[data-action=wizard-preview]');
+        expect(getAutopilotSettingsState().values).toEqual(before);
+        click('[data-action=preview-apply-sim]');
+        expect(getAutopilotSettingsState().values.Copter_man_velScale).toBe(1.25);
+        expect(node('[data-view-heading]').textContent).toBe('Профиль сохранён');
+        expect(node('.autopilot-home__lead').textContent).toContain('Перезапустите программу');
+        const field = () => node<HTMLInputElement>('#autopilot-param-Copter_man_velScale');
+        const editSpeed = (value: string) => {
+            field().value = value;
+            field().dispatchEvent(new dom.window.Event('input', { bubbles: true }));
+        };
+        click('[data-action=wizard-editor]');
+        editSpeed('1.5');
+        click('#autopilot-params-close');
+        click('#open-autopilot-params-btn');
+        expect(field().value).toBe('1.25');
+        expect(node<HTMLButtonElement>('[data-action=wizard-preview]').disabled).toBe(true);
+        editSpeed('1.5');
+        click('#autopilot-tab-profile');
+        jest.spyOn(dom.window, 'confirm').mockReturnValue(true);
+        click('[data-action=reset]');
+        click('#autopilot-tab-editor');
+        expect(field().value).toBe('0.5');
+        expect(node<HTMLButtonElement>('[data-action=wizard-preview]').disabled).toBe(true);
+        expect(fetch).toHaveBeenCalledTimes(1);
+    } finally {
+        fetch.mockRestore();
+        dom.window.close();
+        for (const [key, original] of originals) {
+            if (original) Object.defineProperty(globalThis, key, original);
+            else Reflect.deleteProperty(globalThis, key);
+        }
+    }
 });

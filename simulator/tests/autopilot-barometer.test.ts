@@ -74,6 +74,44 @@ test('Sensors_pressure_filtering rejects one isolated pressure-altitude impulse'
     expect(measure(1)).toBe(1);
 });
 
+test.each([
+    ['Sensors_pressure_delay', 0, 20, 0, -1],
+    ['Sensors_pressure_samples', 1, 4, 0, -0.25]
+] as const)('%s changes SDK2 barometric zero after a pressure change during startup', (key, a, b, expectedA, expectedB) => {
+    const measure = (value: number) => {
+        syncAutopilotRuntimeFromValues({
+            Sensors_rates_baro: 50, Copter_alt_wBaro: 100,
+            Sensors_pressure_delay: 0, Sensors_pressure_samples: 1, [key]: value
+        });
+        const drone = createDroneState(`test-baro-${++sequence}`, 'Barometer startup', 0, 0, 0);
+        step();
+        // A pressure change equivalent to briefly lifting the unarmed sensor
+        // one metre contaminates only the calibration windows that include it.
+        drone.pos.z = 1;
+        step();
+        drone.pos.z = 0;
+        for (let i = 0; i < 8; i++) step();
+        expect(drone.pos.z).toBe(0);
+        expect(ros2StateOf(drone.id)?.altitude).toBe(api.pioneer2_baro_altitude(drone.id));
+        return api.pioneer2_baro_altitude(drone.id);
+    };
+    expect(measure(a)).toBeCloseTo(expectedA, 2);
+    expect(measure(b)).toBeCloseTo(expectedB, 2);
+});
+
+test('arming during startup discards unfinished pressure calibration', () => {
+    syncAutopilotRuntimeFromValues({
+        Sensors_rates_baro: 50, Copter_alt_wBaro: 100, Sensors_pressure_delay: 20, Sensors_pressure_samples: 4
+    });
+    const drone = createDroneState(`test-baro-${++sequence}`, 'Armed during startup', 0, 0, 0);
+    step();
+    setDroneFsmState(drone, 'FLYING_HOVER');
+    changeHeight(drone, 1);
+    for (let i = 0; i < 8; i++) step();
+    expect(api.pioneer2_baro_altitude(drone.id)).toBeCloseTo(1, 4);
+    expect(drone.pos.z).toBe(1);
+});
+
 test('Copter_alt_wBaro limits response to a height change independently of reader count', () => {
     const measure = (bandwidth: number, repeatedReads: boolean) => {
         syncAutopilotRuntimeFromValues({ Copter_alt_wBaro: bandwidth });

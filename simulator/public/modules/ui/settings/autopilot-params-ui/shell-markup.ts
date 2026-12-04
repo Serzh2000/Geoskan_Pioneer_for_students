@@ -10,7 +10,7 @@ export function renderParamsShell() {
                 </div>
                 <div class="autopilot-view-switch" role="group" aria-label="Раздел окна">
                     <button type="button" id="autopilot-tab-editor" aria-pressed="true">Параметры</button>
-                    <button type="button" id="autopilot-tab-profile" aria-pressed="false">Профиль и обмен</button>
+                    <button type="button" id="autopilot-tab-profile" aria-pressed="false">Файлы и плата</button>
                 </div>
                 <button type="button" id="autopilot-params-close" class="autopilot-params-modal__close" aria-label="Закрыть"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
             </div>

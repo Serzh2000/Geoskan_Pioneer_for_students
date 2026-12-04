@@ -109,11 +109,16 @@ const schema = {
         flowScale: parameter('Copter_optFlow_scale', 0.048, 0, 100),
         flowBandwidth: parameter('Copter_optFlow_bandwidth', 1.5, 0, 100),
         compassRate: parameter('Sensors_rates_compass', 100, 0, 1000),
+        compassOffsetX: parameter('Offsets_mag1_xOffset', 0, -32, 32),
+        compassOffsetY: parameter('Offsets_mag1_yOffset', 0, -32, 32),
+        compassOffsetZ: parameter('Offsets_mag1_zOffset', 0, -32, 32),
         gpsRate: parameter('Sensors_rates_gps', 5, 0, 1000),
         basicGnssBoard: parameter('BoardPioneer_modules_gnss', 1, 0, 1, true)
     },
     barometer: {
         sampleRate: parameter('Sensors_rates_baro', 50, 0, 1000),
+        calibrationDelayMs: parameter('Sensors_pressure_delay', 1000, 0, 60000, true),
+        calibrationSamples: parameter('Sensors_pressure_samples', 64, 1, 4096, true),
         pressureFiltering: parameter('Sensors_pressure_filtering', 0, 0, 1, true),
         bandwidth: parameter('Copter_alt_wBaro', 0.2, 0, 100)
     },
@@ -161,8 +166,9 @@ export type AutopilotRuntimeConfig = {
     [Group in keyof typeof schema]: { [Field in keyof (typeof schema)[Group]]: number };
 };
 
-export const parameterRules = new Map<string, ParameterRule>(
-    Object.values(schema).flatMap(group => Object.values(group).map(rule => [rule.key, rule] as const))
+export const parameterRules = new Map<string, ParameterRule & { group: keyof typeof schema }>(
+    (Object.keys(schema) as (keyof typeof schema)[]).flatMap(group =>
+        Object.values(schema[group]).map(rule => [rule.key, { ...rule, group }] as const))
 );
 
 export function normalizeParameter(rule: ParameterRule, raw: number): number {

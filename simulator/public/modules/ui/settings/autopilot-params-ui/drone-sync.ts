@@ -24,7 +24,7 @@ export type DroneSyncHost = {
 
 export type DroneSync = {
     readFromDrone: () => Promise<void>;
-    writeToDrone: () => Promise<void>;
+    writeToDrone: (values?: Readonly<Record<string, number>>) => Promise<void>;
     isBusy: () => boolean;
 };
 
@@ -154,10 +154,10 @@ export function createDroneSync(host: DroneSyncHost, link: DroneLink = droneLink
             log(`[AUTOPILOT] Прочитаны параметры с дрона ${board}: ${params.length}.`, 'success');
         }, 'Не удалось прочитать параметры с дрона'),
 
-        writeToDrone: () => run(async () => {
+        writeToDrone: (values = getAutopilotSettingsState().values) => run(async () => {
             const params = await readParams();
             const board = boardLabel(link);
-            const plan = planParamWrite(params, getAutopilotSettingsState().values);
+            const plan = planParamWrite(params, values);
             if (plan.changes.length === 0) {
                 host.setFlash({ kind: 'info', text: `Дрон ${board} уже соответствует текущему профилю: различий нет.` });
                 return;

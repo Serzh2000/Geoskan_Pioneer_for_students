@@ -5,6 +5,7 @@ import { parameterRules } from '../../../autopilot/parameter-schema.js';
 import { flightParameters, FLIGHT_GROUP } from './flight-parameters.js';
 import { renderParam } from './param-markup.js';
 import { flashBlock } from './home-markup.js';
+import { PARAMETER_CATALOGS, type ParameterCatalog } from './catalog.js';
 import type { DraftState, FilterMode, FlashMessage } from './types.js';
 
 export type NavSection = { title: string; groups: string[] };
@@ -28,7 +29,7 @@ function renderNav(params: { all: AutopilotParameterDefinition[]; shown: Autopil
             ${section.groups.map((group) => {
                 const shown = countIn(params.shown, group);
                 const active = !params.searching && params.selected === group;
-                return `<button type="button" class="autopilot-nav__item${active ? ' is-active' : ''}${shown === 0 ? ' is-empty' : ''}" data-nav="${escapeHtml(group)}"${active ? ' aria-current="true"' : ''}>
+                return `<button type="button" id="ap-group-${escapeHtml(group)}" class="autopilot-nav__item${active ? ' is-active' : ''}${shown === 0 ? ' is-empty' : ''}" data-nav="${escapeHtml(group)}"${active ? ' aria-current="true"' : ''}>
                     <span class="autopilot-nav__name">${escapeHtml(GROUP_LABELS[group] ?? group)}</span><span class="autopilot-nav__count">${shown}</span>
                 </button>`;
             }).join('')}
@@ -48,10 +49,10 @@ function renderNav(params: { all: AutopilotParameterDefinition[]; shown: Autopil
     return `
         ${select}
         <nav class="autopilot-nav" aria-label="Группы параметров">
-            <button type="button" class="autopilot-nav__item autopilot-nav__item--all${allActive ? ' is-active' : ''}" data-nav=""${allActive ? ' aria-current="true"' : ''}>
+            <button type="button" id="ap-group-all" class="autopilot-nav__item autopilot-nav__item--all${allActive ? ' is-active' : ''}" data-nav=""${allActive ? ' aria-current="true"' : ''}>
                 <span class="autopilot-nav__name">Все параметры</span><span class="autopilot-nav__count">${params.shown.length}</span>
             </button>
-            <button type="button" class="autopilot-nav__item${flightActive ? ' is-active' : ''}" data-nav="${FLIGHT_GROUP}"${flightActive ? ' aria-current="true"' : ''}>
+            <button type="button" id="ap-group-featured" class="autopilot-nav__item${flightActive ? ' is-active' : ''}" data-nav="${FLIGHT_GROUP}"${flightActive ? ' aria-current="true"' : ''}>
                 <span class="autopilot-nav__name">Основные параметры</span><span class="autopilot-nav__count">${flightCount}</span>
             </button>
             ${sections}
@@ -64,6 +65,7 @@ function renderList(params: {
     searching: boolean;
     drafts: Map<string, DraftState>;
     state: AutopilotSettingsState;
+    absentSources: ReadonlyMap<string, string>;
 }) {
     const inGroup = selectDefinitions(params.shown, params.searching ? null : params.selected);
     const card = (definition: AutopilotParameterDefinition) => renderParam(definition, params);
@@ -75,7 +77,7 @@ function renderList(params: {
         const groups = listNavSections(inGroup).flatMap(section => section.groups);
         return groups.map((group) => `
             <section class="autopilot-list-group">
-                <h4 class="autopilot-list-group__title">${escapeHtml(GROUP_LABELS[group] ?? group)} <span>${escapeHtml(group)}</span></h4>
+                <h4 class="autopilot-list-group__title">${escapeHtml(GROUP_LABELS[group] ?? group)}${GROUP_LABELS[group] ? ` <span>${escapeHtml(group)}</span>` : ''}</h4>
                 ${inGroup.filter((definition) => definition.group === group).map(card).join('')}
             </section>`).join('');
     }
@@ -101,14 +103,18 @@ export function renderAutopilotParamsBody(params: {
     search: string;
     selectedGroup: string | null;
     state: AutopilotSettingsState;
-    summary: { total: number; documented: number; constrained: number };
+    summary: { total: number; documented: number };
+    catalog: ParameterCatalog;
+    absentSources: ReadonlyMap<string, string>;
+    wizard?: { pendingCount: number; basisTitle?: string } | null;
 }) {
-    const searching = Boolean(params.normalizedSearch);
+    const invalid = params.activeFilter === 'invalid';
+    const searching = invalid || Boolean(params.normalizedSearch);
     const heading = searching ? 'Результаты поиска' : params.selectedGroup === null ? 'Все параметры'
         : params.selectedGroup === FLIGHT_GROUP ? 'Основные параметры' : GROUP_LABELS[params.selectedGroup] ?? params.selectedGroup;
     const shownInView = selectDefinitions(params.filteredDefinitions, searching ? null : params.selectedGroup).length;
-    const chip = (filter: FilterMode, label: string, count: number) =>
-        `<button type="button" class="autopilot-filter-chip ${params.activeFilter === filter ? 'is-active' : ''}" data-filter="${filter}" aria-pressed="${params.activeFilter === filter}">${label} <span>${count}</span></button>`;
+    const chip = (filter: FilterMode, label: string, count: number, hidden = false) =>
+        `<button type="button" id="ap-filter-${filter}" class="autopilot-filter-chip ${params.activeFilter === filter ? 'is-active' : ''}" data-filter="${filter}" aria-pressed="${params.activeFilter === filter}"${hidden ? ' hidden' : ''}>${label} <span>${count}</span></button>`;
     return `
         <div class="autopilot-editor">
             <aside class="autopilot-editor__nav">
@@ -116,27 +122,38 @@ export function renderAutopilotParamsBody(params: {
             </aside>
             <section class="autopilot-editor__main">
                 <header class="autopilot-editor__heading">
-                    <h3 tabindex="-1" data-view-heading>${escapeHtml(heading)} <span class="autopilot-editor__count">${shownInView}</span></h3>
-                    <p>Изменения вступят в силу при следующем запуске программы.</p>
+                    <h3 tabindex="-1" data-view-heading>${invalid ? 'Исправьте значения' : params.wizard ? 'Мастер настройки автопилота' : escapeHtml(heading)} <span class="autopilot-editor__count">${shownInView}</span></h3>
+                    <p>${params.wizard ? 'Профиль симулятора. Выберите основу или задайте значения вручную в любой группе.' : 'Изменения вступят в силу при следующем запуске программы.'}</p>
                 </header>
                 <div class="autopilot-editor__top">
-                    <label class="autopilot-search">
+                    ${params.wizard ? `<label class="autopilot-param-catalog">
+                        <span>Каталог параметров</span>
+                        <select id="autopilot-param-catalog">${PARAMETER_CATALOGS.map(({ id, title }) =>
+                            `<option value="${id}"${id === params.catalog ? ' selected' : ''}>${escapeHtml(title)}</option>`).join('')}</select>
+                    </label>` : ''}
+                    ${invalid ? '' : `<label class="autopilot-search">
                         <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
                         <input id="autopilot-search-input" type="search" value="${escapeHtml(params.search)}" placeholder="Название, ключ или значение" aria-label="Поиск параметра" autocomplete="off" spellcheck="false">
                         ${params.search ? '<button type="button" class="autopilot-search__clear" data-action="clear-search" aria-label="Очистить поиск">&times;</button>' : ''}
-                    </label>
+                    </label>`}
                     <div class="autopilot-seg" role="group" aria-label="Какие параметры показывать">
                         ${chip('all', 'Все', params.summary.total)}
                         ${chip('simulated', 'В симуляторе', params.allDefinitions.filter(({ key }) => parameterRules.has(key)).length)}
                         ${chip('documented', 'С описанием', params.summary.documented)}
                         ${chip('changed', 'Изменённые', params.changedCount)}
-                        ${params.invalidDraftCount || params.activeFilter === 'invalid' ? chip('invalid', 'С ошибками', params.invalidDraftCount) : ''}
+                        ${chip('invalid', 'С ошибками', params.invalidDraftCount, !params.invalidDraftCount && params.activeFilter !== 'invalid')}
                     </div>
                 </div>
                 ${flashBlock(params.flash)}
                 <div class="autopilot-list-labels" aria-hidden="true"><span>Параметр</span><span>Значение</span></div>
-                <div class="autopilot-params-list">${renderList({ shown: params.filteredDefinitions, selected: params.selectedGroup, searching, drafts: params.drafts, state: params.state })}</div>
+                <div class="autopilot-params-list">${renderList({ shown: params.filteredDefinitions, selected: params.selectedGroup, searching, drafts: params.drafts, state: params.state, absentSources: params.absentSources })}</div>
             </section>
         </div>
+        ${params.wizard ? `<div class="autopilot-wizard__toolbar">
+            <div><strong>${params.wizard.basisTitle ? escapeHtml(params.wizard.basisTitle.replace('Мастер настройки: ', '')) : 'Текущий профиль'}</strong>
+            <p id="autopilot-wizard-status" aria-live="polite">${params.invalidDraftCount ? `Исправьте ошибки: ${params.invalidDraftCount}` : `Изменений в черновике: ${params.wizard.pendingCount}`}</p></div>
+            <button type="button" id="autopilot-wizard-basis" class="autopilot-action-btn autopilot-action-btn--ghost" data-action="open-wizard">Выбрать основу</button>
+            <button type="button" id="autopilot-wizard-review" class="autopilot-action-btn" data-action="wizard-preview"${params.invalidDraftCount || !params.wizard.pendingCount ? ' disabled' : ''}>Проверить изменения</button>
+        </div>` : ''}
     `;
 }

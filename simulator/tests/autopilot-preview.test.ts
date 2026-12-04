@@ -1,5 +1,7 @@
 /** Предпросмотр профиля: что изменится относительно открытого сейчас, без применения и без дрона. */
 import { buildPreview } from '../public/modules/ui/settings/autopilot-params-ui/preview.js';
+import { renderAutopilotParamsPreview } from '../public/modules/ui/settings/autopilot-params-ui/preview-markup.js';
+import { exportAutopilotPropertiesText, getAutopilotSettingsState, importAutopilotProperties } from '../public/modules/ui/settings/autopilot-params-model.js';
 
 const current = { Copter_alt_b: 0.5, Copter_flyWithoutRc: 0, Board_number: 10345 };
 
@@ -32,6 +34,44 @@ describe('buildPreview', () => {
 
     test('пустой файл даёт пустой результат', () => {
         expect(buildPreview('# только комментарий\n', current).summary).toMatchObject({ total: 0, changed: 0, added: 0 });
+    });
+
+    test('подтверждение применяет последнее допустимое значение из предпросмотра и сохраняет текстовые поля', () => {
+        const text = 'Copter_man_velScale=1.23\nCopter_man_velScale=1.75\nCopter_throttleMode=99\nSerial_name=ttyS1';
+        const before = getAutopilotSettingsState();
+        const preview = buildPreview(text, before.values);
+        expect(preview.rows).toHaveLength(1);
+        expect(preview.rows[0]).toMatchObject({ key: 'Copter_man_velScale', next: 1.75 });
+        expect(preview.warnings).toEqual(expect.arrayContaining([
+            expect.stringContaining('Copter_throttleMode = 99 пропущен'),
+            expect.stringContaining('последнее допустимое значение')
+        ]));
+        expect(preview.rawKeys).toEqual(['Serial_name']);
+        expect(getAutopilotSettingsState()).toEqual(before);
+        const markup = renderAutopilotParamsPreview({
+            source: { kind: 'file', title: 'архив', fileName: 'archive.properties', text }, preview,
+            mode: 'to-sim', flashMessage: null, isDroneBusy: false
+        });
+        expect(markup).toContain('Проверка файла (3)');
+        expect(markup).toContain('При импорте в симулятор сохранятся текстовые поля: Serial_name');
+        const result = importAutopilotProperties(text, 'archive.properties', 'QA');
+        expect(result.ok).toBe(true);
+        expect(result.changedKeys).toEqual(preview.rows.map(row => row.key));
+        expect(result.state.values.Copter_man_velScale).toBe(1.75);
+        expect(result.state.values.Copter_throttleMode).toBe(before.values.Copter_throttleMode);
+        expect(exportAutopilotPropertiesText()).toContain('Serial_name=ttyS1');
+    });
+
+    test('файл без допустимых числовых значений показывает причину без кнопок применения', () => {
+        const text = 'Copter_throttleMode=99\nSerial_name=ttyS1';
+        const preview = buildPreview(text, current);
+        expect(preview.summary).toMatchObject({ total: 0, skipped: 2 });
+        const markup = renderAutopilotParamsPreview({
+            source: { kind: 'file', title: 'архив', fileName: 'archive.properties', text }, preview,
+            mode: 'to-drone', flashMessage: null, isDroneBusy: false
+        });
+        expect(markup).toContain('В файле нет допустимых числовых параметров');
+        expect(markup).not.toMatch(/data-action="preview-apply/);
     });
 });
 

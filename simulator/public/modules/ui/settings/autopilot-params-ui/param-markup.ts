@@ -1,4 +1,4 @@
-import { normalizeParameter, parameterRules } from '../../../autopilot/parameter-schema.js';
+import { describeParameterAdjustment, describeParameterSupport } from '../../../autopilot/parameter-support.js';
 import type { AutopilotParameterDefinition, AutopilotSettingsState } from '../autopilot-params-model.js';
 import { escapeHtml, formatNumber, isParameterChanged } from './helpers.js';
 import type { DraftState } from './types.js';
@@ -30,21 +30,26 @@ function limitsOf(definition: AutopilotParameterDefinition) {
     return limits;
 }
 
+export function renderParameterAdjustment(key: string, value: number): string {
+    const adjustment = describeParameterAdjustment(key, value);
+    return adjustment
+        ? `В симуляторе будет <strong>${formatNumber(adjustment.effective)}</strong> · диапазон ${formatNumber(adjustment.min)}–${formatNumber(adjustment.max)}${adjustment.integer ? ', целые значения' : ''}. В профиле — ${formatNumber(value)}.`
+        : '';
+}
+
 /** Карточка параметра: имя и смысл слева; справа значение (кнопки вариантов или число), «по умолчанию» и сброс, если изменено. */
-export function renderParam(definition: AutopilotParameterDefinition, params: { drafts: Map<string, DraftState>; state: AutopilotSettingsState }) {
+export function renderParam(definition: AutopilotParameterDefinition, params: { drafts: Map<string, DraftState>; state: AutopilotSettingsState; absentSources?: ReadonlyMap<string, string> }) {
     const key = escapeHtml(definition.key);
     const draft = params.drafts.get(definition.key);
     const applied = params.state.values[definition.key] ?? definition.defaultValue;
-    const simulatorRule = parameterRules.get(definition.key);
+    const support = describeParameterSupport(definition.key);
     const rcModeNote = /^Copter_man_rcMode[012]$/.test(definition.key)
         ? 'RATE и FAILSAFE сохраняются в профиле. Симулятор оставляет текущий режим при выборе этих назначений. OPTICAL_FLOW гасит дрейф при доступном оптическом сигнале.'
         : definition.key === 'SensorMux_rc' ? 'Значение 2 открывает программный вход RC через SDK2. Калибровка USB-пульта задаётся отдельно.' : '';
-    const simulatorValue = simulatorRule ? normalizeParameter(simulatorRule, applied) : applied;
-    const simulatorStatus = simulatorRule && simulatorValue !== applied
-        ? `<div class="autopilot-param__status">Из панели в симуляторе <strong>${formatNumber(simulatorValue)}</strong> · диапазон ${formatNumber(simulatorRule.min)}–${formatNumber(simulatorRule.max)}${simulatorRule.integer ? ', целые' : ''}</div>`
-        : '';
+    const simulatorStatus = renderParameterAdjustment(definition.key, applied);
     const error = draft?.error || '';
     const changed = isParameterChanged(params.state.values[definition.key], definition.defaultValue);
+    const absentSource = params.absentSources?.get(definition.key);
     const fromText = definition.source === 'template' ? [] : parseOptions(definition.details);
     // Нет подписей, но допустимо несколько значений (например 0 и 1): тоже кнопками, чтобы нельзя было ввести недопустимое.
     const allowed = definition.validation.allowedValues;
@@ -61,7 +66,7 @@ export function renderParam(definition: AutopilotParameterDefinition, params: { 
             <span class="autopilot-opt__value">${option.value}</span>${option.label ? `<span class="autopilot-opt__label">${escapeHtml(option.label)}</span>` : ''}
         </button>`).join('');
     const numberInput = `<div class="autopilot-param__number">
-        <input id="autopilot-param-${key}" type="number" class="autopilot-param__input" data-parameter-key="${key}" value="${escapeHtml(draft?.value ?? String(applied))}" step="any" aria-label="Значение ${key}" aria-invalid="${error ? 'true' : 'false'}"${error ? ` aria-describedby="ap-error-${key}"` : ''}>
+        <input id="autopilot-param-${key}" type="number" class="autopilot-param__input" data-parameter-key="${key}" value="${escapeHtml(draft?.value ?? String(applied))}" step="any" aria-label="Значение ${key}" aria-invalid="${error ? 'true' : 'false'}" aria-describedby="ap-error-${key}">
         ${definition.validation.unit ? `<span class="autopilot-param__unit">${escapeHtml(definition.validation.unit)}</span>` : ''}</div>`;
     const control = options.length
         ? `<div class="autopilot-param__options${fromText.length ? '' : ' autopilot-param__options--plain'}" role="radiogroup" aria-label="Значение ${key}">${optionButtons}</div>${knownValue ? '' : `<div class="autopilot-param__other">Сейчас другое значение: ${numberInput}</div>`}`
@@ -74,15 +79,17 @@ export function renderParam(definition: AutopilotParameterDefinition, params: { 
             <div class="autopilot-param__main">
                 <div class="autopilot-param__headline">
                     ${label ? `<strong class="autopilot-param__name">${escapeHtml(label)}</strong>` : `<code class="autopilot-param__key">${key}</code>`}
-                    ${changed ? '<span class="autopilot-param__badge autopilot-param__badge--changed">Изменён</span>' : ''}
+                    <span class="autopilot-param__badge autopilot-param__badge--changed"${changed ? '' : ' hidden'}>Изменён</span>
                 </div>
+                <span class="autopilot-param__scope">${support.modeled ? 'Действует в симуляторе · ' : ''}${escapeHtml(support.label)}</span>
+                ${absentSource ? `<p class="autopilot-param__details">Нет в сохранённом профиле. ${escapeHtml(absentSource)}: ${escapeHtml(formatNumber(definition.defaultValue))}.</p>` : ''}
                 <details class="autopilot-param__extra" data-param-details="${key}">
                     <summary>${label ? `<code class="autopilot-param__key">${key}</code>` : 'Сведения о параметре'}</summary>
+                    <p class="autopilot-param__details">${escapeHtml(support.detail)}</p>
                     ${commonName ? `<p class="autopilot-param__details">${escapeHtml(definition.description)}</p>` : ''}
                     ${note ? `<p class="autopilot-param__details">${escapeHtml(note)}</p>` : ''}
                     ${rcModeNote ? `<p class="autopilot-param__details">${rcModeNote}</p>` : ''}
-                    <div class="autopilot-param__meta-line"><span>${simulatorRule ? 'Действует в симуляторе' : 'Только профиль'}</span>
-                    <span>По умолчанию <strong>${escapeHtml(formatNumber(definition.defaultValue))}</strong></span>
+                    <div class="autopilot-param__meta-line"><span>По умолчанию <strong>${escapeHtml(formatNumber(definition.defaultValue))}</strong></span>
                     ${limits.map((item) => `<span>${escapeHtml(item)}</span>`).join('')}
                     ${definition.validation.recommended ? `<span class="autopilot-param__rec">${escapeHtml(definition.validation.recommended)}</span>` : ''}
                     </div>
@@ -91,9 +98,9 @@ export function renderParam(definition: AutopilotParameterDefinition, params: { 
             <div class="autopilot-param__control">
                 ${options.length ? '' : `<label class="autopilot-param__input-label" for="autopilot-param-${key}">Значение</label>`}
                 ${control}
-                ${simulatorStatus}
-                ${error ? `<div class="autopilot-param__status is-error" id="ap-error-${key}">${escapeHtml(error)}</div>` : ''}
-                ${changed ? `<button type="button" class="autopilot-param__reset" data-set-param="${key}" data-set-value="${definition.defaultValue}">Вернуть ${escapeHtml(formatNumber(definition.defaultValue))}</button>` : ''}
+                <div class="autopilot-param__status autopilot-param__adjustment"${simulatorStatus ? '' : ' hidden'}>${simulatorStatus}</div>
+                <div class="autopilot-param__status autopilot-param__error is-error" id="ap-error-${key}"${error ? '' : ' hidden'}>${escapeHtml(error)}</div>
+                <button type="button" class="autopilot-param__reset" data-set-param="${key}" data-set-value="${definition.defaultValue}"${changed ? '' : ' hidden'}>${absentSource ? 'Не добавлять' : `Вернуть ${escapeHtml(formatNumber(definition.defaultValue))}`}</button>
             </div>
         </article>`;
 }

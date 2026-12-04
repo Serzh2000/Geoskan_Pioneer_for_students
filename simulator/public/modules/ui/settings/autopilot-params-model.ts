@@ -19,5 +19,6 @@ export {
     loadAutopilotTemplateFromText,
     resetAutopilotParameters,
     updateAutopilotAuthor,
-    updateAutopilotParameter
+    updateAutopilotParameter,
+    validateAutopilotDraftValue
 } from './autopilot-params-model/state.js';

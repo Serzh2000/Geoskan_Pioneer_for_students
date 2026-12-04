@@ -8,7 +8,7 @@ function deferred<T>() {
     const promise = new Promise<T>((ok, fail) => { resolve = ok; reject = fail; });
     return { promise, resolve, reject };
 }
-const backend = { runPython: () => '{"ok":true}', runPythonAsync: jest.fn(() => hostResult.promise) };
+const backend = { runPython: jest.fn((_code: string) => '{"ok":true}'), runPythonAsync: jest.fn(() => hostResult.promise) };
 let hostResult = deferred<void>();
 let pyodideLoad: Promise<typeof backend> = Promise.resolve(backend);
 jest.unstable_mockModule('../public/modules/python/pyodide-loader.js', () => ({
@@ -27,6 +27,7 @@ const { updatePhysics } = await import('../public/modules/physics/index.js');
 const { installJsRuntimeAPI } = await import('../public/modules/python/pioneer-js-bridge.js');
 const { runLuaScript, stopLuaScript, updateTimers } = await import('../public/modules/lua/runtime.js');
 const { disposePythonRunState, runPythonScript, stopPythonScript } = await import('../public/modules/python/runtime.js');
+const { cancelledRuns } = await import('../public/modules/python/runtime-shared.js');
 installJsRuntimeAPI();
 
 const api = bridgeWindow as unknown as {
@@ -50,6 +51,7 @@ beforeEach(() => {
     hostResult = deferred<void>();
     pyodideLoad = Promise.resolve(backend);
     backend.runPythonAsync.mockClear();
+    backend.runPython.mockClear();
 });
 
 test.each([50, 120])('Lua_scriptDelayMs=%i starts an uploaded Lua program at the corresponding virtual boot time', (delay) => {
@@ -208,6 +210,37 @@ test('a replaced drone cannot receive a late error from its previous Python prog
     expect(replacement.running).toBe(true);
     expect(replacement.status).toBe('РАБОТАЕТ');
     expect(replacement.leds[0].r).toBe(255);
+});
+
+test('restarting Python waits for the cancelled program to leave before activating its replacement', async () => {
+    const drone = makeDrone();
+    const key = 'Copter_pos_vMax';
+    importAutopilotProperties(`${key}=0.3`, 'slow.properties', 'QA');
+    expect(await runPythonScript(drone.id, 'print(1)')).toBe(true);
+    const firstRun = hostResult;
+    const neighbor = createDroneState('second-python-program', 'Second Python');
+    hostResult = deferred<void>();
+    expect(await runPythonScript(neighbor.id, 'print(3)')).toBe(true);
+    const neighborRun = hostResult;
+    importAutopilotProperties(`${key}=1.2`, 'faster.properties', 'QA');
+    expect(getAutopilotRuntimeConfig(drone.id).mission.vMax).toBe(0.3);
+    const replacement = runPythonScript(drone.id, 'print(2)');
+    await Promise.resolve();
+    expect(backend.runPython.mock.calls.at(-1)?.[0]).toMatch(/__sim_main_task_\d+\.cancel\(\)/);
+    expect(cancelledRuns[drone.id]).toBe(true);
+    expect(backend.runPythonAsync).toHaveBeenCalledTimes(2);
+    expect(getAutopilotRuntimeConfig(drone.id).mission.vMax).toBe(1.2);
+    expect(getAutopilotRuntimeConfig(neighbor.id).mission.vMax).toBe(0.3);
+    hostResult = deferred<void>();
+    firstRun.resolve(undefined);
+    expect(await replacement).toBe(true);
+    expect(cancelledRuns[drone.id]).toBe(false);
+    expect(backend.runPythonAsync).toHaveBeenCalledTimes(3);
+    expect(drone.running).toBe(true);
+    expect(neighbor.running).toBe(true);
+    hostResult.resolve(undefined);
+    neighborRun.resolve(undefined);
+    await hostResult.promise;
 });
 
 test('legacy Python connection settings run and stop in the browser', async () => {

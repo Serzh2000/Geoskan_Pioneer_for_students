@@ -15,6 +15,7 @@ export function disposePythonRunState(droneId: string): void {
 export async function runPythonScript(droneId: string, code: string): Promise<boolean> {
     const drone = drones[droneId];
     if (!drone) return false;
+    if (scriptRunToken(drone, 'python')) stopPythonScript(droneId);
     const token = beginScriptRun(drone, 'python');
     const isCurrent = () => drones[droneId] === drone && scriptRunToken(drone, 'python') === token;
     try {

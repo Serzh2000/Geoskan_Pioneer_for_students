@@ -6,6 +6,8 @@ const sim = await setupLuaSim();
 const { createDroneState } = await import('../public/modules/core/state.js');
 const { applyGoToLocalPointRequest, beginEventCallbackPhase, setDroneFsmState, withCommandSource } = await import('../public/modules/autopilot/fsm.js');
 const { setDroneAutopilotParameter, syncAutopilotRuntimeFromValues } = await import('../public/modules/autopilot/params-runtime.js');
+const { beginScriptRun, finishScriptRun } = await import('../public/modules/core/script-runs.js');
+const { loadAutopilotTemplateFromText } = await import('../public/modules/ui/settings/autopilot-params-model.js');
 const received: LongFlightNotice[] = [];
 let sequence = 0;
 const hoveringAt = (height: number) => {
@@ -54,6 +56,22 @@ test('a diagonal leg uses concurrent axis limits and the recipient’s active pr
     expect(received[0].distance).toBeCloseTo(Math.hypot(50, 30));
     expect(applyGoToLocalPointRequest(neighbor, target)).toBe(true);
     expect(received).toHaveLength(1);
+});
+
+test('a profile loaded during startup affects a later run and its waypoint estimate together', () => {
+    const drone = hoveringAt(1);
+    const target = { x: 44, y: 0, z: 1 };
+    syncAutopilotRuntimeFromValues({ Copter_pos_vMax: 1.2 });
+    const starting = beginScriptRun(drone, 'python');
+    loadAutopilotTemplateFromText('Copter_pos_vMax=0.25', 'late.properties');
+    expect(withCommandSource(drone, 'python', () => applyGoToLocalPointRequest(drone, target))).toBe(true);
+    expect(received).toHaveLength(0);
+    finishScriptRun(drone, 'python', 'ОСТАНОВЛЕН', starting);
+    const next = beginScriptRun(drone, 'python');
+    beginEventCallbackPhase(drone);
+    expect(withCommandSource(drone, 'python', () => applyGoToLocalPointRequest(drone, target))).toBe(true);
+    expect(received[0]).toMatchObject({ seconds: 176, speedParameter: 'Copter_pos_vMax' });
+    finishScriptRun(drone, 'python', 'ОСТАНОВЛЕН', next);
 });
 
 test('accepted segments at two minutes warn, while rejected commands and short timed legs stay quiet', () => {

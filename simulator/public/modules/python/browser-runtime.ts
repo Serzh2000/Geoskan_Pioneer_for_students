@@ -21,6 +21,7 @@ const ROS2_SOURCE = /^[ \t]*(?:from|import)[ \t]+rclpy\b/m;
 type ActivePythonRun = {
     token: symbol;
     promise: Promise<any>;
+    cancel: () => void;
 };
 
 const activeRuns: Record<string, ActivePythonRun> = {};
@@ -64,7 +65,9 @@ export function hasActiveBrowserPythonRun(droneId: string): boolean {
 }
 
 export function cancelBrowserPythonRun(droneId: string): void {
+    if (cancelledRuns[droneId]) return;
     cancelledRuns[droneId] = true;
+    activeRuns[droneId]?.cancel();
 }
 
 export function disposeBrowserPythonRunState(droneId: string): void {
@@ -77,6 +80,12 @@ let runSerial = 0;
 export async function runBrowserPythonScript(droneId: string, code: string, isCurrent: () => boolean): Promise<boolean> {
     const pyodide = await ensurePyodide();
     if (!isCurrent()) return false;
+    const previous = activeRuns[droneId];
+    if (previous) {
+        cancelBrowserPythonRun(droneId);
+        await previous.promise.catch(() => {});
+        if (!isCurrent()) return false;
+    }
 
     cancelledRuns[droneId] = false;
     lastManualSpeedUpdateMs[droneId] = 0;
@@ -94,6 +103,7 @@ export async function runBrowserPythonScript(droneId: string, code: string, isCu
 
     // Имена с номером запуска: глобальные переменные Pyodide общие, а программы нескольких дронов идут одновременно.
     const tasksName = `__sim_tasks_${++runSerial}`;
+    const mainTaskName = `__sim_main_task_${runSerial}`;
     const usesRos2 = ROS2_SOURCE.test(normalizedUserCode);
     const wrapped = `
 import ast, asyncio, builtins, inspect, js, sys
@@ -344,13 +354,19 @@ __user_main = __sim_load(__sim_source)
 builtins.__sim_runs = getattr(builtins, "__sim_runs", 0) + 1
 
 try:
-    await __user_main()
+    if not js.py_is_cancelled(${JSON.stringify(droneId)}):
+        ${mainTaskName} = asyncio.current_task()
+        await __user_main()
+except asyncio.CancelledError:
+    if not js.py_is_cancelled(${JSON.stringify(droneId)}):
+        raise
 except Exception as e:
     if str(e).find('PYTHON_CANCELLED') >= 0:
         pass
     else:
         raise
 finally:
+    globals().pop("${mainTaskName}", None)
     # Фоновые задачи библиотек (поток событий pioneer_sdk2) живут, пока живёт программа.
     for __sim_task in ${tasksName}:
         __sim_task.cancel()
@@ -377,7 +393,11 @@ finally:
     markLearningRunStarted(droneId, drones[droneId].current_time);
     const promise = pyodide.runPythonAsync(wrapped);
     const token = Symbol(`python-run:${droneId}`);
-    activeRuns[droneId] = { token, promise };
+    activeRuns[droneId] = {
+        token,
+        promise,
+        cancel: () => { pyodide.runPython(`if globals().get("${mainTaskName}") is not None: ${mainTaskName}.cancel()`); }
+    };
 
     promise.then(() => {
         if (activeRuns[droneId]?.token === token && isCurrent()) {

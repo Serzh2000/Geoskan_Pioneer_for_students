@@ -127,7 +127,7 @@ export function renderAutopilotParamsPick(params: Common & { mode: PickMode }) {
                 <h3 class="autopilot-home__heading" tabindex="-1" data-view-heading>${heading}</h3>
                 <p class="autopilot-home__lead">${lead}</p>
                 ${current}
-                ${card({ action: 'open-wizard', size: 'primary', icon: 'set', title: 'Мастер настройки', text: 'Как в Pioneer Station 2.0: выберите тип связи, навигацию, скорость и режим газа, а мы изменим только связанные параметры.' })}
+                ${toDrone ? '' : card({ action: 'open-wizard', size: 'primary', icon: 'set', title: 'Мастер настройки', text: 'Выбрать основу для симулятора и проверить изменения перед сохранением.' })}
                 <h4 class="autopilot-home__group">Готовые профили</h4>
                 <div class="autopilot-home__grid">${presetCards(params.isDroneBusy)}</div>
                 <h4 class="autopilot-home__group">Другие источники</h4>

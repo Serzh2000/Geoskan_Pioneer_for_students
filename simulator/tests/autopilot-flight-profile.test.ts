@@ -48,12 +48,41 @@ test('distinct flight profiles change the real takeoff and still complete a time
     };
 
     try {
-        const slow = run(0.4, 0.2);
+        const slow = run(0.9, 0.2);
         const fast = run(0.9, 0.8);
+        const low = run(0.4, 0.8);
 
-        expect(slow.height).toBeCloseTo(0.4, 1);
+        expect(low.height).toBeCloseTo(0.4, 1);
         expect(fast.height).toBeCloseTo(0.9, 1);
+        expect(slow.height).toBeCloseTo(fast.height, 1);
         expect(fast.time).toBeLessThan(slow.time);
+    } finally {
+        syncAutopilotRuntimeFromValues({});
+    }
+});
+
+test.each([
+    ['Copter_pos_vMax', 'fsm FLYING_MOVING', 'x'],
+    ['Copter_pos_vLanding', 'fsm LANDING_PROCESS', 'z']
+] as const)('%s controls observed velocity on the corresponding untimed flight leg', async (key, event, axis) => {
+    const sim = await setupLuaSim();
+    const program = mission.replace('ap.goToLocalPoint(1, 0, 1.3, 2)', 'ap.goToLocalPoint(3, 0, 1.3)');
+    const measure = (speed: number) => {
+        syncAutopilotRuntimeFromValues({ Flight_com_takeoffAlt: 1.3, Flight_com_landingAlt: 2, [key]: speed });
+        let peak = 0;
+        const trace = sim.run(program, 30, {
+            onStep(_time, { drone }) {
+                if (`fsm ${drone.fsmState}` === event) peak = Math.max(peak, Math.abs(drone.vel[axis]));
+            }
+        });
+        expect(trace.some(entry => entry.what === event)).toBe(true);
+        return peak;
+    };
+    try {
+        expect(measure(0.2)).toBeCloseTo(0.2, 2);
+        const faster = measure(0.5);
+        expect(faster).toBeGreaterThan(0.4);
+        expect(faster).toBeLessThanOrEqual(0.5 + Number.EPSILON);
     } finally {
         syncAutopilotRuntimeFromValues({});
     }

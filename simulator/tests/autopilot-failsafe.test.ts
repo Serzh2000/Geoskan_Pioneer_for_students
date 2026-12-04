@@ -133,6 +133,19 @@ test('RTL settles at the home altitude allowed by the ceiling', () => {
     expect(drone.fsmState).toBe('FLYING_HOVER');
 });
 
+test.each([0, 1])('Flight_com_landAtHome=%i controls touchdown after an otherwise identical RTL', shouldLand => {
+    simSettings.gamepadConnected = false;
+    syncAutopilotRuntimeFromValues({ Flight_com_rtlVoltage: 8, Flight_com_landAtHome: shouldLand, Flight_com_homeAlt: 0.3 });
+    const drone = armedDrone();
+    drone.pos.z = 0.3;
+    drone.target_pos = { ...drone.pos };
+    drone.batteryVoltage = 7.9;
+    setDroneFsmState(drone, 'FLYING_HOVER');
+    duration(5);
+    expect(drone.fsmState).toBe(shouldLand ? 'IDLE' : 'FLYING_HOVER');
+    expect(drone.pos.z).toBeCloseTo(shouldLand ? 0 : 0.3, 1);
+});
+
 test('new arm and takeoff immediately after RTL touchdown start a fresh flight', () => {
     simSettings.gamepadConnected = false;
     syncAutopilotRuntimeFromValues({ Flight_com_rtlVoltage: 8, Flight_com_landAtHome: 1 });

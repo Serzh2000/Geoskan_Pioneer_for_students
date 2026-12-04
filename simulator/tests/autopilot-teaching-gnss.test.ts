@@ -203,3 +203,13 @@ test.each([0, 1])('an imported Classic GNSS board value of %i governs the live g
     expect(sdk.pioneer2_gps_has_fix(classic.id)).toBe(enabled === 1);
     expect(mini.pos.z).toBeCloseTo(6, 1);
 });
+
+test.each([0, 1, 2])('Flight_com_navSystem=%i governs an SDK2 global waypoint and resulting altitude', nav => {
+    syncAutopilotRuntimeFromValues({ Flight_com_navSystem: nav });
+    const drone = droneAt(2, 'pioneer-mini2');
+    drone.fsmState = 'FLYING_HOVER';
+    drone.target_pos = { ...drone.pos };
+    expect(sdk.pioneer2_go_global(drone.id, 0, 0, 4, 0, true)).toBe(nav === 0);
+    for (let i = 0; i < 14 * 60; i++) updatePhysics(1 / 60);
+    expect(drone.pos.z).toBeCloseTo(nav === 0 ? 6 : 2, 1);
+});
