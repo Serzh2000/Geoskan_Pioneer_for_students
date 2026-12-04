@@ -57,6 +57,16 @@ jobs:
       - name: Lint
         run: npm run lint
 
+      - name: Check all three account workspaces in Chromium
+        run: |
+          node node_modules/vite/bin/vite.js --host 127.0.0.1 --port 5187 --strictPort > "$RUNNER_TEMP/cabinet-vite.log" 2>&1 &
+          vite_pid=$!
+          trap 'kill "$vite_pid" 2>/dev/null || true' EXIT
+          curl --silent --fail --retry 20 --retry-connrefused --retry-delay 1 http://127.0.0.1:5187/ --output /dev/null
+          export CHROMIUM_PATH="$(command -v google-chrome)"
+          node tools/check-cabinet-browser.cjs
+          node tools/check-cabinet-browser.cjs --organizations
+
       - name: Run the MediaPipe lesson in the production editor
         env:
           SIMULATOR_URL: http://127.0.0.1:3011/

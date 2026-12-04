@@ -14,6 +14,8 @@ const svg = (body: string, size = 18) => `<svg viewBox="0 0 24 24" width="${size
 
 /** Значки одного набора: контур 1.8, скруглённые концы. */
 export const ICON = {
+    arrowRight: svg('<path d="M4 12h15m-6-6 6 6-6 6"/>'),
+    more: svg('<g fill="currentColor" stroke="none"><circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/></g>'),
     mail: svg('<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m4 7 8 6 8-6"/>'),
     check: svg('<path d="M5 12.5l4.5 4.5L19 7.5"/>', 14),
     close: svg('<path d="M18 6L6 18M6 6l12 12"/>'),
@@ -203,6 +205,14 @@ export function trapFocus(root: HTMLElement, onEscape: () => void): () => void {
         const dialog = document.querySelector('dialog[open]');
         if (dialog && !root.contains(dialog)) return;
         if (event.key === 'Escape') {
+            const actions = root.querySelector<HTMLDetailsElement>('.cabo-org-menu[open]');
+            if (actions) {
+                actions.open = false;
+                actions.querySelector('summary')?.focus();
+                event.preventDefault();
+                event.stopPropagation();
+                return;
+            }
             // Открытый внутри диалог закрывается первым.
             const inner = root.querySelector<HTMLElement>('[data-cab-modal-close]');
             if (inner) { inner.click(); event.stopPropagation(); return; }

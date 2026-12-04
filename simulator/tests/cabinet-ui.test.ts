@@ -60,6 +60,38 @@ afterEach(() => {
     });
 });
 
+test('стрелки переключают разделы учителя, а закрытие отчёта возвращает клавиатуру к кнопке отчёта', async () => {
+    jest.spyOn(teacherApi, 'overview').mockResolvedValue(roster);
+    await openTeacherPanel();
+    const selected = () => by<HTMLButtonElement>('[data-cab-target][aria-selected="true"]');
+    selected().dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+    expect(selected().dataset.view).toBe('matrix');
+    expect(document.activeElement).toBe(selected());
+    expect(by('[data-cab-section]').getAttribute('aria-label')).toBe('Раздел кабинета');
+    expect(by('#cabt-content').getAttribute('aria-labelledby')).toBe(selected().id);
+
+    action('report-open').focus();
+    action('report-open').click();
+    expect(document.activeElement).toBe(action('csv-summary'));
+    document.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(document.querySelector('.cab-modal')).toBeNull();
+    expect(document.activeElement).toBe(action('report-open'));
+});
+
+test('в мобильном меню открывается управление классами и сохраняется выбранный раздел', async () => {
+    Object.defineProperty(dom.window, 'matchMedia', { value: () => ({ matches: true }) });
+    jest.spyOn(teacherApi, 'overview').mockResolvedValue(roster);
+    await openTeacherPanel();
+    change('[data-cab-section]', 'matrix');
+    expect(by('#cabt-content').dataset.cabCurrent).toBe('matrix');
+    by('[data-cab-section]').focus();
+    change('[data-cab-section]', '@classes-open');
+    expect(document.activeElement).toBe(by('[data-form="class-add"] input'));
+    action('modal-close').click();
+    expect(by<HTMLSelectElement>('[data-cab-section]').value).toBe('matrix');
+    expect(document.activeElement).toBe(by('[data-cab-section]'));
+});
+
 test('администратор открывает кабинет учителя и возвращается с теми же правами', async () => {
     const admin = { id: 'admin', login: 'admin', fullName: 'Администратор', role: 'admin' };
     const teacher = { id: 'teacher', login: 'teacher', fullName: 'Ирина Иванова', role: 'teacher', viewAs: { teacherName: admin.fullName } };
