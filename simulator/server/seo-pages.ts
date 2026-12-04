@@ -61,7 +61,7 @@ ol li,ul li{margin:6px 0}.pager{display:flex;justify-content:space-between;gap:1
 .grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(240px,1fr))}footer{color:var(--muted);font-size:14px;border-top:1px solid var(--line);margin-top:32px}
 `;
 
-function shell(options: { title: string; description: string; path: string; body: string; jsonLd?: unknown; crumbs: Array<{ name: string; path?: string }> }): string {
+function shell(options: { title: string; description: string; path: string; body: string; jsonLd?: unknown; course?: SeoTrack; questId?: string; crumbs: Array<{ name: string; path?: string }> }): string {
     const url = `${SITE}${options.path}`;
     const crumbList = {
         '@context': 'https://schema.org', '@type': 'BreadcrumbList',
@@ -72,7 +72,7 @@ function shell(options: { title: string; description: string; path: string; body
     const ld = [options.jsonLd, crumbList].filter(Boolean).map((item) => `<script type="application/ld+json">${JSON.stringify(item).replace(/</g, '\\u003c')}</script>`).join('\n');
     const trail = [{ name: 'Симулятор', path: '/' }, ...options.crumbs].map((item) => (item.path ? `<a href="${item.path}">${escapeHtml(item.name)}</a>` : escapeHtml(item.name))).join(' › ');
     return `<!doctype html>
-<html lang="ru">
+<html lang="ru"${options.course ? ` data-course="${escapeHtml(options.course.slug)}" data-track="${escapeHtml(options.course.track)}"` : ''}${options.questId ? ` data-quest="${escapeHtml(options.questId)}"` : ''}>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -81,6 +81,7 @@ function shell(options: { title: string; description: string; path: string; body
 <meta name="robots" content="index, follow, max-image-preview:large">
 <link rel="canonical" href="${url}">
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<script type="module" src="/guest-lessons.js"></script>
 <meta property="og:type" content="article">
 <meta property="og:site_name" content="Симулятор Геоскан Пионер">
 <meta property="og:locale" content="ru_RU">
@@ -122,7 +123,7 @@ ${outcome ? `<h2>Что получится</h2>\n<p>${escapeHtml(outcome)}</p>` 
 <div class="pager">${prev ? `<a href="${lessonPath(info.slug, prev.id)}">← ${prev.number}. ${escapeHtml(plain(prev.title))}</a>` : '<span></span>'}${next ? `<a href="${lessonPath(info.slug, next.id)}">${next.number}. ${escapeHtml(plain(next.title))} →</a>` : '<span></span>'}</div>
 <p><a href="${coursePath(info.slug)}">Все миссии курса «${escapeHtml(info.course)}»</a></p>`;
     return shell({
-        title, description, path, body,
+        title, description, path, body, course: info, questId: quest.id,
         crumbs: [{ name: 'Уроки', path: '/uroki/' }, { name: info.label, path: coursePath(info.slug) }, { name: `Миссия ${quest.number}` }],
         jsonLd: {
             '@context': 'https://schema.org', '@type': 'LearningResource', name: `${quest.number}. ${plain(quest.title)}`, description: goal,
@@ -144,7 +145,7 @@ ${[...groups.entries()].map(([group, list]) => `<h2>${escapeHtml(plain(group))}<
     return shell({
         title: clip(`${info.course}: ${quests.length} уроков онлайн`, 78),
         description: clip(`${info.about} ${quests.length} миссий с проверкой полёта в симуляторе квадрокоптера Геоскан Пионер.`, 158),
-        path, body, crumbs: [{ name: 'Уроки', path: '/uroki/' }, { name: info.label }],
+        path, body, course: info, crumbs: [{ name: 'Уроки', path: '/uroki/' }, { name: info.label }],
         jsonLd: { '@context': 'https://schema.org', '@type': 'Course', name: info.course, description: info.about, inLanguage: 'ru', url: `${SITE}${path}`, provider: { '@type': 'Organization', name: 'Симулятор Геоскан Пионер', url: SITE }, isAccessibleForFree: true }
     });
 }

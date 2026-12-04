@@ -38,17 +38,23 @@ export function initFileControls(callbacks: UICallbacks) {
 
     const fileInput = document.getElementById('file-input') as HTMLInputElement | null;
     if (fileInput) {
-        fileInput.addEventListener('change', (e: Event) => {
-            const target = e.target as HTMLInputElement;
-            const file = target.files?.[0];
+        const error = document.getElementById('editor-file-error');
+        let pending: AbortController | null = null;
+        fileInput.addEventListener('change', async () => {
+            const file = fileInput.files?.[0];
             if (!file) return;
-            const reader = new FileReader();
-            reader.onload = (evt) => {
-                if (evt.target?.result) {
-                    callbacks.onLocalFileLoad(file.name, evt.target.result as string);
-                }
-            };
-            reader.readAsText(file);
+            fileInput.value = '';
+            pending?.abort();
+            pending = new AbortController();
+            const { signal } = pending;
+            const id = currentDroneId;
+            if (error) error.textContent = '';
+            try {
+                const content = await file.text();
+                if (!signal.aborted && currentDroneId === id) await callbacks.onLocalFileLoad(file.name, content, signal);
+            } catch (reason) {
+                if (!signal.aborted && error) error.textContent = reason instanceof Error ? reason.message : 'Не удалось открыть файл.';
+            }
         });
     }
 

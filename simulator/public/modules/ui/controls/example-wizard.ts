@@ -52,7 +52,7 @@ export function openExampleWizard(initialModel: DroneModelId, currentSet: Exampl
           </section>
         </div>
         <footer class="example-wizard__footer"><div><strong id="example-chosen">Выберите пример</strong><p id="example-requirements"></p></div>
-            <button type="button" id="example-open" disabled>Открыть в редакторе</button></footer>`;
+            <button type="button" id="example-open" disabled>Открыть пример и сцену</button></footer>`;
     document.body.append(dialog);
     const get = <T extends HTMLElement>(id: string) => dialog.querySelector<T>('#example-' + id)!;
     const modelField = get<HTMLSelectElement>('model');
@@ -86,7 +86,9 @@ export function openExampleWizard(initialModel: DroneModelId, currentSet: Exampl
         submit.disabled = opening || !entry;
         get('chosen').textContent = entry?.title ?? 'Выберите пример';
         const needsRadxa = activeModel === 'pioneer-basic' && entry?.set === 'python-sdk2';
-        get('requirements').textContent = [needsRadxa ? 'Для SDK2 на Базовом нужен Radxa Zero 3W.' : '', entry?.requirements].filter(Boolean).join(' ');
+        const sceneHint = entry?.modules.includes('swarm') ? 'Для участников роя используется одна общая сцена.' : 'Пример заменит объекты текущей сцены.';
+        get('requirements').textContent = [entry ? sceneHint : '',
+            needsRadxa ? 'Для SDK2 на Базовом нужен Radxa Zero 3W.' : '', entry?.requirements].filter(Boolean).join(' ');
         result.querySelectorAll<HTMLButtonElement>('[data-example-index]').forEach(card => {
             card.setAttribute('aria-pressed', String(entry === matches[Number(card.dataset.exampleIndex)]));
         });

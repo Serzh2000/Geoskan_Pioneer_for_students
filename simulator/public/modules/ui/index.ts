@@ -44,7 +44,7 @@ export interface UICallbacks {
     onStop: () => void;
     onRestart: () => void;
     onFileSelect: (path: string, set: ExamplesSet, model: DroneModelId, signal?: AbortSignal) => Promise<void>;
-    onLocalFileLoad: (name: string, content: string) => void;
+    onLocalFileLoad: (name: string, content: string, signal?: AbortSignal) => void | Promise<void>;
     onSceneAction?: (type: string) => void;
     onSceneUpdate?: () => void;
     sceneManager?: {

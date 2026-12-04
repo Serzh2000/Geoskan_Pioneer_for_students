@@ -221,7 +221,8 @@ export function applySceneImport(callbacks: UICallbacks, data: SceneExportFile, 
     return { added, failed };
 }
 
-export function replaceSceneObjects(callbacks: UICallbacks, data: SceneExportFile): ReturnType<typeof applySceneImport> {
+/** Build every new object before removing the existing scene. The editor may still cancel a staged library example. */
+export function stageSceneReplacement(callbacks: UICallbacks, data: SceneExportFile) {
     const map = data.objects.find(entry => entry.sceneType === 'map-kudrovo');
     if (map && !isKudrovoPrepared(map.mapVersion)) {
         throw new Error('Сначала загрузите данные карты Кудрова');
@@ -233,20 +234,36 @@ export function replaceSceneObjects(callbacks: UICallbacks, data: SceneExportFil
         .map(entry => entry.id);
     const previous = new Set(objectIds());
     const selection = sceneManager.getSelectedId?.();
+    const restoreSelection = () => {
+        if (selection) sceneManager.select(selection);
+        else sceneManager.clearSelection();
+    };
     let result: ReturnType<typeof applySceneImport>;
     try {
         result = applySceneImport(callbacks, data, true);
         if (result.failed) throw new Error('Не удалось восстановить все объекты файла');
     } catch (error) {
         for (const id of objectIds()) if (!previous.has(id)) sceneManager.remove(id);
-        if (selection) sceneManager.select(selection);
-        else sceneManager.clearSelection();
+        restoreSelection();
         throw error;
     }
-    for (const id of previous) sceneManager.remove(id);
-    sceneManager.clearSelection();
-    sceneReplacements.dispatchEvent(new Event('change'));
-    return result;
+    const staged = objectIds().filter(id => !previous.has(id));
+    return {
+        commit() {
+            for (const id of previous) sceneManager.remove(id);
+            sceneManager.clearSelection();
+            sceneReplacements.dispatchEvent(new Event('change'));
+            return result;
+        },
+        rollback() {
+            for (const id of staged) sceneManager.remove(id);
+            restoreSelection();
+        }
+    };
+}
+
+export function replaceSceneObjects(callbacks: UICallbacks, data: SceneExportFile): ReturnType<typeof applySceneImport> {
+    return stageSceneReplacement(callbacks, data).commit();
 }
 
 export function openSceneFile(callbacks: UICallbacks, raw: string) {

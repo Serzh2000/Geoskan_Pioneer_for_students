@@ -5,13 +5,15 @@ import { resetState, resetRuntimeStatePreservePose, drones, currentDroneId, curr
 import { init3D, updateDrone3D, is3DActive, addObject, appendPointToSelectedLinearObject, clearSceneSelection, deleteSelectedObject, finishSelectedLinearObjectEditing, getSelectedSceneObjectId, isSelectedLinearObjectEditingActive, listSceneObjects, focusSceneObjectById, resetDroneToOrigin, resetSelectedSceneObjectTransform, rotateSelectedSceneObjectByDegrees, selectSceneObjectById, toggleMultiSelectObjectById, setSceneObjectTransformMode, getSceneObjectTransformMode, setSelectedObjectTransform, startSelectedLinearObjectEditing, updateSelectedSceneObject, deleteSceneObjectById } from './modules/drone/index.js';
 import { runLuaScript, stopLuaScript } from './modules/lua/index.js';
 import { runPythonScript, stopPythonScript } from './modules/python/index.js';
-import { supportsLanguage } from './modules/core/drone-models.js';
+import { droneSdk, supportsLanguage } from './modules/core/drone-models.js';
+import { pythonSdkForProgram } from './modules/python/sdk-compatibility.js';
 import { finishScriptRun, scriptRunToken } from './modules/core/script-runs.js';
 /**
  * Main browser entry point for the simulator.
  * Wires together the 3D scene, editor, UI controls, and script runtimes.
  */
-import { initEditor, getEditorValue, layoutEditor, loadMainBricksProject, setEditorValue } from './modules/editor/index.js';
+import { initEditor, getEditorValue, layoutEditor } from './modules/editor/index.js';
+import { openLibraryScenario } from './modules/app/open-library-scenario.js';
 import { openLibraryExample } from './modules/app/open-library-example.js';
 import { initUI, type UICallbacks } from './modules/ui/index.js';
 import { initializeSceneSession, saveSceneSessionNow } from './modules/app/scene-session.js';
@@ -52,18 +54,15 @@ async function init() {
         onRun: () => (getAppMode() === 'learning' ? restartAndRunSimulation() : startSimulation()),
         onStop: stopSimulation,
         onRestart: resetSimulation,
-        onFileSelect: openLibraryExample,
-        onLocalFileLoad: (name, content) => {
-            // Проект Pioneer Bricks (.xml) открывается в редакторе блоков Мини 2, остальное - текстом программы.
-            if (/\.xml$/i.test(name)) {
-                loadMainBricksProject(content).then(
-                    (title) => log(`Проект Bricks открыт: ${title || name}`, 'success'),
-                    (error: unknown) => log(error instanceof Error ? error.message : 'Не удалось открыть проект Bricks', 'error')
-                );
-                return;
-            }
-            setEditorValue(content);
-            log(`Локальный файл загружен: ${name}`, 'success');
+        onFileSelect: (path, set, model, signal) => openLibraryScenario(uiCallbacks, path, set, model, signal),
+        onLocalFileLoad: async (name, content, signal) => {
+            const drone = drones[currentDroneId];
+            if (!drone || drone.running) throw new Error('Остановите программу перед открытием файла.');
+            const extension = name.split('.').pop()?.toLowerCase();
+            if (!['lua', 'py', 'xml'].includes(extension ?? '')) throw new Error('Выберите файл Lua, Python или проект Bricks (.xml).');
+            const set = extension === 'lua' ? 'lua' : extension === 'xml' ? 'blocks-bricks'
+                : pythonSdkForProgram(content, droneSdk(drone)) === 'pioneer_sdk2' ? 'python-sdk2' : 'python';
+            await openLibraryExample(name, set, drone.model, signal, { content });
         },
         onEditorResize: layoutEditor,
         onSceneAction: (action) => {

@@ -7,7 +7,7 @@ import type {
 
 export const MAX_AUDIT_ENTRIES = 1500;
 
-export function safeAutopilotAuthor(author: string | null | undefined) {
+export function safeAutopilotAuthor(author?: string | null) {
     const normalized = String(author || '').trim();
     return normalized || 'Не указан';
 }

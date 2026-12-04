@@ -172,8 +172,10 @@ export default defineConfig({
     emptyOutDir: true,
     target: 'es2020',
     rollupOptions: {
-      input: { simulator: path.resolve(__dirname, 'public/index.html'), kudrovo: path.resolve(__dirname, 'public/kudrovo.html') },
+      input: { simulator: path.resolve(__dirname, 'public/index.html'), kudrovo: path.resolve(__dirname, 'public/kudrovo.html'),
+        'guest-lessons': path.resolve(__dirname, 'public/guest-lessons.js') },
       output: {
+        entryFileNames: chunk => chunk.name === 'guest-lessons' ? 'guest-lessons.js' : 'assets/[name]-[hash].js',
         manualChunks(id) {
           if (!id.includes('node_modules')) return undefined;
           if (id.includes('/three/')) return 'vendor-three';

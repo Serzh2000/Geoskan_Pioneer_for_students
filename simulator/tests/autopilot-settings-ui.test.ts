@@ -317,6 +317,29 @@ test('opening the redesigned editor and profile tab preserves a saved local impo
     expect(request.mock.calls.some(([, init]) => init?.method === 'PUT')).toBe(false);
 });
 
+test('локальный мастер сохраняет прежнюю подпись только у соответствующей записи журнала', async () => {
+    const named = importAutopilotProperties(`${key}=0.7`, 'old.properties', 'Преподаватель');
+    expect(named.state.auditLog[0].author).toBe('Преподаватель');
+    const oldEntry = named.state.auditLog[0];
+    await openSettings();
+    openActions();
+    expect(document.querySelector('#autopilot-author-input')).toBeNull();
+    click('#autopilot-tab-editor');
+    changeField('0.9');
+    commitDraft();
+    expect(getAutopilotSettingsState().auditLog[0]).toMatchObject({ parameterKey: key, author: 'Не указан', nextValue: 0.9 });
+    expect(getAutopilotSettingsState().auditLog).toContainEqual(oldEntry);
+
+    // A caller can still sign an import. Reset from the panel cannot reuse that signature.
+    importAutopilotProperties(`${key}=0.6`, 'teacher.properties', 'Преподаватель');
+    openActions();
+    jest.spyOn(window, 'confirm').mockReturnValue(true);
+    action('reset');
+    const saved = JSON.parse(localStorage.getItem('geoskan_autopilot_parameters_v1')!);
+    expect(saved.auditLog[0]).toMatchObject({ parameterKey: key, author: 'Не указан', source: 'reset' });
+    expect(saved.auditLog).toContainEqual(oldEntry);
+});
+
 test('profile file flows preview before applying, preserve active data on cancel and export the applied value', async () => {
     await openSettings();
     openActions();
@@ -390,6 +413,7 @@ test('explicit source save and reload visit the server while reset is confirmed 
 });
 
 test('USB actions read into the editor and write only after the hardware confirmation', async () => {
+    importAutopilotProperties(`${key}=0.8`, 'labelled.properties', 'Преподаватель');
     const connect = jest.spyOn(droneLink, 'connect').mockResolvedValue(undefined);
     const read = jest.spyOn(droneLink, 'readParameters').mockResolvedValue([{ index: 0, name: key, value: 0.6 }]);
     const write = jest.spyOn(droneLink, 'writeParameters').mockResolvedValue({ written: [key], failed: null });
@@ -399,6 +423,7 @@ test('USB actions read into the editor and write only after the hardware confirm
     await settle();
     expect(connect).toHaveBeenCalledTimes(1);
     expect(read).toHaveBeenCalledTimes(1);
+    expect(getAutopilotSettingsState().auditLog[0]).toMatchObject({ parameterKey: key, author: 'Не указан', nextValue: 0.6 });
     expect(find<HTMLInputElement>(fieldSelector).value).toBe('0.6');
     changeField('0.7');
     commitDraft();
@@ -477,4 +502,22 @@ test.each(['cancel', 'error'] as const)('USB %s leaves the simulation profile in
     expect(downloads).toHaveLength(0);
     expect(getAutopilotSettingsState()).toEqual(profile);
     expect(localStorage.getItem('geoskan_autopilot_parameters_v1')).toBe(persisted);
+});
+
+
+test('в обмене видны сохранённые отличия от исходного файла, включая новые и текстовые ключи', async () => {
+    await openSettings();
+    loadAutopilotTemplateFromText('Copter_pos_vUp=1\nCopter_pos_vDown=0.5', 'Исходный.properties');
+    importAutopilotProperties('Copter_pos_vUp=2\nExtra_gain=17\nExtra_caption=<example>', 'Профиль.properties');
+    click('#autopilot-tab-profile');
+    const table = find('.autopilot-exchange table');
+    expect(table.textContent).toContain('Copter_pos_vUp');
+    expect(table.textContent).not.toContain('Copter_pos_vDown');
+    expect(table.textContent).toContain('Нет в шаблоне');
+    expect(table.textContent).toContain('<example>');
+    expect(table.querySelector('example')).toBeNull();
+    expect(table.querySelector('[data-key="Extra_caption"]')).toBeNull();
+    click('[data-action="edit-profile-param"][data-key="Extra_gain"]');
+    expect(document.activeElement?.getAttribute('data-parameter-key')).toBe('Extra_gain');
+    expect(getAutopilotSettingsState().values.Extra_gain).toBe(17);
 });

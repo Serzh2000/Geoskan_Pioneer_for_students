@@ -6,16 +6,20 @@ import type express from 'express';
 import { AccountError, hasConsent, type AccountStore, type User } from './accounts.js';
 import { MessageFiles, type StoredAttachment } from './message-attachments.js';
 
-type Kind = 'support' | 'student' | 'staff' | 'announcement';
+export const ADMINISTRATOR_CONTACT = { login: 'teacher', name: 'Корягин Сергей Андреевич' } as const;
+const isNamedAdministrator = (user?: User) =>
+    user?.role === 'admin' && user.login.toLowerCase() === ADMINISTRATOR_CONTACT.login;
+
+type Kind = 'administrator' | 'teacher_student' | 'support' | 'student' | 'staff' | 'announcement';
 type Audience = 'teachers' | 'all' | 'students' | 'class';
 type Message = { id: string; authorId: string | null; createdAt: number; text: string; files: StoredAttachment[]; deleted?: boolean };
 type Thread = {
-    id: string; kind: Kind; orgId: string; contactId?: string; audience?: Audience; classId?: string;
+    id: string; kind: Kind; orgId: string; contactId?: string; teacherId?: string; administratorId?: string; audience?: Audience; classId?: string;
     title?: string; messages: Message[]; read: Record<string, number>;
 };
 type Report = { id: string; messageId: string; reporterId: string; createdAt: number };
 type Data = { version: 1; threads: Thread[]; reports: Report[]; garbage: StoredAttachment[] };
-type Input = { kind?: unknown; studentId?: unknown; audience?: unknown; classId?: unknown; title?: unknown; text?: unknown; attachments?: unknown };
+type Input = { kind?: unknown; studentId?: unknown; teacherId?: unknown; audience?: unknown; classId?: unknown; title?: unknown; text?: unknown; attachments?: unknown };
 const ORG_QUOTA = 100 * 1024 * 1024;
 const unavailable = () => new AccountError(404, 'Переписка или сообщение недоступны.');
 const denied = () => new AccountError(403, 'Нет доступа к этому действию.');
@@ -25,6 +29,8 @@ function visible(thread: Thread, user: User): boolean {
     const staff = user.role !== 'student';
     const ownOrg = thread.orgId === user.orgId;
     switch (thread.kind) {
+        case 'administrator': return user.id === thread.contactId || user.id === thread.administratorId;
+        case 'teacher_student': return ownOrg && (user.id === thread.contactId || user.id === thread.teacherId);
         case 'support': return user.role === 'admin' || (ownOrg && staff && user.id === thread.contactId);
         case 'staff': return ownOrg && staff;
         case 'student': return ownOrg && (staff || user.id === thread.contactId);
@@ -134,10 +140,23 @@ export class MessageStore {
         if (this.accounts.orgOf(user).blocked) throw new AccountError(403, 'Организация заблокирована.');
     }
 
-    private name(id: string | null | undefined) { return (id && this.accounts.findById(id)?.fullName) || 'Удалённый пользователь'; }
+    private name(id: string | null | undefined) {
+        const author = id ? this.accounts.findById(id) : undefined;
+        return isNamedAdministrator(author) ? ADMINISTRATOR_CONTACT.name : author?.fullName || 'Удалённый пользователь';
+    }
+    private administrator() {
+        const user = this.accounts.findByLogin(ADMINISTRATOR_CONTACT.login);
+        return user && isNamedAdministrator(user) && !this.accounts.orgOf(user).blocked ? user : undefined;
+    }
     private orgName(thread: Thread) { return this.accounts.findOrg(thread.orgId)?.name ?? ''; }
     private canReply(thread: Thread) {
         if (thread.kind === 'announcement') return false;
+        if (thread.kind === 'teacher_student' && (!thread.teacherId || this.accounts.findById(thread.teacherId)?.orgId !== thread.orgId)) return false;
+        if (thread.kind === 'administrator') {
+            const contact = thread.contactId && this.accounts.findById(thread.contactId);
+            return !!contact && !this.accounts.orgOf(contact).blocked && !!thread.administratorId
+                && this.administrator()?.id === thread.administratorId;
+        }
         return !thread.contactId || this.accounts.findById(thread.contactId)?.orgId === thread.orgId;
     }
     private unreadIn(thread: Thread, user: User) {
@@ -149,14 +168,28 @@ export class MessageStore {
     }
     private summary(thread: Thread, user: User) {
         const last = thread.messages[thread.messages.length - 1];
-        const title = thread.kind === 'student' ? 'Вопрос учителю · ' + this.name(thread.contactId)
+        const peerId = user.id === thread.contactId ? (thread.teacherId ?? thread.administratorId) : thread.contactId;
+        const title = thread.kind === 'administrator' || thread.kind === 'teacher_student' ? this.name(peerId)
+            : thread.kind === 'student' ? 'Общий вопрос преподавателям · ' + this.name(thread.contactId)
             : thread.kind === 'support' ? 'Поддержка · ' + this.name(thread.contactId)
             : thread.kind === 'staff' ? 'Учительская' : thread.title || 'Объявление';
         return {
             id: thread.id, kind: thread.kind, title, lastMessageAt: last.createdAt, authorName: last.deleted ? '' : this.name(last.authorId),
+            ...(thread.kind === 'teacher_student' ? { peerId, peerRole: peerId === thread.contactId ? 'student' : 'teacher' } : {}),
+            ...(thread.kind === 'announcement' ? { audienceLabel: this.announcementAudience(thread) } : {}),
+            peerIsAdministrator: thread.kind === 'administrator' && !!peerId && isNamedAdministrator(this.accounts.findById(peerId)),
             preview: last.deleted ? 'Сообщение удалено' : last.text.slice(0, 140) || 'Вложение',
             unread: this.unreadIn(thread, user), canReply: this.canReply(thread), orgName: this.orgName(thread)
         };
+    }
+    private announcementAudience(thread: Thread): string {
+        switch (thread.audience) {
+            case 'class': return 'Ученики класса «' + (this.accounts.findClass(thread.classId)?.name ?? 'Удалённый класс') + '»';
+            case 'students': return 'Ученики организации «' + this.orgName(thread) + '»';
+            case 'teachers': return 'Все преподаватели';
+            case 'all': return 'Все пользователи';
+            default: return 'Аудитория объявления';
+        }
     }
     private mayDelete(thread: Thread, message: Message, user: User) {
         return message.authorId === user.id || (user.role !== 'student' && thread.orgId === user.orgId
@@ -172,9 +205,20 @@ export class MessageStore {
             return { id: report.id, messageId: message.id, authorName: this.name(message.authorId), reporterName: this.name(report.reporterId),
                 orgName: this.orgName(thread), text: message.text, createdAt: report.createdAt, attachments: message.files.map(fileInfo) };
         }) : [];
-        const students = user.role === 'student' ? [] : this.accounts.studentsOf(user.orgId).map(item => ({ id: item.id, name: item.fullName }));
+        const students = user.role === 'student' ? [] : this.accounts.studentsOf(user.orgId).map(item => ({
+            id: item.id, name: item.fullName, subtitle: [this.accounts.findClass(item.classId)?.name, item.login].filter(Boolean).join(' · ')
+        }));
+        const teachers = user.role === 'student' ? this.accounts.staffOf(user.orgId).map(item => ({
+            id: item.id, name: this.name(item.id),
+            ...(this.accounts.orgOf(user).ownerId === item.id ? { subtitle: 'Руководитель организации' } : {})
+        })) : [];
         const classes = user.role === 'student' ? [] : this.accounts.classesOf(user.orgId).map(item => ({ id: item.id, name: item.name }));
-        return { threads, unread: threads.reduce((sum, item) => sum + item.unread, 0), students, classes, reports };
+        const recipient = this.administrator();
+        const existing = recipient && this.data.threads.find(thread => thread.kind === 'administrator'
+            && thread.contactId === user.id && thread.administratorId === recipient.id);
+        const administrator = recipient && recipient.id !== user.id
+            ? { name: ADMINISTRATOR_CONTACT.name, threadId: existing?.id ?? null } : null;
+        return { threads, unread: threads.reduce((sum, item) => sum + item.unread, 0), students, teachers, classes, reports, administrator };
     }
 
     private findThread(data: Data, id: string, user: User) {
@@ -187,6 +231,7 @@ export class MessageStore {
         this.authorize(user);
         const thread = this.findThread(this.data, id, user);
         const messages = thread.messages.map(item => ({ id: item.id, authorName: item.deleted ? '' : this.name(item.authorId),
+            authorIsAdministrator: !item.deleted && !!item.authorId && isNamedAdministrator(this.accounts.findById(item.authorId)),
             text: item.text, createdAt: item.createdAt, deleted: !!item.deleted, attachments: item.files.map(fileInfo),
             canDelete: !item.deleted && this.mayDelete(thread, item, user),
             canReport: !item.deleted && item.authorId !== user.id && !this.data.reports.some(report => report.messageId === item.id && report.reporterId === user.id) }));
@@ -194,18 +239,33 @@ export class MessageStore {
     }
 
     private channel(data: Data, user: User, body: Input): Thread {
-        const kind = body.kind;
-        if (kind !== 'support' && kind !== 'staff' && kind !== 'student' && kind !== 'announcement') throw new AccountError(400, 'Выберите тип переписки.');
+        // Old clients use "student". New sends always resolve a pair; existing group threads still open by their stored ID.
+        const kind = body.kind === 'student' ? 'teacher_student' : body.kind;
+        if (kind !== 'administrator' && kind !== 'support' && kind !== 'staff' && kind !== 'teacher_student' && kind !== 'announcement') throw new AccountError(400, 'Выберите тип переписки.');
         const thread: Thread = { id: randomUUID(), orgId: user.orgId, kind, messages: [], read: {} };
-        if (kind === 'support' || kind === 'staff') {
+        if (kind === 'administrator') {
+            const recipient = this.administrator();
+            if (!recipient) throw new AccountError(404, 'Администратор сейчас недоступен.');
+            if (user.id === recipient.id) throw denied();
+            thread.contactId = user.id;
+            thread.administratorId = recipient.id;
+        } else if (kind === 'support' || kind === 'staff') {
             if (user.role === 'student' || (user.role === 'admin' && kind === 'support')) throw denied();
             if (kind === 'support') thread.contactId = user.id;
-        } else if (kind === 'student') {
-            const id = user.role === 'student' ? user.id : body.studentId;
-            if (user.role === 'student' && body.studentId !== undefined && body.studentId !== user.id) throw denied();
-            const student = typeof id === 'string' ? this.accounts.findById(id) : undefined;
-            if (!student || student.role !== 'student' || student.orgId !== user.orgId) throw unavailable();
-            thread.contactId = student.id;
+        } else if (kind === 'teacher_student') {
+            const fromStudent = user.role === 'student';
+            const author = fromStudent ? body.studentId : body.teacherId;
+            if (author !== undefined && author !== user.id) throw denied();
+            let id = fromStudent ? body.teacherId : body.studentId;
+            if (fromStudent && body.kind === 'student' && id === undefined) {
+                const staff = this.accounts.staffOf(user.orgId);
+                if (staff.length === 1) id = staff[0].id;
+            }
+            if (typeof id !== 'string' || !id) throw new AccountError(400, fromStudent ? 'Выберите преподавателя для личного сообщения.' : 'Выберите ученика для личного сообщения.');
+            const peer = this.accounts.findById(id);
+            if (!peer || peer.orgId !== user.orgId || (peer.role === 'student') === fromStudent) throw unavailable();
+            thread.contactId = fromStudent ? user.id : peer.id;
+            thread.teacherId = fromStudent ? peer.id : user.id;
         } else {
             if (user.role === 'student') throw denied();
             const audience = body.audience;
@@ -221,7 +281,8 @@ export class MessageStore {
             thread.title = typeof body.title === 'string' ? body.title.trim() : '';
         }
         if (kind !== 'announcement') {
-            const existing = data.threads.find(item => item.kind === kind && item.orgId === user.orgId && item.contactId === thread.contactId);
+            const existing = data.threads.find(item => item.kind === kind && item.contactId === thread.contactId && item.teacherId === thread.teacherId
+                && (kind === 'administrator' ? item.administratorId === thread.administratorId : item.orgId === user.orgId));
             if (existing) return existing;
         }
         data.threads.push(thread);
@@ -322,6 +383,8 @@ export class MessageStore {
         return this.change(data => {
             data.threads = data.threads.filter(thread => {
                 const entire = thread.orgId === orgId || (thread.contactId && removed.has(thread.contactId))
+                    || (thread.teacherId && removed.has(thread.teacherId))
+                    || (thread.administratorId && removed.has(thread.administratorId))
                     || (thread.kind === 'announcement' && thread.messages.some(item => item.authorId && removed.has(item.authorId)));
                 for (const message of thread.messages) {
                     if (entire || (message.authorId && removed.has(message.authorId))) forgetMessage(data, message);

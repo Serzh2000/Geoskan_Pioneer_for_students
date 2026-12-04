@@ -28,6 +28,20 @@ describe('страницы уроков', () => {
         expect(site).toHaveLength(total + SEO_TRACKS.length + 2);
     });
 
+    test('каждая статическая страница подключает лёгкий клиент по одному корневому адресу и передаёт тип курса', () => {
+        for (const { content } of site.filter(page => page.file.endsWith('.html'))) {
+            expect(content.match(/<script type="module" src="\/guest-lessons\.js"><\/script>/g)).toHaveLength(1);
+        }
+        for (const info of SEO_TRACKS) {
+            const slug = `uroki/${info.slug}/`;
+            const pages = lessonFiles.filter(page => page.file.startsWith(slug));
+            for (const { file, content } of pages) {
+                expect(content).toContain(`data-course="${info.slug}" data-track="${info.track}" data-quest="${file.split('/')[2]}"`);
+            }
+        }
+        expect(cacheControlFor('/guest-lessons.js')).toBe('public, max-age=0');
+    });
+
     test('у каждой страницы своё название и описание нужной длины, канонический адрес и корректные размеченные данные', () => {
         const titles = new Set<string>();
         for (const { file, content } of site.filter((item) => item.file.endsWith('.html'))) {

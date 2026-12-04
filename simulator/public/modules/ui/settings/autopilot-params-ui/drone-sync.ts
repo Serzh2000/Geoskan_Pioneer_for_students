@@ -12,7 +12,7 @@ import type { FlashMessage } from './types.js';
  */
 
 export type DroneSyncHost = {
-    getAuthor: () => string;
+    getAuthor?: () => string;
     /** Element the confirmation dialog is drawn into (the modal, so it shares its look). */
     getDialogHost: () => HTMLElement | null;
     setFlash: (flash: FlashMessage | null) => void;
@@ -144,7 +144,7 @@ export function createDroneSync(host: DroneSyncHost, link: DroneLink = droneLink
             const params = await readParams();
             const board = boardLabel(link);
             const text = dronePropertiesText(params, `Дрон ${board}, ${new Date().toISOString()}`);
-            const result = importAutopilotProperties(text, `Дрон ${board}`, host.getAuthor());
+            const result = importAutopilotProperties(text, `Дрон ${board}`, host.getAuthor?.());
             if (!result.ok) throw new Error(result.errors.slice(0, 2).join(' '));
             host.onModelChanged();
             host.setFlash({

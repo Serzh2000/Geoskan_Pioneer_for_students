@@ -232,6 +232,7 @@ export function enterTakeoffProcess(drone: DroneState, manual = false) {
     drone.pendingLocalPointSource = null;
     drone.pendingLocalPointTarget = null;
     setDroneFsmState(drone, 'TAKEOFF_PROCESS');
+    if (!manual) noteTeachingAltitudeWaypoint(drone, drone.target_pos, true);
     return true;
 }
 
@@ -332,12 +333,11 @@ export function completeLanding(drone: DroneState) {
 }
 
 export function isMovementReached(drone: DroneState) {
-    if (teachingAltitudeBlocksArrival(drone)) return false;
     return Math.sqrt(
         (drone.target_pos.x - drone.pos.x) ** 2
         + (drone.target_pos.y - drone.pos.y) ** 2
         + (drone.target_pos.z - drone.pos.z) ** 2
-    ) < MOVEMENT_REACHED_EPSILON;
+    ) < MOVEMENT_REACHED_EPSILON && !teachingAltitudeBlocksArrival(drone);
 }
 
 export function isPointReached(drone: DroneState): boolean {

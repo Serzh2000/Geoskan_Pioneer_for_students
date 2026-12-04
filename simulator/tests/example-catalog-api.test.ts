@@ -18,6 +18,7 @@ test('the example list and file endpoint offer the SDK2 simulator edition in a f
     try {
         const catalog = await fetch(server.url + '/api/files?lang=python-sdk2');
         expect(catalog.ok).toBe(true);
+        expect(catalog.headers.get('cache-control')).toBe('private, max-age=60');
         const files = await catalog.json() as string[];
         expect(files).toContain('10b_plot_log.py');
         expect(files.some(name => name.includes('board-only/'))).toBe(false);

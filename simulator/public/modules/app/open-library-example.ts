@@ -8,6 +8,7 @@ import {
     barometerLuaExample, barometerPythonExample, gnssLuaExample, gnssPythonExample
 } from '../docs/altitude-examples.js';
 import { isBlocklyEditorEnabled, loadMainBlocklyJson, loadMainBricksProject, setEditorValue } from '../editor/index.js';
+import { setEditorDocumentName } from '../editor/dom.js';
 import { compileBricksWorkspace, loadBricksProject, registerBricksBlocks } from '../editor/blockly-mode/bricks/index.js';
 import { registerPioneerBlocks } from '../editor/blockly-mode/pioneer/blocks/index.js';
 import { isBlockSupported } from '../editor/blockly-mode/pioneer/registry.js';
@@ -29,7 +30,7 @@ function languageChoice(set: ExamplesSet): ProgramLanguageChoice {
     return set;
 }
 
-async function fetchContent(path: string, set: ExamplesSet, signal?: AbortSignal): Promise<string> {
+export async function fetchLibraryExampleContent(path: string, set: ExamplesSet, signal?: AbortSignal): Promise<string> {
     const inline = bundledExamples.get(path);
     if (inline?.set === set) return inline.content;
     if (path.startsWith('@tutorial/')) throw new Error('Встроенный пример недоступен для этого языка.');
@@ -78,7 +79,9 @@ function validateBlocks(content: string, set: 'blocks' | 'blocks-bricks', librar
 }
 
 /** Downloads and validates a library example before switching the selected drone and editor. */
-export async function openLibraryExample(path: string, set: ExamplesSet, model: DroneModelId, signal?: AbortSignal, attachment?: { content: string; blocksTarget?: PioneerTarget }): Promise<void> {
+export async function openLibraryExample(path: string, set: ExamplesSet, model: DroneModelId, signal?: AbortSignal,
+    attachment?: { content: string; blocksTarget?: PioneerTarget },
+    stageScene?: () => { commit(): void; rollback(): void; programForScene?: (code: string) => string }): Promise<void> {
     const choice = languageChoice(set);
     if (!languageChoicesFor(model).includes(choice) || (choice === 'blocks' && blocksExamplesSetFor(model) !== set)) {
         throw new Error(`У «${droneModelProfile(model).title}» выбранный формат программы недоступен.`);
@@ -86,7 +89,7 @@ export async function openLibraryExample(path: string, set: ExamplesSet, model: 
     const id = currentDroneId;
     const drone = drones[id];
     signal?.throwIfAborted();
-    const content = attachment?.content ?? await fetchContent(path, set, signal);
+    const content = attachment?.content ?? await fetchLibraryExampleContent(path, set, signal);
     signal?.throwIfAborted();
     const validated = set === 'blocks' || set === 'blocks-bricks' ? validateBlocks(content, set, !attachment) : {};
     const classicTarget = set === 'blocks' ? validated.target ?? attachment?.blocksTarget ?? currentScriptLanguage : undefined;
@@ -112,19 +115,36 @@ export async function openLibraryExample(path: string, set: ExamplesSet, model: 
         throw new Error('Остановите программу выбранного дрона перед сменой модели или режима редактора.');
     }
     signal?.throwIfAborted();
-    if (drone.model !== model) {
-        window.dispatchEvent(new CustomEvent('drone-model-request', { detail: { model } }));
-        if (drones[id]?.model !== model) throw new Error('Не удалось переключить модель выбранного дрона.');
+    const scene = stageScene?.();
+    try {
+        if (drone.model !== model) {
+            window.dispatchEvent(new CustomEvent('drone-model-request', { detail: { model } }));
+            if (drones[id]?.model !== model) throw new Error('Не удалось переключить модель выбранного дрона.');
+        }
+        if (!classicTargetMatches()) {
+            const targetChoice = classicTarget === 'lua' ? 'lua' : 'python-sdk1';
+            window.dispatchEvent(new CustomEvent('drone-language-request', { detail: { choice: targetChoice } }));
+        }
+        if (!editorMatches()) window.dispatchEvent(new CustomEvent('drone-language-request', { detail: { choice } }));
+        if (!editorMatches()) throw new Error('Не удалось переключить режим редактора для примера.');
+        signal?.throwIfAborted();
+        if (set === 'blocks') await loadMainBlocklyJson(content, signal);
+        else if (set === 'blocks-bricks') await loadMainBricksProject(content, signal);
+        else {
+            const program = scene?.programForScene?.(content) ?? content;
+            await setEditorValue(program);
+            signal?.throwIfAborted();
+            if (currentDroneId !== id || drones[id] !== drone) throw new Error('Выбранный дрон изменился. Откройте пример ещё раз.');
+            if (!drone.running) {
+                if (set === 'lua') drone.script = program;
+                else drone.pythonScript = program;
+            }
+        }
+    } catch (error) {
+        scene?.rollback();
+        throw error;
     }
-    if (!classicTargetMatches()) {
-        const targetChoice = classicTarget === 'lua' ? 'lua' : 'python-sdk1';
-        window.dispatchEvent(new CustomEvent('drone-language-request', { detail: { choice: targetChoice } }));
-    }
-    if (!editorMatches()) window.dispatchEvent(new CustomEvent('drone-language-request', { detail: { choice } }));
-    if (!editorMatches()) throw new Error('Не удалось переключить режим редактора для примера.');
-    signal?.throwIfAborted();
-    if (set === 'blocks') await loadMainBlocklyJson(content, signal);
-    else if (set === 'blocks-bricks') await loadMainBricksProject(content, signal);
-    else await setEditorValue(content);
+    scene?.commit();
+    if (currentDroneId === id && !signal?.aborted) setEditorDocumentName(path);
     log(`Файл загружен: ${path}`, 'success');
 }

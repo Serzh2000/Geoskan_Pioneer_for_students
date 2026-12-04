@@ -1,5 +1,6 @@
 /**
  * Run against a running local demo: node tools/check-autopilot-wizard.cjs
+ * Use --exchange for the Files and board tab on desktop and mobile.
  * Optional: SIMULATOR_URL, CHROMIUM_PATH, AUTOPILOT_SCREENSHOTS.
  */
 const assert = require('node:assert/strict');
@@ -9,7 +10,9 @@ const { chromium } = require('playwright-core');
 
 const url = process.env.SIMULATOR_URL || 'http://127.0.0.1:3014/';
 const screenshots = process.env.AUTOPILOT_SCREENSHOTS;
-const viewports = [{ width: 1280, height: 800 }, { width: 390, height: 844 }];
+const exchangeOnly = process.argv.includes('--exchange');
+const desktop = exchangeOnly ? { width: 1579, height: 1013 } : { width: 1280, height: 800 };
+const viewports = [desktop, { width: 390, height: 844 }];
 const parameter = 'Flight_com_takeoffAlt';
 const mini2Parameter = 'ICM40609_gyroRange';
 
@@ -29,6 +32,66 @@ async function checkLayout(page) {
     assert.ok(bounds && bounds.x >= -1 && bounds.y >= -1
         && bounds.x + bounds.width <= viewportWidth + 1
         && bounds.y + bounds.height <= viewportHeight + 1, 'Wizard exceeds the viewport');
+}
+
+async function checkExchange(page, mobile) {
+    const openTab = () => page.locator('#autopilot-tab-profile').click();
+    const action = id => page.locator(`#autopilot-params-body [data-action="${id}"]`);
+    const file = page.getByRole('region', { name: 'Файл профиля', exact: true });
+    const usb = page.getByRole('region', { name: 'Плата по USB', exact: true });
+    await openTab();
+    await file.waitFor();
+    await usb.waitFor();
+    await page.getByRole('heading', { name: /Отличия от шаблона/ }).waitFor();
+    const home = page.locator('#autopilot-params-body');
+    assert.equal(await home.locator('#autopilot-author-input').count(), 0);
+    assert.doesNotMatch(await home.innerText(), /Локальный пользователь|Кто вносит изменения/);
+    for (const [name, region] of [['pick:to-sim', file], ['export', file], ['drone-read', usb], ['pick:to-drone', usb]]) {
+        const button = region.locator(`[data-action="${name}"]`);
+        assert.ok(await button.isVisible() && await button.isEnabled(), name);
+    }
+    assert.ok(await action('reset').isVisible());
+    await checkLayout(page);
+    const contentFits = await home.evaluate(el => [el, ...el.querySelectorAll('section, [role="region"]')].every(section =>
+        section.scrollWidth <= section.clientWidth + 1));
+    assert.ok(contentFits, 'Exchange section overflows its own width');
+    const panelWidth = (await home.boundingBox()).width;
+    const rects = await Promise.all([file, usb, action('edit-profile-param').first()].map(el => el.boundingBox()));
+    assert.ok(rects.every(rect => rect && rect.x >= 0 && rect.x + rect.width <= page.viewportSize().width + 1),
+        'Profile controls overflow horizontally');
+    const contentWidth = Math.max(...rects.map(r => r.x + r.width)) - Math.min(...rects.map(r => r.x));
+    if (!mobile) assert.ok(contentWidth > panelWidth * 0.85, 'Profile workspace still occupies only a narrow central column');
+    assert.equal(await page.locator('html').getAttribute('data-theme'), mobile ? 'light' : 'dark');
+    const width = page.viewportSize().width;
+    if (screenshots) {
+        await page.screenshot({ path: path.join(screenshots, `files-board-${width}.png`), animations: 'disabled' });
+        if (mobile && (await action('reset').boundingBox()).y > page.viewportSize().height) {
+            await action('reset').scrollIntoViewIfNeeded();
+            await page.screenshot({ path: path.join(screenshots, `files-board-${width}-actions.png`), animations: 'disabled' });
+        }
+    }
+
+    const savedValues = () => page.evaluate(() =>
+        JSON.parse(localStorage.getItem('geoskan_autopilot_parameters_v1') || '{}').values);
+    const before = await savedValues();
+    const [download] = await Promise.all([page.waitForEvent('download'), action('export').click()]);
+    assert.match(download.suggestedFilename(), /\.properties$/);
+    const exported = await fs.readFile(await download.path(), 'utf8');
+    assert.match(exported, /^Copter_pos_vTakeoff\s*=/m);
+    await action('pick:to-sim').click();
+    const [chooser] = await Promise.all([page.waitForEvent('filechooser'), action('trigger-import').click()]);
+    await chooser.setFiles({ name: 'layout-check.properties', mimeType: 'text/plain', buffer: Buffer.from('Copter_pos_vTakeoff=1.12') });
+    await page.getByRole('heading', { name: 'layout-check.properties' }).waitFor();
+    assert.match(await home.innerText(), /Copter_pos_vTakeoff/);
+    await openTab();
+    await action('pick:to-drone').click();
+    await action('drone-write').waitFor();
+    await openTab();
+    await action('edit-profile-param').first().click();
+    await page.locator('#autopilot-param-catalog').waitFor();
+    assert.deepEqual(await savedValues(), before, 'Browsing files, board and differences changed the profile');
+    console.log(JSON.stringify({ viewport: page.viewportSize(), panelWidth, contentWidth, theme: mobile ? 'light' : 'dark',
+        downloaded: download.suggestedFilename() }));
 }
 
 async function check(page, mobile) {
@@ -68,6 +131,11 @@ async function check(page, mobile) {
     assert.equal(response?.status(), 200);
     await openWizard();
     await checkLayout(page);
+    if (exchangeOnly) {
+        await checkExchange(page, mobile);
+        assert.deepEqual(writes, []);
+        return;
+    }
     if (mobile) assert.ok(await page.locator('#autopilot-nav-select').isVisible());
     else assert.ok(await page.locator('[data-nav=""]').isVisible());
     await capture(page, 'catalog', mobile);
@@ -148,7 +216,8 @@ async function check(page, mobile) {
     });
     try {
         for (const viewport of viewports) {
-            const page = await browser.newPage({ viewport, deviceScaleFactor: 1, locale: 'ru-RU' });
+            const colorScheme = exchangeOnly && viewport === desktop ? 'dark' : 'light';
+            const page = await browser.newPage({ viewport, colorScheme, deviceScaleFactor: 1, locale: 'ru-RU' });
             page.setDefaultTimeout(45_000);
             try {
                 await check(page, viewport.width < 600);

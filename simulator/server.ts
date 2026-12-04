@@ -10,6 +10,7 @@ import { fileURLToPath } from 'url';
 import { AccountStore, ensureTeacher, registerAccountRoutes, resolveAccountsFile } from './server/accounts.js';
 import { AttemptLog, resolveAttemptsFile } from './server/attempts.js';
 import { MetricsLog, resolveMetricsFile } from './server/metrics.js';
+import { GuestSessions, guestLessonPaths } from './server/guest-sessions.js';
 import { isAutopilotSourceWritable, registerAutopilotSourceRoutes } from './server/autopilot-source.js';
 import { registerExternalPythonBridgeRoutes } from './server/external-python-bridge.js';
 import { registerMavlinkBridgeRoutes, stopAllMavlinkBridges } from './server/mavlink-bridge.js';
@@ -245,7 +246,11 @@ async function configureApp(app: express.Express, options: StartServerOptions, p
     const autopilotParametersPath = resolveAutopilotParametersPath();
     const shouldServeStaticUi = options.serveStaticUi ?? (isDistBuild || packagedRuntime);
 
-    app.set('trust proxy', Number(process.env.TRUST_PROXY_HOPS ?? 0));
+    // The published service is reached through the host's loopback reverse proxy.
+    // Direct and demo servers keep the socket address unless explicitly configured.
+    const proxyHops = process.env.TRUST_PROXY_HOPS;
+    const published = !demoDirectory && process.env.PIONEER_PREBUILT === '1';
+    app.set('trust proxy', proxyHops === undefined ? (published ? 'loopback' : false) : Number(proxyHops));
     if (demoDirectory) app.use('/api', requireLocalAccess({ enabled: true, vitePort: local.vitePort, disabledError: '' }));
     app.use(['/api/mavlink-bridge', EXTERNAL_BRIDGE_ROUTE_PREFIX], requireLocalAccess({
         enabled: local.bridgesEnabled,
@@ -270,7 +275,9 @@ async function configureApp(app: express.Express, options: StartServerOptions, p
         await ensureTeacher(accountStore);
     }
     const demoMode = demoDirectory ? (local.vitePort ? 'dev_demo' : 'demo') : undefined;
-    registerAccountRoutes(app, accountStore, attempts, new MetricsLog(resolveMetricsFile(accountsFile, storageEnv)), undefined, demoMode);
+    const lessonSitemap = path.join(shouldServeStaticUi ? publicPath : path.join(projectRoot, 'static'), 'sitemap-lessons.xml');
+    const guestSessions = new GuestSessions(path.join(path.dirname(accountsFile), 'guest-sessions'), undefined, guestLessonPaths(lessonSitemap));
+    registerAccountRoutes(app, accountStore, attempts, new MetricsLog(resolveMetricsFile(accountsFile, storageEnv)), undefined, demoMode, guestSessions);
     app.use('/api', createSensitiveRouteLimiter());
     app.use(EXTERNAL_BRIDGE_ROUTE_PREFIX, createExternalBridgeLimiter());
 
@@ -320,7 +327,7 @@ async function configureApp(app: express.Express, options: StartServerOptions, p
                 }
             }
             allFiles.sort((a, b) => a.localeCompare(b));
-            res.json(allFiles);
+            res.set('Cache-Control', 'private, max-age=60').json(allFiles);
         } catch (error) {
             console.error('Glob error:', error);
             res.status(500).json({ error: 'Failed to list files' });

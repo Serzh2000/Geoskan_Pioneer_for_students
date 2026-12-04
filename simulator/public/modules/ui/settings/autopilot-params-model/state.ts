@@ -163,6 +163,20 @@ export function getAutopilotParameterDefinitions() {
     return autopilotParameterDefinitions;
 }
 
+/** Compare the saved values to the actual source file, including keys added by a later import. */
+export function getAutopilotProfileComparison() {
+    const source = new Map(parsePropertiesText(autopilotTemplateText).entries.map(entry =>
+        [entry.key, entry.value ?? entry.raw] as const));
+    const values = { ...runtimeState.rawExtras, ...runtimeState.values };
+    const rows = Object.entries(values).flatMap(([key, value]) => {
+        const baseline = source.get(key);
+        if (value === baseline) return [];
+        const definition = autopilotDefinitionMap.get(key);
+        return [{ key, baseline, value, unit: definition?.validation.unit, description: definition?.description }];
+    });
+    return { templateName: templateSourceFileName, rows };
+}
+
 export function listAutopilotGroups() {
     return Array.from(new Set(autopilotParameterDefinitions.map((definition) => definition.group)));
 }
@@ -273,7 +287,7 @@ export function inspectAutopilotProperties(text: string) {
     return { accepted, rawExtras, skipped, warnings };
 }
 
-export function importAutopilotProperties(text: string, fileName: string, author: string): AutopilotImportResult {
+export function importAutopilotProperties(text: string, fileName: string, author = ''): AutopilotImportResult {
     const { accepted, rawExtras, skipped, warnings } = inspectAutopilotProperties(text);
 
     // Файл отвергается только если в нём нет ни одного пригодного параметра.
@@ -327,7 +341,7 @@ export function importAutopilotProperties(text: string, fileName: string, author
     return { ok: true, errors: [], warnings, changedKeys, state: getAutopilotSettingsState() };
 }
 
-export function resetAutopilotParameters(author: string) {
+export function resetAutopilotParameters(author = '') {
     const previousValues = { ...runtimeState.values };
     const changedKeys = autopilotParameterKeys.filter((key) => runtimeState.values[key] !== templateDefaultValues[key]);
     runtimeState.values = { ...templateDefaultValues };

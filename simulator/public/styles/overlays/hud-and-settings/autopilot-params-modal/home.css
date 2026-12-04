@@ -19,32 +19,34 @@
 .autopilot-home__three { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
 .autopilot-home__grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 
-/* Профиль, который открыт сейчас. */
-.autopilot-profile {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    flex-wrap: wrap;
-    gap: 14px 28px;
-    padding: 14px 0 18px;
-    border-bottom: 1px solid var(--ap-line);
-}
-.autopilot-profile__main { display: grid; gap: 3px; min-width: 0; }
 .autopilot-profile__label { color: var(--ap-muted); font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
-.autopilot-profile__name { color: var(--ap-text); font-size: 22px; overflow-wrap: anywhere; }
-.autopilot-profile__facts { color: var(--ap-muted); font-size: 13px; }
-.autopilot-profile__side { display: flex; align-items: center; flex-wrap: wrap; gap: 12px 16px; }
-.autopilot-profile__author { display: grid; gap: 4px; min-width: 220px; color: var(--ap-muted); font-size: 12px; font-weight: 700; }
-.autopilot-params-overlay .autopilot-profile__author input[type="text"] {
-    min-height: 38px;
-    padding: 0 10px;
-    border: 1px solid var(--ap-line);
-    border-radius: 9px;
-    background: var(--ap-bg);
-    color: var(--ap-text);
-    font: inherit;
-    font-size: 14px;
-    font-weight: 400;
+.autopilot-exchange { padding: clamp(16px, 2vw, 32px); }
+.autopilot-exchange__header { border-bottom: 1px solid var(--ap-line); padding-bottom: 16px; margin-bottom: 22px; }
+.autopilot-exchange h3 { margin: 0; font-size: clamp(20px, 2vw, 29px); line-height: 1.2; overflow-wrap: anywhere; }
+.autopilot-exchange h4 { margin: 0 0 8px; font-size: 17px; }
+.autopilot-exchange p { margin: 5px 0 0; color: var(--ap-muted); font-size: 13px; }
+.autopilot-exchange__layout { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: clamp(18px, 3vw, 48px); align-items: start; }
+.autopilot-exchange__comparison { grid-area: 1 / 1; }
+.autopilot-exchange__actions { grid-column: 2; display: grid; gap: 22px; }
+.autopilot-exchange__comparison h4 span { margin-inline-start: 4px; font-size: 14px; font-variant-numeric: tabular-nums; color: var(--ap-muted); }
+.autopilot-exchange__scroll { overflow: auto; max-height: 48vh; margin: 12px 0 6px; }
+.autopilot-exchange table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 14px; }
+.autopilot-exchange td, .autopilot-exchange th { border-bottom: 1px solid var(--ap-line); padding: 10px 8px; text-align: start; overflow-wrap: anywhere; }
+.autopilot-exchange thead th { position: sticky; top: 0; background: var(--ap-soft); font-size: 12px; }
+.autopilot-exchange td { font-variant-numeric: tabular-nums; }
+.autopilot-exchange tbody th { width: 56%; font-weight: 500; }
+.autopilot-exchange tbody button { display: grid; gap: 3px; background: transparent; color: var(--ap-text); border: 0; font: inherit; padding: 2px 0; text-align: start; cursor: pointer; }
+.autopilot-exchange tbody button:hover strong, .autopilot-exchange tbody button:hover code { color: var(--ap-accent-text); text-decoration: underline; }
+.autopilot-exchange code { color: var(--ap-muted); font: 12px var(--ap-mono); overflow-wrap: anywhere; }
+.autopilot-exchange .autopilot-exchange__empty { margin: 15px 0; padding-block: 16px; border-block: 1px solid var(--ap-line); }
+@media (min-width: 901px) {
+    .autopilot-params-modal:has(.autopilot-exchange) { height: fit-content; max-height: min(100%, 920px); }
+}
+@media (max-width: 720px) {
+    .autopilot-exchange__layout { display: flex; flex-direction: column; }
+    .autopilot-exchange__layout > * { width: 100%; }
+    .autopilot-exchange__scroll { max-height: none; }
+    .autopilot-exchange td, .autopilot-exchange th { padding-inline: 4px; }
 }
 
 /* Карточка действия. */
@@ -114,7 +116,6 @@
     .autopilot-home__three, .autopilot-home__grid { grid-template-columns: 1fr; }
     .autopilot-card--big { flex-direction: row; padding: 18px; }
     .autopilot-card--big .autopilot-card__icon { width: 48px; height: 48px; }
-    .autopilot-profile__author { min-width: 0; width: 100%; }
 }
 
 /* Мастер настройки: по варианту на шаг. */

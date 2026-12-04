@@ -662,10 +662,7 @@ thead .cabt-g-name { background: var(--panel-bg-strong); height: 108px; color: v
 .cabt-tabs { scroll-snap-type: x proximity; padding-right: 28px; -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent); }
 .cabt-tab { scroll-snap-align: start; }
 
-/* Class table: name on the left, rename button pinned to the right edge of the cell, state never wraps. */
 @media (min-width: 701px) {
-    .cabt-table:not(.cabt-table--plain) td[data-label='Ученик'] { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-    .cabt-table:not(.cabt-table--plain) td[data-label='Ученик'] .cabt-name { flex: 1 1 auto; min-width: 0; }
     .cabt-table:not(.cabt-table--plain) td[data-label='Состояние'] .cab-chip { white-space: nowrap; }
     .cabt-table:not(.cabt-table--plain) td[data-label='Был'] { white-space: nowrap; }
 }
@@ -722,7 +719,10 @@ thead .cabt-g-name { background: var(--panel-bg-strong); height: 108px; color: v
 .cabt-stuckmark:hover { text-decoration: underline; }
 .cabt-stuckmark:focus-visible { outline: 2px solid var(--accent-color); outline-offset: 2px; }
 .cabt-table:not(.cabt-table--plain) td { padding-top: 6px; padding-bottom: 6px; }
-.cabt-table:not(.cabt-table--plain) td[data-label='Ученик'] { flex-wrap: wrap; row-gap: 0; }
+.cabt-table:not(.cabt-table--plain) td[data-label='Ученик'] { overflow-wrap: anywhere; }
+.cabt-table td[data-label='Ученик'] .cabt-name { max-width: calc(100% - 42px); white-space: normal; }
+.cabt-table td[data-label='Ученик'] .cabt-rename { float: right; }
+.cabt-table td[data-label='Ученик'] .cabt-stuckmark { clear: both; max-width: 100%; white-space: normal; }
 .cabt-table .cab-avatar { display: none; }
 .cabt-table .cabt-rename { border-color: transparent; background: none; }
 @media (hover: hover) { .cabt-table .cabt-rename { opacity: 0; } .cabt-table tr:hover .cabt-rename, .cabt-table .cabt-rename:focus-visible { opacity: 1; } }
@@ -758,7 +758,7 @@ thead .cabt-g-name { height: 72px; }
     .cabt-table:not(.cabt-table--plain) { table-layout: fixed; }
     .cabt-table:not(.cabt-table--plain) th, .cabt-table:not(.cabt-table--plain) td { padding-left: 16px; padding-right: 16px; }
     .cabt-table:not(.cabt-table--plain) th + th, .cabt-table:not(.cabt-table--plain) td + td { border-left: 1px solid var(--border-color); }
-    .cabt-table:not(.cabt-table--plain) tbody td { height: 52px; vertical-align: middle; }
+    .cabt-table:not(.cabt-table--plain) tbody td { padding-block: 10px; vertical-align: middle; }
     .cabt-table:not(.cabt-table--plain) .cabt-check { width: 52px; text-align: center; }
     .cabt-table:not(.cabt-table--plain) .cabt-col-name { width: 300px; }
     .cabt-table:not(.cabt-table--plain) .cabt-col-class { width: 96px; }

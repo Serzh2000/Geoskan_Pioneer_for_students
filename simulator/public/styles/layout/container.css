@@ -62,8 +62,8 @@
 }
 
 /*
- * Desktop tool panels keep their saved width beside the scene. The editor
- * always fills the workspace; data-editor-expanded is a fixed geometry flag.
+ * Desktop panels keep their saved width beside the scene. Expanding the editor
+ * gives all remaining space to code without overwriting its split-view width.
  */
 @media (min-width: 981px) {
     .container {

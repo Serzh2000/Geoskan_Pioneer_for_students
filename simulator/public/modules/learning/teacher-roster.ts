@@ -1,6 +1,6 @@
 /**
  * Список класса: прогресс одной строкой. Цвет в нём означает только состояние (красный — застрял),
- * направления, по которым никто ещё ничего не сделал, не показываются, нули не пишутся.
+ * видны направления с зачётами и с задачами, на которых ученику нужна помощь.
  */
 import { ACCOUNT_TRACKS, type AccountTrack, type Overview, type OverviewStudent } from './account.js';
 import { esc, plural, TRACK_LABELS } from './cabinet-kit.js';
@@ -9,9 +9,9 @@ import type { createQuestCache } from './tracks.js';
 
 type Quests = ReturnType<ReturnType<typeof createQuestCache>>;
 
-/** Направления, где есть хоть один зачёт; пока зачётов нет совсем — все. */
+/** Направления с зачётом или трудной миссией. У пустого журнала доступны все. */
 export function shownTracks(students: OverviewStudent[]): AccountTrack[] {
-    const used = ACCOUNT_TRACKS.filter((track) => students.some((item) => item.counts[track] > 0));
+    const used = ACCOUNT_TRACKS.filter((track) => students.some((item) => item.counts[track] > 0 || item.stuck?.track === track));
     return used.length ? used : [...ACCOUNT_TRACKS];
 }
 
@@ -25,7 +25,7 @@ export function progressStrip(item: OverviewStudent, track: AccountTrack, quests
         return `<span class="cabt-seg-block${stuck ? ' is-stuck' : ''}" style="flex-grow:${group.quests.length}" title="${esc(`${group.label}: ${count} из ${group.quests.length}`)}"><i style="width:${Math.round((count / group.quests.length) * 100)}%"></i></span>`;
     }).join('');
     const total = item.counts[track];
-    return `<span class="cabt-strip"><span class="cabt-strip__bar" aria-hidden="true">${segments}</span><span class="cab-num cabt-strip__num">${total || ''}<span class="cab-sr">${total ? '' : '0'} из ${quests.length}, ${TRACK_LABELS[track]}</span></span></span>`;
+    return `<span class="cabt-strip"><span class="cabt-strip__bar" aria-hidden="true">${segments}</span><span class="cab-num cabt-strip__num">${total}<span class="cab-sr"> из ${quests.length}, ${TRACK_LABELS[track]}</span></span></span>`;
 }
 
 /** Занятия за две недели одной строкой вместо крупной диаграммы. */

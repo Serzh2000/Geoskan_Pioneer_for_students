@@ -67,6 +67,7 @@ export type SceneExportFile = {
 // file stores the slug directly and re-adding it on import is a direct call.
 export const SCENE_TYPE_TO_CATALOG_SLUG: Record<string, string> = {
     'Кудрово': 'map-kudrovo',
+    'Учебный пешеход': 'example-person',
     ...Object.fromEntries(TRAINING_PROFILES.map(profile => [`Учебный полигон: ${TRAINING_PROFILE_LABELS[profile]}`, `training-${profile}`])),
     'Ворота': 'gate',
     'FPV-куб': 'fpv-cube',

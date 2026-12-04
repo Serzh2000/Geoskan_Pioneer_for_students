@@ -1,4 +1,5 @@
 import type { AutopilotSettingsState } from './types.js';
+import { safeAutopilotAuthor } from './audit.js';
 
 export const MAX_ALTITUDE_PARAMETER = 'Flight_com_maxAltitude';
 const TRAINING_PROFILE_NAMES = new Set(['Встроенный шаблон', 'Встроенный учебный профиль']);
@@ -29,7 +30,7 @@ export function cloneAutopilotState(state: AutopilotSettingsState): AutopilotSet
 export function createInitialAutopilotState(templateDefaultValues: Record<string, number>, templateSourceFileName: string): AutopilotSettingsState {
     return {
         values: { ...templateDefaultValues },
-        author: 'Локальный пользователь',
+        author: safeAutopilotAuthor(),
         sourceFileName: templateSourceFileName,
         importedAt: null,
         updatedAt: new Date().toISOString(),

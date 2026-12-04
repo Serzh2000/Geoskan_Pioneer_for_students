@@ -25,6 +25,14 @@ export function getBlocklyWorkspaceStateKey(currentDroneId: string): string {
     return `${currentDroneId}:blockly`;
 }
 
+export function setEditorDocumentName(path?: string): void {
+    const label = typeof document !== 'undefined' ? document.getElementById('editor-document-name') : null;
+    if (!label) return;
+    const name = path?.split(/[/\\]/).pop() || 'Программа';
+    label.textContent = name;
+    label.title = name;
+}
+
 export function createEditorShell(): EditorShellRefs {
     const editorElement = document.getElementById('editor');
     if (!editorElement) {

@@ -1,12 +1,11 @@
 import { accountRequest, getUser, isSessionExpired, onProfileChange, onSessionExpired, onUserChange } from './account.js';
 import { button, channelNames, el, messageForm, type Channel, type Outgoing, type Recipient } from './message-form.js';
-import type { ProgramFormat } from './message-program.js';
+import { createMessageActions, type Attachment } from './message-attachments.js';
+import { administratorPortrait, audienceOf, conversationHeader, personal, recipientPicker, renderThreadList, threadName, updateInboxBadge, type Thread } from './message-conversations.js';
 
-type Attachment = { id: string; name: string; program?: ProgramFormat };
-type Thread = { id: string; title: string; kind: Channel; lastMessageAt: number; authorName: string; orgName?: string; preview: string; unread: number; canReply: boolean };
-type Item = { id: string; authorName: string; createdAt: number; text: string; deleted: boolean; canDelete: boolean; canReport: boolean; attachments: Attachment[] };
+type Item = { id: string; authorName: string; authorIsAdministrator?: boolean; createdAt: number; text: string; deleted: boolean; canDelete: boolean; canReport: boolean; attachments: Attachment[] };
 type Report = { id: string; messageId: string; authorName: string; reporterName: string; orgName: string; text: string; attachments: Attachment[] };
-type Inbox = { threads: Thread[]; unread: number; students: Recipient[]; classes: Recipient[]; reports: Report[] };
+type Inbox = { threads: Thread[]; unread: number; students: Recipient[]; teachers?: Recipient[]; classes: Recipient[]; reports: Report[]; administrator?: { name: string; threadId: string | null } | null };
 const base = '/api/messages';
 const threadPath = (id: string) => base + '/threads/' + encodeURIComponent(id);
 const eligible = () => {
@@ -14,7 +13,6 @@ const eligible = () => {
     return user && !user.viewAs && !user.needsConsent && !isSessionExpired() ? user : null;
 };
 const displayTime = (value: number) => new Date(value).toLocaleString('ru', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
-
 /** The dialog and every pending request belong to the current signed-in identity. */
 export function initMessages(): void {
     const launch = document.getElementById('inbox-button');
@@ -37,8 +35,19 @@ export function initMessages(): void {
     const main = el('section', 'inbox-main');
     const status = el('p', 'inbox-error');
     status.setAttribute('role', 'alert');
-    const newMessage = button('Написать', () => compose(), 'cab-btn cab-btn--primary');
-    sidebar.append(newMessage, list);
+    const newMessage = button('Написать', () => pickRecipient(), 'cab-btn cab-btn--primary');
+    const other = el('details', 'inbox-other');
+    const otherLabel = el('summary', '', 'Другие сообщения');
+    const otherTasks = el('div', 'inbox-other-tasks');
+    other.append(otherLabel, otherTasks);
+    const direct = button('', () => {
+        const contact = inbox?.administrator;
+        if (!contact) return;
+        if (contact.threadId) void openThread(contact.threadId);
+        else compose('administrator');
+    }, 'inbox-contact');
+    direct.hidden = true;
+    sidebar.append(newMessage, direct, list, other);
     layout.append(sidebar, main);
     dialog.append(header, status, layout);
     document.body.append(dialog);
@@ -48,60 +57,62 @@ export function initMessages(): void {
     let unread = 0;
     let listRequest = 0;
     let detailRequest = 0;
-    let renderedId = '';
+    let renderedThread: Thread | null = null;
     let history: HTMLElement | null = null;
     let signature = '';
     let reportsOpen = false;
-    let composing = false;
+    let composing: Channel | null = null;
+    let chosen: Recipient | null = null;
+    let initialSelection = false;
+    let redrawContacts: (() => void) | null = null;
+    let paneVersion = 0;
     function clearPane() {
         selected = null;
         history = null;
-        renderedId = signature = '';
-        reportsOpen = composing = false;
+        renderedThread = null;
+        signature = '';
+        reportsOpen = false;
+        composing = null;
+        chosen = null;
+        redrawContacts = null;
+        paneVersion++;
         detailRequest++;
         main.replaceChildren();
         status.textContent = '';
     }
-    function setBadge() {
-        const count = unread;
-        const visible = Boolean(eligible());
-        const railCount = document.getElementById('inbox-rail-count');
-        const railDescription = document.getElementById('inbox-rail-description');
-        if (railCount && railDescription) {
-            railCount.hidden = !visible || !count;
-            railCount.textContent = count > 99 ? '99+' : String(count);
-            railDescription.textContent = railCount.hidden ? '' : 'Непрочитанных сообщений: ' + count;
-        }
-        document.querySelectorAll<HTMLElement>('#inbox-button, [data-inbox-open]').forEach(node => {
-            node.hidden = !visible;
-            node.setAttribute('aria-label', count ? 'Сообщения, непрочитанных ' + count : 'Сообщения');
-            const badge = node.querySelector<HTMLElement>('.inbox-badge');
-            if (badge) { badge.textContent = count > 99 ? '99+' : String(count); badge.hidden = count === 0; }
-        });
-    }
+    const setBadge = () => updateInboxBadge(Boolean(eligible()), unread);
     function errorText(error: unknown) {
         return error instanceof Error ? error.message : 'Не удалось загрузить переписку.';
     }
     function showEmpty() {
         const hasThreads = Boolean(inbox?.threads.length);
         main.append(el('h3', '', hasThreads ? 'Выберите переписку' : 'Пока нет сообщений'));
-        if (!hasThreads) main.append(el('p', 'cab-muted', 'Нажмите «Написать», чтобы начать разговор.'));
+        if (!hasThreads) main.append(el('p', 'cab-muted', 'Выберите собеседника, чтобы начать личную переписку.'));
     }
     function drawList() {
-        if (!inbox) return;
         list.replaceChildren();
-        for (const thread of inbox.threads) {
-            const row = button('', () => { void openThread(thread.id); }, 'inbox-row');
-            row.setAttribute('aria-current', String(selected === thread.id));
-            const meta = el('span', 'inbox-meta', channelNames[thread.kind] + (thread.orgName ? ' · ' + thread.orgName : ''));
-            const prefix = channelNames[thread.kind] + ' · ';
-            const name = thread.title?.startsWith(prefix) ? thread.title.slice(prefix.length) : thread.title;
-            const title = el('strong', '', name || channelNames[thread.kind]);
-            row.append(meta, title, el('span', 'inbox-preview', [thread.authorName, thread.preview].filter(Boolean).join(' · ')));
-            if (thread.unread) row.append(el('span', 'inbox-count', String(thread.unread)));
-            list.append(row);
+        const contact = inbox?.administrator;
+        direct.hidden = !contact;
+        direct.replaceChildren();
+        otherTasks.replaceChildren();
+        other.hidden = !inbox || eligible()?.role === 'student';
+        if (!inbox) return;
+        newMessage.textContent = eligible()?.role === 'student' ? 'Написать учителю' : 'Написать ученику';
+        if (!other.hidden) {
+            const task = (title: string, kind: Channel) => button(title, () => { other.open = false; compose(kind); }, 'cab-link');
+            otherTasks.append(task('Отправить объявление', 'announcement'), task('Написать коллегам', 'staff'));
+            if (eligible()?.role === 'teacher') otherTasks.append(task('Обратиться в поддержку', 'support'));
         }
-        if (inbox.reports?.length) list.prepend(button('Жалобы · ' + inbox.reports.length, showReports));
+        if (contact) {
+            const label = el('span', 'inbox-contact-label');
+            label.append(el('strong', '', 'Написать администратору'), el('span', '', contact.name));
+            direct.append(administratorPortrait(), label);
+            direct.setAttribute('aria-current', String(composing === 'administrator' || Boolean(selected && selected === contact.threadId)));
+            const unread = inbox.threads.find(thread => thread.id === contact.threadId)?.unread;
+            if (unread) direct.append(el('span', 'inbox-count', String(unread)));
+        }
+        renderThreadList(list, inbox.threads, contact?.threadId, selected, id => { void openThread(id); });
+        if (inbox.reports?.length) list.append(button('Жалобы · ' + inbox.reports.length, showReports));
     }
     async function refresh(loadSelected = true) {
         if (!eligible() || document.hidden) return;
@@ -114,12 +125,20 @@ export function initMessages(): void {
             }
             const data = await accountRequest<Inbox>('GET', base);
             if (token !== listRequest || !eligible()) return;
+            if (composing === 'administrator' && data.administrator?.name !== inbox?.administrator?.name) clearPane();
             inbox = data;
+            if (chosen && !recipients().some(person => person.id === chosen?.id)) clearPane();
             newMessage.disabled = false;
             unread = data.unread;
             setBadge();
             if (!dialog.open) return;
+            if (initialSelection) {
+                initialSelection = false;
+                const preferred = data.threads.find(t => personal(t) && t.unread > 0) ?? data.threads.find(personal);
+                if (preferred) selected = preferred.id;
+            }
             drawList();
+            redrawContacts?.();
             if (selected && !data.threads.some(t => t.id === selected)) clearPane();
             if (selected && loadSelected) await openThread(selected, true);
             else if (reportsOpen) showReports();
@@ -131,73 +150,48 @@ export function initMessages(): void {
             }
         }
     }
-    function compose(kind?: Channel) {
+    function recipients() {
+        return (eligible()?.role === 'student' ? inbox?.teachers : inbox?.students) || [];
+    }
+    function pickRecipient() {
         const user = eligible();
         if (!inbox || !user) return;
         clearPane();
-        composing = true;
+        composing = 'teacher_student';
         drawList();
-        main.append(el('h3', '', 'Новое сообщение'), messageForm(user, inbox.students, inbox.classes, kind ?? (user.role === 'admin' ? 'announcement' : user.role === 'teacher' ? 'support' : 'student'), send));
+        redrawContacts = recipientPicker(main, String(newMessage.textContent), user.role === 'student', recipients, person => {
+            const existing = inbox?.threads.find(t => t.kind === 'teacher_student' && t.peerId === person.id);
+            if (existing) void openThread(existing.id);
+            else compose('teacher_student', person);
+        });
+    }
+    function compose(kind: Channel, person?: Recipient) {
+        const user = eligible();
+        if (!inbox || !user || (kind === 'administrator' && !inbox.administrator)
+            || (kind === 'teacher_student' && (!person || !recipients().some(candidate => candidate.id === person.id)))) return;
+        clearPane();
+        composing = kind;
+        chosen = person ?? null;
+        drawList();
+        const name = kind === 'administrator' ? inbox.administrator!.name : person?.name || channelNames[kind];
+        const caption = kind === 'teacher_student' ? 'Личная переписка' : kind === 'administrator' ? 'Личное сообщение администратору'
+            : kind === 'staff' ? 'Видят преподаватели вашей организации' : kind === 'support' ? 'Видят администраторы симулятора' : 'Выберите, кому отправить объявление';
+        const address = kind === 'staff' ? 'Получатели · Преподаватели организации'
+            : kind === 'support' ? 'Получатели · Администраторы симулятора' : 'Получатель · ' + name;
+        main.append(conversationHeader(name, caption, kind === 'administrator'), messageForm(user, inbox.classes, composing, address, send, person));
+        if (kind === 'teacher_student') main.prepend(button('К выбору собеседника', pickRecipient, 'cab-link inbox-back'));
+        main.querySelector<HTMLElement>('select, textarea')?.focus();
     }
     async function send(payload: Outgoing) {
         const signal = session.signal;
         const oldId = selected;
+        const version = paneVersion;
         const result = await accountRequest<{ threadId: string }>('POST', oldId ? threadPath(oldId) + '/reply' : base + '/threads', payload);
         if (signal.aborted) return;
-        if (dialog.open && oldId === selected) { clearPane(); selected = result.threadId; }
+        if (dialog.open && version === paneVersion) { clearPane(); selected = result.threadId; }
         await refresh();
     }
-    function action(name: string, method: string, path: string, confirmText?: string) {
-        const node = button(name, async () => {
-            if (confirmText && !window.confirm(confirmText)) return;
-            const signal = session.signal;
-            node.disabled = true;
-            try {
-                await accountRequest(method, path);
-                if (!signal.aborted) await refresh();
-            } catch (error) { if (!signal.aborted) status.textContent = errorText(error); }
-            finally { node.disabled = false; }
-        }, 'cab-link');
-        return node;
-    }
-    function attachments(parent: HTMLElement, files: Attachment[]) {
-        for (const file of files) {
-            const line = el('div', 'inbox-file');
-            async function retrieve(open: boolean) {
-                const user = eligible();
-                if (!user) return;
-                const signal = session.signal;
-                try {
-                    const response = await fetch(base + '/files/' + encodeURIComponent(file.id), { headers: { 'X-Pioneer-User': user.id }, cache: 'no-store', signal });
-                    if (!response.ok) throw new Error('Вложение недоступно.');
-                    const blob = await response.blob();
-                    signal.throwIfAborted();
-                    if (open && file.program) {
-                        const { openMessageProgram } = await import('./message-program.js');
-                        const content = await blob.text();
-                        signal.throwIfAborted();
-                        if (await openMessageProgram(file.name, file.program, content, signal)) {
-                            const [{ closeStudentCabinet }, { closeTeacherPanel }] = await Promise.all([import('./student-cabinet.js'), import('./teacher-panel.js')]);
-                            signal.throwIfAborted();
-                            dialog.close();
-                            closeStudentCabinet();
-                            closeTeacherPanel();
-                            if (!document.querySelector('#editor-panel.active')) (window as Window & { openPanel?: (id: string) => void }).openPanel?.('editor-panel');
-                        }
-                    } else {
-                        const link = el('a');
-                        link.href = URL.createObjectURL(blob);
-                        link.download = file.name;
-                        link.click();
-                        window.setTimeout(() => URL.revokeObjectURL(link.href), 30000);
-                    }
-                } catch (error) { if (!signal.aborted) status.textContent = errorText(error); }
-            }
-            line.append(button(file.name, () => { void retrieve(false); }, 'cab-link'));
-            if (file.program) line.append(button('Открыть в редакторе', () => { void retrieve(true); }));
-            parent.append(line);
-        }
-    }
+    const { action, attachments } = createMessageActions(base, { eligible, signal: () => session.signal, refresh, close: () => dialog.close(), status });
     function showReports() {
         clearPane();
         reportsOpen = true;
@@ -223,14 +217,18 @@ export function initMessages(): void {
             const { thread, messages } = await accountRequest<{ thread: Thread; messages: Item[] }>('GET', threadPath(id));
             if (token !== detailRequest || selected !== id || !dialog.open || !inbox) return;
             status.textContent = '';
-            if (renderedId !== id) {
-                main.replaceChildren(el('h3', '', thread.title || channelNames[thread.kind]));
+            if (renderedThread?.id !== id || renderedThread.canReply !== thread.canReply) {
+                const title = threadName(thread);
+                main.replaceChildren(conversationHeader(title, audienceOf(thread), !!thread.peerIsAdministrator));
                 history = el('div', 'inbox-history');
                 history.setAttribute('aria-label', 'История переписки');
                 main.append(history);
-                if (thread.canReply) main.append(messageForm(user, inbox.students, inbox.classes, null, send));
-                else if (user.role !== 'admin') main.append(button(user.role === 'student' ? 'Задать вопрос учителю' : 'Написать в поддержку', () => compose(user.role === 'student' ? 'student' : 'support')));
-                renderedId = id;
+                const address = personal(thread) ? 'Получатель · ' + title : 'Ответ в общую переписку · ' + audienceOf(thread);
+                if (thread.canReply) main.append(messageForm(user, inbox.classes, null, address, send));
+                else if (personal(thread)) main.append(el('p', 'inbox-meta', 'Переписка доступна только для чтения.'));
+                else if (thread.kind === 'announcement') main.append(button(user.role === 'student' ? 'Написать учителю лично' : 'Написать ученику лично', pickRecipient));
+                renderedThread = thread;
+                signature = '';
             }
             const next = JSON.stringify(messages);
             if (history && signature !== next) {
@@ -238,7 +236,10 @@ export function initMessages(): void {
                 signature = next;
                 history.replaceChildren(...messages.map(item => {
                     const article = el('article', 'inbox-item');
-                    article.append(el('strong', '', item.authorName), el('small', 'inbox-meta', displayTime(item.createdAt)), el('p', '', item.deleted ? 'Сообщение удалено' : item.text));
+                    const byline = el('div', 'inbox-byline');
+                    if (item.authorIsAdministrator) byline.append(administratorPortrait());
+                    byline.append(el('strong', '', item.authorName), el('small', 'inbox-meta', displayTime(item.createdAt)));
+                    article.append(byline, el('p', '', item.deleted ? 'Сообщение удалено' : item.text));
                     if (!item.deleted) {
                         attachments(article, item.attachments ?? []);
                         const path = base + '/items/' + encodeURIComponent(item.id);
@@ -268,12 +269,13 @@ export function initMessages(): void {
         identity.textContent = user ? [user.fullName, user.org?.name].filter(Boolean).join(' · ') : '';
         if (dialog.open) dialog.close();
         clearPane();
-        list.replaceChildren();
+        drawList();
         setBadge();
         void refresh();
     }
     document.addEventListener('click', event => {
         if (!(event.target instanceof Element) || !event.target.closest('#inbox-button, [data-inbox-open]') || !eligible()) return;
+        initialSelection = true;
         dialog.showModal();
         newMessage.disabled = !inbox;
         if (inbox) { drawList(); if (!main.firstChild) showEmpty(); }
@@ -285,7 +287,7 @@ export function initMessages(): void {
         listRequest++;
         clearPane();
         inbox = null;
-        list.replaceChildren();
+        drawList();
         void refresh();
     });
     document.addEventListener('visibilitychange', () => { if (!document.hidden) void refresh(); });

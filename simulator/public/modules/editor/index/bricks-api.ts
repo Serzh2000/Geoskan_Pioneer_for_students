@@ -1,4 +1,5 @@
 import { currentScriptLanguage } from '../../core/state.js';
+import { setEditorDocumentName } from '../dom.js';
 import { bricksProjectFileName, loadBricksProject, serializeBricksProject } from '../blockly-mode/bricks/index.js';
 import { isBricksModelActive } from '../blockly-mode/bricks/model.js';
 import { scheduleEditorPanelAutofit as scheduleEditorPanelAutofitAutofit } from '../autofit.js';
@@ -36,6 +37,7 @@ export async function loadMainBricksProject(xml: string, signal?: AbortSignal): 
         throw new Error('Не удалось открыть проект Bricks: файл повреждён или это не проект Blockly.', { cause: error });
     }
     saveBlocklyWorkspaceState();
+    setEditorDocumentName(name ?? undefined);
 
     resizeBlocklyWorkspaceViewportSupport(
         editorIndexState.blocklyCanvasHost,

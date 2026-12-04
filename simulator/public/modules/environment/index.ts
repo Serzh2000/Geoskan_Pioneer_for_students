@@ -1,3 +1,5 @@
+import { createPerson, poseNow } from '../world/actors.js';
+import { setCommonMeta } from './obstacles/utils.js';
 /**
  * Модуль генерации объектов окружения (препятствий).
  * Экспортирует функции для настройки сцены и добавления объектов.
@@ -96,6 +98,13 @@ export function createSceneObjectByType(type: string, options: SceneObjectOption
     else if (type === 'transport') obj = createTransportMesh();
     else if (type === 'car') obj = createVehicleMesh('car', options.vehicle);
     else if (type === 'train') obj = createVehicleMesh('train', options.vehicle);
+    else if (type === 'example-person') {
+        const handsUp = options.value === 'handsUp';
+        const person = createPerson('civilian', handsUp ? 43 : 29);
+        person.motion.init = false;
+        poseNow(person, handsUp ? 'handsUp' : 'idle', 0);
+        obj = setCommonMeta(person.root, 'Учебный пешеход', { value: handsUp ? 'handsUp' : '', collidableRadius: .22 });
+    }
     else if (type === 'cargo') obj = createCargoMesh();
     else if (type === 'start-position') obj = createStartPositionMesh(options.value || '1');
     else if (type === 'heliport') obj = createArenaHeliportMesh();

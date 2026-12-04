@@ -1,8 +1,12 @@
+import { accessSource } from './guest-diagnostics.js';
+import type { AccountAccessEntry, GuestVisitDetail, GuestVisits } from './guest-session-report.js';
 /**
  * Клиент аккаунтов: вход, регистрация, прогресс ученика и запросы кабинета учителя.
  * Сервер хранит учётные записи и зачёт миссий (server/accounts.ts); здесь только тонкая обёртка над fetch и
  * состояние «кто сейчас вошёл». Без входа всё работает как раньше: прогресс остаётся в браузере.
  */
+import { browserDeclinesMetrics, recordGuestMetric, setGuestDiagnosticsActive } from './guest-diagnostics.js';
+
 /** Организация пользователя и его роль в ней (isOwner - владелец, управляет командой). */
 export type AccountOrg = { id: string; name: string; isOwner: boolean };
 /** viewAs — учитель смотрит кабинет от имени этого ученика (только чтение), teacherName — кто смотрит. */
@@ -128,11 +132,12 @@ export function onUserChange(listener: (user: AccountUser | null) => void): () =
     return () => listeners.delete(listener);
 }
 
-function setUser(next: AccountUser | null): void {
+function setUser(next: AccountUser | null, confirmed = true): void {
     // Повторный вход после истёкшей сессии тоже событие: накопленные зачёты нужно отправить.
     const changed = next?.id !== user?.id || (expired && next !== null);
     user = next;
     expired = false;
+    setGuestDiagnosticsActive(confirmed && !next);
     if (changed) listeners.forEach((listener) => listener(user));
 }
 
@@ -160,7 +165,7 @@ export async function restoreSession(): Promise<AccountUser | null> {
         localDemo = result.localDemo === true;
         setUser(result.user ?? null);
     } catch {
-        setUser(null);
+        setUser(null, false);
     }
     trackEvent('session_start', { detail: user?.role ?? 'guest' });
     return user;
@@ -196,7 +201,7 @@ export function startKeepAlive(): void {
 }
 
 export async function login(loginName: string, password: string): Promise<AccountUser> {
-    const result = await call<{ user: AccountUser }>('POST', '/api/auth/login', { login: loginName, password });
+    const result = await call<{ user: AccountUser }>('POST', '/api/auth/login', { login: loginName, password, ...accessSource() });
     if (result.user.id !== user?.id) adminOrg = null;
     lastAuthKind = 'login';
     setUser(result.user);
@@ -204,7 +209,7 @@ export async function login(loginName: string, password: string): Promise<Accoun
 }
 
 export async function register(form: RegisterForm): Promise<AccountUser> {
-    const result = await call<{ user: AccountUser }>('POST', '/api/auth/register', form);
+    const result = await call<{ user: AccountUser }>('POST', '/api/auth/register', { ...form, ...accessSource() });
     lastAuthKind = 'register';
     setUser(result.user);
     return result.user;
@@ -218,7 +223,7 @@ export async function acceptConsent(form: ConsentForm): Promise<AccountUser> {
 }
 
 export async function registerTeacher(form: TeacherRegisterForm): Promise<AccountUser> {
-    const result = await call<{ user: AccountUser }>('POST', '/api/auth/register-teacher', form);
+    const result = await call<{ user: AccountUser }>('POST', '/api/auth/register-teacher', { ...form, ...accessSource() });
     lastAuthKind = 'register';
     setUser(result.user);
     return result.user;
@@ -252,9 +257,9 @@ export async function deleteMyAccount(confirm: string, password: string): Promis
 }
 
 export async function logout(): Promise<void> {
-    await call('POST', '/api/auth/logout').catch(() => undefined);
+    const confirmed = await call('POST', '/api/auth/logout').then(() => true, () => false);
     adminOrg = null;
-    setUser(null);
+    setUser(null, confirmed);
 }
 
 /** Учитель открывает обучение и кабинет ученика его глазами, не зная пароля. Менять в этом режиме ничего нельзя. */
@@ -342,6 +347,10 @@ export const orgApi = {
 
 /** Администратор: все организации. */
 export const adminApi = {
+    accessHistory: (loginName: string) => call<{ fullName: string; entries: AccountAccessEntry[] }>('GET',
+        '/api/admin/access-history?login=' + encodeURIComponent(loginName)),
+    guestSessions: () => call<GuestVisits>('GET', '/api/admin/guest-sessions'),
+    guestSession: async (id: string) => (await call<{ session: GuestVisitDetail }>('GET', `/api/admin/guest-sessions/${encodeURIComponent(id)}`)).session,
     viewAsTeacher: async (id: string) => {
         const { user: next } = await call<{ user: AccountUser }>('POST', `/api/admin/teachers/${encodeURIComponent(id)}/view`);
         setUser(next);
@@ -389,7 +398,8 @@ export function flushMetrics(useBeacon = false): void {
 }
 
 export function trackEvent(name: string, extra: Omit<MetricPayload, 'name'> = {}): void {
-    if (user?.viewAs) return;
+    if (user?.viewAs || browserDeclinesMetrics()) return;
+    if (!user) recordGuestMetric(name, extra);
     metricQueue.push({ name, ...extra });
     if (metricQueue.length >= 20) flushMetrics();
     else if (!metricTimer) metricTimer = window.setTimeout(() => flushMetrics(), 4000);

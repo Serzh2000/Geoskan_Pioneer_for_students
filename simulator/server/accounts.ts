@@ -19,6 +19,8 @@ import path from 'path';
 import { rateLimit } from 'express-rate-limit';
 import { AttemptLog, type Attempt } from './attempts.js';
 import { MetricsLog, sanitizeEvent } from './metrics.js';
+import { GuestSessions, GUEST_RETENTION_DAYS, validGuestBatch } from './guest-sessions.js';
+import { AccessHistory } from './access-history.js';
 import { CaptchaIssuer } from './captcha.js';
 import { MessageStore } from './messages.js';
 import { registerMessageRoutes } from './message-routes.js';
@@ -223,12 +225,14 @@ export class AccountStore {
         const file = this.file ? this.storageEnv.MESSAGES_FILE || path.join(path.dirname(this.file), 'messages.json') : null;
         return this.messageStore ??= new MessageStore(this, file, this.storageEnv.MESSAGES_ATTACHMENTS_DIR);
     }
+    readonly accessHistory: AccessHistory;
 
     constructor(
         private file: string | null,
         private storageEnv: NodeJS.ProcessEnv = process.env,
         options?: { promoteLegacyTeacher?: boolean }
     ) {
+        this.accessHistory = new AccessHistory(file ? path.join(path.dirname(file), 'access-history.json') : null);
         if (file && fs.existsSync(file)) {
             try {
                 const text = fs.readFileSync(file, 'utf8');
@@ -330,6 +334,7 @@ export class AccountStore {
         }
         students.forEach((user) => { user.orgId = MAIN_ORG_ID; user.classId = null; });
         const gone = new Set(teachers.map((user) => user.id));
+        this.accessHistory.remove(gone);
         this.data.users = this.data.users.filter((user) => !gone.has(user.id));
         this.data.sessions = this.data.sessions.filter((session) => !gone.has(session.userId) && !(session.viewAs && gone.has(session.viewAs)));
         this.data.classes = this.data.classes.filter((item) => item.orgId !== org.id);
@@ -484,6 +489,7 @@ export class AccountStore {
 
     async deleteUser(user: User): Promise<void> {
         await this.messaging.purge([user.id]);
+        this.accessHistory.remove(new Set([user.id]));
         this.data.users = this.data.users.filter((item) => item.id !== user.id);
         this.data.sessions = this.data.sessions.filter((session) => session.userId !== user.id && session.viewAs !== user.id);
         await this.save();
@@ -746,7 +752,7 @@ const INVITE_REASONS: Record<Exclude<InviteState, 'ok'>, string> = {
     'used-up': 'Ссылкой уже воспользовалось нужное число человек. Попросите у учителя новую.'
 };
 
-export function registerAccountRoutes(app: express.Express, store: AccountStore, attempts?: AttemptLog, metrics?: MetricsLog, captcha: CaptchaIssuer = new CaptchaIssuer(), localDemo?: 'demo' | 'dev_demo'): void {
+export function registerAccountRoutes(app: express.Express, store: AccountStore, attempts?: AttemptLog, metrics?: MetricsLog, captcha: CaptchaIssuer = new CaptchaIssuer(), localDemo?: 'demo' | 'dev_demo', guestSessions = new GuestSessions()): void {
     // Cookies are shared between ports on the same host. Keep both the login and the staff preview separate.
     const sessionPrefix = localDemo ? `pioneer_${localDemo}` : 'pioneer';
     const sessionCookie = `${sessionPrefix}_session`;
@@ -882,6 +888,7 @@ export function registerAccountRoutes(app: express.Express, store: AccountStore,
         const user = await store.createUser('student', fullName, login, password, { orgId: invite?.orgId ?? MAIN_ORG_ID, consented: true });
         if (invite) await store.useInvite(invite);
         setSessionCookie(req, res, await store.startSession(user), SESSION_TTL_MS);
+        store.accessHistory.add(user.id, 'register', req.ip, body.sourceHost);
         res.status(201).json({ user: userJson(req, user) });
     }));
 
@@ -907,6 +914,7 @@ export function registerAccountRoutes(app: express.Express, store: AccountStore,
             user = (await store.createTeacherWithOrg(fullName, login, password, orgName, true)).user;
         }
         setSessionCookie(req, res, await store.startSession(user), SESSION_TTL_MS);
+        store.accessHistory.add(user.id, 'register', req.ip, body.sourceHost);
         res.status(201).json({ user: userJson(req, user) });
     }));
 
@@ -927,6 +935,7 @@ export function registerAccountRoutes(app: express.Express, store: AccountStore,
         if (!user) throw new AccountError(401, 'Неверный логин или пароль.');
         if (isStaff(user) && user.role !== 'admin' && store.orgOf(user).blocked) throw new AccountError(403, 'Организация заблокирована администратором.');
         setSessionCookie(req, res, await store.startSession(user), SESSION_TTL_MS);
+        store.accessHistory.add(user.id, 'login', req.ip, req.body?.sourceHost);
         res.json({ user: userJson(req, user) });
     }));
 
@@ -1163,6 +1172,37 @@ export function registerAccountRoutes(app: express.Express, store: AccountStore,
     // Анонимная метрика: принимает события без имён и кода, поэтому вход не нужен (гость тоже учится).
     // Организацию вошедшего ставит сервер по его входу, а не страница: подделать её нельзя.
     const metricsLimiter = rateLimit({ windowMs: 60 * 1000, limit: 120, standardHeaders: true, legacyHeaders: false, message: { error: 'Слишком много событий.' } });
+    const guestLimiter = rateLimit({ windowMs: 60 * 1000, limit: 60, standardHeaders: true, legacyHeaders: false, message: { error: 'Слишком много событий.' } });
+    app.post('/api/guest-sessions', guestLimiter, wrap((req, res) => {
+        if (currentUser(req, false) || viewerOf(req)) throw new AccountError(403, 'Доступно только гостю.');
+        if (req.get('sec-fetch-site') === 'cross-site') throw new AccountError(403, 'События принимаются только с сайта симулятора.');
+        if (!validGuestBatch(req.body)) throw new AccountError(400, 'Некорректный пакет событий гостя.');
+        res.json({ accepted: guestSessions.record(req.body, req.ip) });
+    }));
+    app.get('/api/admin/access-history', wrap((req, res) => {
+        res.set('Cache-Control', 'no-store');
+        requireAdmin(req);
+        forbidInView(req);
+        const login = typeof req.query.login === 'string' ? req.query.login.trim() : '';
+        if (!login) throw new AccountError(400, 'Введите логин аккаунта.');
+        const user = store.findByLogin(login);
+        if (!user) throw new AccountError(404, 'Аккаунт с таким логином не найден.');
+        res.json({ fullName: user.fullName, entries: store.accessHistory.forUser(user.id) });
+    }));
+    app.get('/api/admin/guest-sessions', wrap((req, res) => {
+        res.set('Cache-Control', 'no-store');
+        requireAdmin(req);
+        forbidInView(req);
+        res.json({ sessions: guestSessions.list(), retentionDays: GUEST_RETENTION_DAYS });
+    }));
+    app.get('/api/admin/guest-sessions/:id', wrap((req, res) => {
+        res.set('Cache-Control', 'no-store');
+        requireAdmin(req);
+        forbidInView(req);
+        const session = guestSessions.get(String(req.params.id));
+        if (!session) throw new AccountError(404, 'Гостевой сеанс не найден.');
+        res.json({ session });
+    }));
     app.post('/api/metrics', metricsLimiter, wrap(async (req, res) => {
         if (viewerOf(req)) { res.json({ ok: true, accepted: 0 }); return; }
         const list: unknown[] = Array.isArray(req.body?.events) ? req.body.events.slice(0, 30) : [];

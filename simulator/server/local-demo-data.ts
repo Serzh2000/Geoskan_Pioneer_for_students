@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { AccountStore, MAIN_ORG_ID, MAIN_ORG_NAME } from './accounts.js';
 import { AttemptLog, type Attempt } from './attempts.js';
+import { ADMINISTRATOR_CONTACT } from './messages.js';
 
 const PASSWORD = 'Pioneer-demo-2026';
 const DAY = 86_400_000;
@@ -53,8 +54,13 @@ const MISSIONS = { lua: signalMissions('lua'), python: signalMissions('python'),
 
 /** Заполняет только изолированное хранилище локального деморежима. */
 export async function seedLocalDemo(store: AccountStore, attempts: AttemptLog): Promise<void> {
-    if (store.hasAdmin()) return;
+    if (!store.hasAdmin()) await seedDemoClass(store, attempts);
+    if (!store.findByLogin(ADMINISTRATOR_CONTACT.login)) {
+        await store.createUser('admin', ADMINISTRATOR_CONTACT.name, ADMINISTRATOR_CONTACT.login, PASSWORD, { consented: true });
+    }
+}
 
+async function seedDemoClass(store: AccountStore, attempts: AttemptLog): Promise<void> {
     const teacher = store.findByLogin('demo.teacher') ?? (await store.createTeacherWithOrg(
         'Марина Лаврова', 'demo.teacher', PASSWORD, 'Кружок «Орбита»', true
     )).user;
@@ -135,9 +141,10 @@ export async function seedLocalDemo(store: AccountStore, attempts: AttemptLog): 
 
     const ledStudent = store.findByLogin('demo.student02');
     if (ledStudent?.orgId === teacher.orgId) {
-        const existingThread = store.messaging.inbox(ledStudent).threads.find((thread) => thread.kind === 'student');
+        const existingThread = store.messaging.inbox(ledStudent).threads.find((thread) =>
+            thread.kind === 'teacher_student' && thread.peerId === teacher.id || thread.kind === 'student');
         const threadId = existingThread?.id ?? (await store.messaging.send(ledStudent, {
-            kind: 'student', text: 'Марина, почему проверка не принимает красный на втором светодиоде? На экране цвет правильный.'
+            kind: 'teacher_student', teacherId: teacher.id, text: 'Марина, почему проверка не принимает красный на втором светодиоде? На экране цвет правильный.'
         })).threadId;
         const messages = store.messaging.detail(threadId, teacher).messages;
         if (messages.length === 1) {
@@ -150,7 +157,7 @@ export async function seedLocalDemo(store: AccountStore, attempts: AttemptLog): 
     const pythonStudent = store.findByLogin('demo.student03');
     if (pythonStudent?.orgId === teacher.orgId && store.messaging.inbox(pythonStudent).threads.length === 0) {
         await store.messaging.send(pythonStudent, {
-            kind: 'student', text: 'Можно на следующем занятии показать мою программу на Python? Хочу объяснить, как выбираю цвет.'
+            kind: 'teacher_student', teacherId: teacher.id, text: 'Можно на следующем занятии показать мою программу на Python? Хочу объяснить, как выбираю цвет.'
         });
     }
 

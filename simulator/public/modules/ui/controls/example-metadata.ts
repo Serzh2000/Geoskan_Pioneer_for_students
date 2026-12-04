@@ -1,4 +1,5 @@
 import type { DroneModelId, ExamplesSet } from '../../core/drone-models.js';
+import { swarmPartnerFiles } from '../../python/swarm/example-roles.js';
 import { topicForExample, type ExampleTopic } from './example-topics.js';
 import { classicBlockLibrary } from './classic-block-library.js';
 import { miniBlockLibrary } from './mini-block-library.js';
@@ -484,7 +485,17 @@ export function describeExample(set: ExamplesSet, path: string, model?: DroneMod
         if (normalized.startsWith('ros2/')) entry = findEntry(ros2, stem.replace(/^ros2_\d+_/, ''));
         else if (normalized.startsWith('swarm/')) {
             const role = findEntry(swarm, stem.replace(/^swarm_\d+_/, ''));
-            if (role) entry = [role[0], role[1], ['swarm'], 'Для взаимодействия в симуляторе запустите программы участников на отдельных дронах.'];
+            if (role) {
+                const files = swarmPartnerFiles(normalized);
+                const partnerNames = files.flatMap(file => {
+                    const key = file?.replace(/^swarm\/swarm_\d+_|\.py$/g, '');
+                    return key ? [findEntry(swarm, key)?.[0] ?? key] : [];
+                });
+                const setup = files[0]
+                    ? `На панели «Рой» нужны ещё: ${partnerNames.join(', ')}. Мастер добавит недостающих участников с программами. Для существующих дронов выберите примеры вручную. Запустите программы по очереди, как указано в примере.`
+                    : 'Мастер добавит соседа с SDK2, если он нужен. Для обнаружения и чтения телеметрии достаточно запустить программу на выбранном дроне.';
+                entry = [role[0], role[1], ['swarm'], setup];
+            }
         } else entry = findEntry(sdk2, stem) ?? findEntry(sdk2, topic);
     } else {
         entry = findEntry(blocks, topic);

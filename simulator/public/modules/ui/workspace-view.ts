@@ -2,7 +2,7 @@ const MOBILE_WORKSPACE_QUERY = '(max-width: 980px)';
 
 type WorkspacePage = 'code' | 'scene';
 
-// The editor always occupies the workspace; Ctrl/Cmd+Enter uses the shared run control.
+// The desktop editor can share its workspace with the scene. Both layouts use the same run control.
 export function initWorkspaceView(): void {
     const container = document.querySelector('.container') as HTMLElement | null;
     const panelsHost = document.querySelector('.sidebar-panels') as HTMLElement | null;
@@ -13,6 +13,9 @@ export function initWorkspaceView(): void {
     ) as HTMLElement[];
     const mediaQuery = window.matchMedia(MOBILE_WORKSPACE_QUERY);
     const runControls = document.querySelector<HTMLElement>('.viewport-run-controls');
+    const split = document.getElementById('editor-split-toggle') as HTMLButtonElement | null;
+    let splitView = false;
+    try { splitView = localStorage.getItem('geoskan_editor_expanded_v1') === '0'; } catch { /* Use the full editor. */ }
     let currentPage: WorkspacePage = 'scene';
 
     const isEditorOpen = () => !!document.getElementById('editor-panel')?.classList.contains('active');
@@ -31,9 +34,14 @@ export function initWorkspaceView(): void {
      * the panel column tells the editor autofit that its width is not in use.
      */
     const applyExpanded = () => {
-        const effective = currentPage === 'code' && !mediaQuery.matches;
-        container.dataset.editorExpanded = 'true';
+        const effective = currentPage === 'code' && !mediaQuery.matches && !splitView;
+        container.dataset.editorExpanded = String(!splitView);
         panelsHost.classList.toggle('is-fullscreen', effective);
+        if (split) {
+            split.hidden = mediaQuery.matches;
+            split.setAttribute('aria-pressed', String(splitView));
+            split.title = splitView ? 'Развернуть редактор' : 'Показать сцену рядом с кодом';
+        }
     };
 
     const applyPage = (page: WorkspacePage) => {
@@ -83,11 +91,13 @@ export function initWorkspaceView(): void {
         if (runButton && !runButton.disabled) runButton.click();
     }, true);
 
-    new MutationObserver(sync).observe(panelsHost, {
-        subtree: true,
-        attributes: true,
-        attributeFilter: ['class']
+    split?.addEventListener('click', () => {
+        splitView = !splitView;
+        try { localStorage.setItem('geoskan_editor_expanded_v1', splitView ? '0' : '1'); } catch { /* Session only. */ }
+        sync();
     });
+    const observer = new MutationObserver(sync);
+    panelsHost.querySelectorAll('.sidebar-panel').forEach(panel => observer.observe(panel, { attributes: true, attributeFilter: ['class'] }));
 
     if (typeof mediaQuery.addEventListener === 'function') {
         mediaQuery.addEventListener('change', sync);

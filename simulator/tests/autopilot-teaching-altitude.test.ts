@@ -84,7 +84,7 @@ test('a high waypoint without a sensor call warns, loses altitude, then resumes 
     expect(drone.fsmState).toBe('FLYING_HOVER');
 });
 
-test('free flight warns once above the laser range and reaches its waypoint without the exercise failure', () => {
+test('a normal free-flight waypoint uses the on-board barometer and warns once about the laser range', () => {
     environment.envGroup.children.find(scene => scene.userData.teachingRangefinderLoss)!.visible = false;
     const drone = hovering(1);
     const waypoint = { x: 0, y: 0, z: 4 };
@@ -97,6 +97,26 @@ test('free flight warns once above the laser range and reaches its waypoint with
     expect(altitudeSource).toHaveBeenCalledTimes(1);
     expect(altitudeSource).toHaveBeenCalledWith(drone.name, drone.model, false);
     step(16);
+    expect(drone.pos.z).toBeCloseTo(7, 1);
+    expect(drone.fsmState).toBe('FLYING_HOVER');
+});
+
+test.each([false, true])('free flight without a working barometer or fix loses height even without a laser read (barometer read: %s)', readBarometer => {
+    environment.envGroup.children.find(scene => scene.userData.teachingRangefinderLoss)!.visible = false;
+    const drone = hovering(1);
+    syncAutopilotRuntimeFromValues({ Sensors_rates_baro: 0 });
+    if (readBarometer) markAltitudeObservation(drone, 'barometer');
+    expect(applyGoToLocalPointRequest(drone, { x: 0, y: 0, z: 7 })).toBe(true);
+    step(16);
+    expect(drone.pos.z).toBeLessThan(4);
+    expect(drone.fsmState).toBe('FLYING_MOVING');
+    expect(altitudeSource).toHaveBeenCalledWith(drone.name, drone.model, true);
+    const city = new THREE.Group();
+    city.userData.presetName = MAP_TYPE;
+    city.userData.worldBounds = [-100, -100, 100, 100];
+    environment.envGroup.add(city);
+    enableTeachingGnss(drone);
+    step(14);
     expect(drone.pos.z).toBeCloseTo(7, 1);
     expect(drone.fsmState).toBe('FLYING_HOVER');
 });
@@ -153,7 +173,29 @@ test('warnings use height over the target roof and omit rejected waypoints', () 
     expect(altitudeSource).toHaveBeenCalledTimes(1);
 });
 
-test('an actual laser reading causes bounded, gradual altitude loss and baro restores the accepted target', () => {
+test('a program can approach a roof with the laser and climb above it with a barometer', () => {
+    const roof = new THREE.Mesh(new THREE.BoxGeometry(8, 8, 5), new THREE.MeshBasicMaterial());
+    roof.position.set(12, 0, 7.5);
+    environment.envGroup.add(roof);
+    environment.envGroup.updateMatrixWorld(true);
+    const drone = hovering(12);
+    drone.pos.x = 12;
+    markAltitudeObservation(drone, 'laser');
+    expect(applyGoToLocalPointRequest(drone, { x: 12, y: 0, z: 13.5 })).toBe(true);
+    step(6);
+    expect(drone.pos.z).toBeCloseTo(13.5, 1);
+    expect(drone.fsmState).toBe('FLYING_HOVER');
+    markAltitudeObservation(drone, 'barometer');
+    beginEventCallbackPhase(drone);
+    expect(applyGoToLocalPointRequest(drone, { x: 12, y: 0, z: 16 })).toBe(true);
+    step(10);
+    expect(drone.pos.z).toBeCloseTo(16, 1);
+    expect(drone.fsmState).toBe('FLYING_HOVER');
+    expect(altitudeSource).not.toHaveBeenCalled();
+});
+
+test.each([false, true])('a real Lua laser-only program loses height gradually and a barometer recovers the accepted target (exercise: %s)', exercise => {
+    environment.envGroup.children.find(scene => scene.userData.teachingRangefinderLoss)!.visible = exercise;
     const samples: Array<{ time: number; z: number; vz: number }> = [];
     sim.run(`
         function callback(event)
@@ -176,6 +218,31 @@ test('an actual laser reading causes bounded, gradual altitude loss and baro res
     expect(beforeRecovery.some(({ vz }) => vz < -0.15)).toBe(true);
     expect(samples.at(-1)?.z).toBeCloseTo(7, 1);
     expect(altitudeSource).toHaveBeenCalledTimes(1);
+    expect(altitudeSource).toHaveBeenCalledWith(expect.any(String), 'pioneer-basic', true);
+});
+
+test('a high programmed takeoff waits for a working altitude source before reporting completion', () => {
+    environment.envGroup.children.find(scene => scene.userData.teachingRangefinderLoss)!.visible = false;
+    syncAutopilotRuntimeFromValues({ Flight_com_takeoffAlt: 6, Copter_pos_vTakeoff: 1.2 });
+    const samples: Array<{ time: number; z: number; state: string }> = [];
+    sim.run(`
+        function callback(event)
+            if event == Ev.ENGINES_STARTED then
+                Sensors.range()
+                ap.push(Ev.MCE_TAKEOFF)
+                Timer.callLater(12, function() Sensors.altitude() end)
+            end
+        end
+        ap.push(Ev.MCE_PREFLIGHT)
+    `, 28, { onStep(time, { drone }) { samples.push({ time, z: drone.pos.z, state: drone.fsmState }); } });
+    expect(samples.some(sample => sample.z > 4 && sample.time < 10)).toBe(true);
+    const beforeRecovery = samples.find(sample => sample.time >= 11);
+    expect(beforeRecovery?.z).toBeLessThan(4);
+    expect(beforeRecovery?.state).toBe('TAKEOFF_PROCESS');
+    expect(samples.at(-1)?.z).toBeCloseTo(6, 1);
+    expect(samples.at(-1)?.state).toBe('FLYING_HOVER');
+    expect(altitudeSource).toHaveBeenCalledTimes(1);
+    expect(altitudeSource).toHaveBeenCalledWith(expect.any(String), 'pioneer-basic', true);
 });
 
 test('a Lua barometric reading before the waypoint allows an uninterrupted high flight without a source warning', () => {

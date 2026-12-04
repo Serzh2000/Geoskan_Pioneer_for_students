@@ -6,18 +6,26 @@ import {
 export type { AutopilotRuntimeConfig } from './parameter-schema.js';
 
 type AutopilotProfile = ReturnType<typeof buildAutopilotProfile>;
-type DroneProfile = { baseline?: AutopilotProfile; overrides: Record<string, number>; profile: AutopilotProfile };
+type DroneProfile = {
+    run?: { baseline: AutopilotProfile; example?: Record<string, number> };
+    example?: Record<string, number>;
+    overrides: Record<string, number>;
+    profile: AutopilotProfile;
+};
 let commonProfile = buildAutopilotProfile({});
 const droneProfiles = new Map<string, DroneProfile>();
 
 function refreshDroneProfile(entry: DroneProfile) {
-    entry.profile = buildAutopilotProfile({ ...(entry.baseline ?? commonProfile).values, ...entry.overrides });
+    const base = entry.run?.baseline ?? commonProfile;
+    const equipment = entry.run ? entry.run.example : entry.example;
+    entry.profile = buildAutopilotProfile({ ...base.values, ...entry.overrides, ...equipment });
 }
 
 export function syncAutopilotRuntimeFromValues(values: Record<string, number>) {
     commonProfile = buildAutopilotProfile(values);
     for (const entry of droneProfiles.values()) {
-        if (entry.baseline) entry.baseline = commonProfile;
+        delete entry.example;
+        if (entry.run) entry.run = { baseline: commonProfile };
         refreshDroneProfile(entry);
     }
 }
@@ -25,22 +33,38 @@ export function syncAutopilotRuntimeFromValues(values: Record<string, number>) {
 export function updatePanelAutopilotProfile(values: Record<string, number>) {
     commonProfile = buildAutopilotProfile(values);
     for (const entry of droneProfiles.values()) {
-        if (!entry.baseline) refreshDroneProfile(entry);
+        delete entry.example;
+        if (!entry.run) refreshDroneProfile(entry);
+    }
+}
+
+/** Temporary equipment for the selected library scenario. An explicit profile edit takes effect at the next start. */
+export function setLibraryExampleAutopilot(droneId: string, values: Record<string, number>) {
+    const entry: DroneProfile = droneProfiles.get(droneId) ?? { overrides: {}, profile: commonProfile };
+    if (Object.keys(values).length) {
+        entry.example = { ...values };
+    } else {
+        delete entry.example;
+    }
+    if (!entry.example && !entry.run && !Object.keys(entry.overrides).length) droneProfiles.delete(droneId);
+    else {
+        refreshDroneProfile(entry);
+        droneProfiles.set(droneId, entry);
     }
 }
 
 export function capturePanelAutopilotProfile(droneId: string) {
     const entry = droneProfiles.get(droneId) ?? { overrides: {}, profile: commonProfile };
-    entry.baseline = commonProfile;
+    entry.run = { baseline: commonProfile, example: entry.example && { ...entry.example } };
     refreshDroneProfile(entry);
     droneProfiles.set(droneId, entry);
 }
 
 export function releasePanelAutopilotProfile(droneId: string) {
     const entry = droneProfiles.get(droneId);
-    if (!entry?.baseline) return;
-    delete entry.baseline;
-    if (Object.keys(entry.overrides).length) refreshDroneProfile(entry);
+    if (!entry?.run) return;
+    delete entry.run;
+    if (entry.example || Object.keys(entry.overrides).length) refreshDroneProfile(entry);
     else droneProfiles.delete(droneId);
 }
 
@@ -63,6 +87,8 @@ export function setDroneAutopilotParameter(droneId: string, key: string, value: 
     if (!canSetDroneAutopilotParameter(key, value)) return false;
     const entry = droneProfiles.get(droneId) ?? { overrides: {}, profile: commonProfile };
     entry.overrides[key] = value;
+    delete entry.example?.[key];
+    delete entry.run?.example?.[key];
     refreshDroneProfile(entry);
     droneProfiles.set(droneId, entry);
     return true;
@@ -70,7 +96,7 @@ export function setDroneAutopilotParameter(droneId: string, key: string, value: 
 
 export function clearDroneAutopilotParameters(droneId: string) {
     const entry = droneProfiles.get(droneId);
-    if (entry?.baseline) {
+    if (entry?.run || entry?.example) {
         entry.overrides = {};
         refreshDroneProfile(entry);
         return;

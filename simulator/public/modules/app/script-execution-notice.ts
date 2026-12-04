@@ -3,6 +3,7 @@
  * Файл оставляет только orchestration-логику и публичный API.
  */
 import { log } from '../shared/logging/logger.js';
+import { recordGuestError } from '../learning/guest-diagnostics.js';
 import type { ScriptLanguage } from '../core/state.js';
 import { onMissionNotices } from '../core/mission-notices.js';
 import {
@@ -64,6 +65,7 @@ export function showScriptFailureNotice(
     error: unknown,
     fallbackKind: ScriptFailureKind = 'runtime'
 ) {
+    recordGuestError('script');
     const resolved = normalizeScriptFailureError(error, fallbackKind);
     const kind = resolved.scriptFailureKind || fallbackKind;
     const line = typeof resolved.scriptFailureLine === 'number' ? resolved.scriptFailureLine : null;

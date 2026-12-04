@@ -82,6 +82,7 @@ function runRoute(profile: Record<string, number>, z = 100, seconds = 290) {
                 ap.push(Ev.MCE_TAKEOFF)
             elseif event == Ev.TAKEOFF_COMPLETE then
                 Sensors.altitude()
+                Sensors.altitude()
                 ap.goToLocalPoint(0, 0, ${z})
             elseif event == Ev.POINT_REACHED then
                 pointsReached = pointsReached + 1

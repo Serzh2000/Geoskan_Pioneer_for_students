@@ -1,5 +1,5 @@
 import { drones, type DroneState } from '../core/state.js';
-import { droneModelProfile, droneSdk } from '../core/drone-models.js';
+import { droneModelProfile, droneSdk, type PythonSdkId } from '../core/drone-models.js';
 import { createScriptFailureError } from '../app/script-execution-notice/error.js';
 
 // Пионер Мини 2 программируется только через pioneer_sdk2, Базовый - через
@@ -7,6 +7,12 @@ import { createScriptFailureError } from '../app/script-execution-notice/error.j
 const SDK_IMPORT = /^[ \t]*(?:from|import)[ \t]+(pioneer_sdk2?|pioneer_rknn|pioneer_swarm|rclpy|std_msgs|std_srvs|geometry_msgs|sensor_msgs|builtin_interfaces|gs_interfaces|gs_core)\b/gm;
 // ROS 2 (rclpy и пакеты сообщений gs_core) - часть pioneer_sdk2: доступен там же, где SDK2.
 const ROS2_LIBRARIES = new Set(['rclpy', 'std_msgs', 'std_srvs', 'geometry_msgs', 'sensor_msgs', 'builtin_interfaces', 'gs_interfaces', 'gs_core']);
+
+/** With no SDK-specific imports either interpreter can open the file. */
+export function pythonSdkForProgram(code: string, fallback: PythonSdkId): PythonSdkId {
+    for (const match of code.matchAll(SDK_IMPORT)) return match[1] === 'pioneer_sdk' ? 'pioneer_sdk' : 'pioneer_sdk2';
+    return fallback;
+}
 
 export function checkPythonSdkForDrone(droneId: string, code: string, selection: Pick<DroneState, 'model' | 'pythonSdk'> | undefined = drones[droneId]): void {
     const profile = droneModelProfile(selection?.model);

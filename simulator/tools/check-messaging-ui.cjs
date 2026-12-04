@@ -101,12 +101,16 @@ async function writeProgram(page) {
     await code.getByText('INBOX_PROGRAM_SAMPLE', { exact: false }).first().waitFor();
 }
 
+async function selectPerson(inbox, kind, name) {
+    await inbox.getByRole('button', { name: kind, exact: true }).first().click();
+    await inbox.getByRole('searchbox').fill(name.split(' ')[1]);
+    await inbox.locator('.inbox-person').filter({ hasText: name }).click();
+    assert.ok((await inbox.locator('.inbox-recipient').textContent()).includes(name));
+}
+
 async function send(page, inbox, text, create, setup) {
     await page.bringToFront();
-    if (create) {
-        await inbox.getByRole('button', { name: 'Написать', exact: true }).click();
-        if (setup) await setup(inbox.locator('form'));
-    }
+    if (setup) await setup(inbox.locator('form'));
     await inbox.getByRole('textbox', { name: create ? 'Сообщение' : 'Ответ' }).fill(text);
     const response = page.waitForResponse(res => res.request().method() === 'POST'
         && /\/api\/messages\/threads(?:\/[^/]+\/reply)?$/.test(res.url()));
@@ -139,10 +143,9 @@ async function openUnread(page, text) {
         assert.ok((await rail.getAttribute('aria-describedby')).split(/\s+/).includes('inbox-rail-description'));
         assert.equal(await page.locator('#inbox-rail-description').textContent(), 'Непрочитанных сообщений: 1');
     }
+    const read = page.waitForResponse(res => res.request().method() === 'POST' && /\/api\/messages\/threads\/[^/]+\/read$/.test(res.url()));
     const inbox = await openInbox(page);
     await rail.locator('#inbox-rail-count').waitFor({ state: 'hidden' });
-    const read = page.waitForResponse(res => res.request().method() === 'POST' && /\/api\/messages\/threads\/[^/]+\/read$/.test(res.url()));
-    await inbox.locator('.inbox-row').filter({ hasText: text }).click();
     assert.ok((await read).ok());
     await inbox.locator('.inbox-history').getByText(text, { exact: true }).waitFor();
     await launch.locator('.inbox-badge').waitFor({ state: 'hidden' });
@@ -164,20 +167,27 @@ async function run() {
         const { startServer } = await import('../dist/server.js');
         const accounts = new AccountStore(process.env.ACCOUNTS_FILE);
         await ensureTeacher(accounts);
-        const { org } = await accounts.createTeacherWithOrg('Учебный педагог', 'ui-teacher', password, 'Тестовая организация', true);
-        await accounts.createUser('student', 'Учебный ученик', 'ui-student', password, { orgId: org.id, consented: true });
+        const { org } = await accounts.createTeacherWithOrg('Марина Лаврова', 'ui-teacher', password, 'Кружок «Орбита»', true);
+        await accounts.createUser('student', 'Дарья Морозова', 'ui-student', password, { orgId: org.id, consented: true });
+        await accounts.createUser('student', 'Глеб Егоров', 'ui-other', password, { orgId: org.id, consented: true });
         server = await startServer({ port: 0, host: '127.0.0.1', serveStaticUi: true, packaged: false });
         const { url } = server;
         browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH,
             args: ['--enable-unsafe-swiftshader', '--use-angle=swiftshader'],
             channel: !process.env.CHROMIUM_PATH && !existsSync(chromium.executablePath()) ? 'chrome' : undefined });
         const teacher = await signIn(browser, url, 'ui-teacher', password);
+        const initial = await openInbox(teacher);
+        await selectPerson(initial, 'Написать ученику', 'Глеб Егоров');
+        await send(teacher, initial, 'Глеб, пришли, пожалуйста, программу к следующему занятию.', true);
+        if (process.env.MESSAGING_SCREENSHOT) await initial.screenshot({ path: process.env.MESSAGING_SCREENSHOT });
+        await initial.getByRole('button', { name: 'Закрыть', exact: true }).click();
         await leaveForSiblingTab(teacher);
         const student = await signIn(browser, url, 'ui-student', password);
 
         console.log('[messaging-ui] Sending the program and file from the student editor');
         await writeProgram(student);
         const studentDialog = await openInbox(student);
+        await selectPerson(studentDialog, 'Написать учителю', 'Марина Лаврова');
         await send(student, studentDialog, question, true, async form => {
             await form.locator('input[type=file]').setInputFiles({ name: filename, mimeType: 'text/plain', buffer: Buffer.from(content) });
             await form.getByRole('button', { name: 'Моя программа' }).click();
@@ -207,10 +217,12 @@ async function run() {
         await openInbox(teacher);
         await teachersInbox.locator('.inbox-row').filter({ hasText: question }).click();
         await send(teacher, teachersInbox, reply, false);
-        if (process.env.MESSAGING_SCREENSHOT) await teachersInbox.screenshot({ path: process.env.MESSAGING_SCREENSHOT });
         const studentsInbox = await openUnread(student, reply);
         await studentsInbox.getByRole('button', { name: 'Закрыть', exact: true }).click();
-        const staffId = await send(teacher, teachersInbox, staffNote, true, form => form.locator('select').first().selectOption('staff'));
+        await teacher.bringToFront();
+        await teachersInbox.locator('.inbox-other summary').click();
+        await teachersInbox.getByRole('button', { name: 'Написать коллегам' }).click();
+        const staffId = await send(teacher, teachersInbox, staffNote, true);
 
         await openInbox(student);
         await studentsInbox.locator('.inbox-row').filter({ hasText: reply }).waitFor();

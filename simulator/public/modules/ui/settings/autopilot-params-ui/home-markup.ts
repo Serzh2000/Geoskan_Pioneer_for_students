@@ -1,7 +1,9 @@
 import { TEACHING_MAX_ALTITUDE_M } from '../../../autopilot/parameter-schema.js';
 import { legacyTeachingCeiling, MAX_ALTITUDE_PARAMETER } from '../autopilot-params-model/storage.js';
 import type { AutopilotSettingsState } from '../autopilot-params-model.js';
-import { escapeHtml, formatDateTime, getStatusLabel, pluralize } from './helpers.js';
+import { escapeHtml, formatDateTime, pluralize } from './helpers.js';
+import { getAutopilotProfileComparison } from '../autopilot-params-model/state.js';
+import { flightParameters } from './flight-parameters.js';
 import { AUTOPILOT_PRESETS } from './presets.js';
 import type { FlashMessage, PickMode } from './types.js';
 
@@ -53,53 +55,54 @@ export const flashBlock = (flash: FlashMessage | null) => (flash
 const progressBlock = (busy: boolean) => `<div id="autopilot-drone-progress" class="autopilot-home__progress" role="status"${busy ? '' : ' hidden'}>Подключаюсь к дрону…</div>`;
 const fileInput = (id: string) => `<input id="${id}" type="file" accept=".properties,text/plain" hidden>`;
 
-function profileStrip(params: Common) {
-    const status = escapeHtml(getStatusLabel(params.isLoadingSource, params.isSavingSource, params.isSourceDirty, params.sourceWritable));
-    return `
-        <section class="autopilot-profile" aria-label="Текущий профиль">
-            <div class="autopilot-profile__main">
-                <span class="autopilot-profile__label">Текущий профиль</span>
-                <strong class="autopilot-profile__name">${escapeHtml(params.state.sourceFileName || 'не загружен')}</strong>
-                <span class="autopilot-profile__facts">${pluralize(params.summary.total, 'параметр', 'параметра', 'параметров')} · изменено ${params.changedCount} · обновлён ${escapeHtml(formatDateTime(params.state.updatedAt))}</span>
-            </div>
-            <div class="autopilot-profile__side">
-                <span class="autopilot-status-pill ${params.isSourceDirty ? 'is-dirty' : ''} ${params.isLoadingSource || params.isSavingSource ? 'is-busy' : ''}">${status}</span>
-                <label class="autopilot-profile__author">
-                    <span>Кто вносит изменения</span>
-                    <input id="autopilot-author-input" type="text" value="${escapeHtml(params.state.author)}" placeholder="Например, Преподаватель или Student 01">
-                </label>
-            </div>
-        </section>`;
+function comparisonTable() {
+    const { templateName, rows } = getAutopilotProfileComparison();
+    const body = rows.map(({ key, value, baseline, unit }) => {
+        const label = flightParameters.get(key);
+        const title = label ? `<strong>${escapeHtml(label)}</strong><code>${escapeHtml(key)}</code>` : `<code>${escapeHtml(key)}</code>`;
+        const cell = typeof value === 'number'
+            ? `<button type="button" data-action="edit-profile-param" data-key="${escapeHtml(key)}" title="Открыть параметр в редакторе">${title}</button>`
+            : title;
+        const format = (v: string | number) => escapeHtml(String(v)) + (unit ? ` ${escapeHtml(unit)}` : '');
+        return `<tr><th scope="row">${cell}</th><td>${baseline === undefined ? 'Нет в шаблоне' : format(baseline)}</td><td>${format(value)}</td></tr>`;
+    }).join('');
+    return `<section class="autopilot-exchange__comparison" aria-labelledby="ap-comparison-title">
+        <h4 id="ap-comparison-title">Отличия от шаблона <span>${rows.length}</span></h4>
+        <p>${escapeHtml(templateName)}</p>
+        ${rows.length ? `<div class="autopilot-exchange__scroll" tabindex="0" role="region" aria-label="Изменённые значения">
+            <table><thead><tr><th scope="col">Параметр</th><th scope="col">Шаблон</th><th scope="col">Профиль</th></tr></thead><tbody>${body}</tbody></table></div>`
+            : '<p class="autopilot-exchange__empty">Все значения совпадают с шаблоном.</p>'}
+        <button type="button" class="autopilot-link autopilot-link--danger" data-action="reset">Сбросить к шаблону</button>
+    </section>`;
 }
 
-/** Главный экран: три задачи, остальное тихими ссылками внизу. */
 export function renderAutopilotParamsHome(params: Common) {
-    return `
-        <div class="autopilot-home">
-            <div class="autopilot-home__inner">
-                ${flashBlock(params.flash)}
-                <h3 class="autopilot-home__heading" tabindex="-1" data-view-heading>Профиль и обмен</h3>
-                ${profileStrip(params)}
-                ${legacyTeachingCeiling(params.state) === 'ambiguous' ? `
-                    <div class="autopilot-flash autopilot-flash--info">
-                        <span class="autopilot-flash__text">В вашем профиле сохранён потолок 50 м от точки старта.</span>
-                        <button type="button" class="autopilot-action-btn autopilot-action-btn--ghost" data-set-param="${MAX_ALTITUDE_PARAMETER}" data-set-value="${TEACHING_MAX_ALTITUDE_M}">Применить учебный потолок ${TEACHING_MAX_ALTITUDE_M} м</button>
-                    </div>` : ''}
-                <div class="autopilot-profile-actions">
-                    ${card({ action: 'pick:to-sim', icon: 'sim', title: 'Загрузить профиль в симулятор', text: 'Из файла .properties, готового набора или мастера настройки.' })}
-                    ${card({ action: 'export', icon: 'file', title: 'Скачать профиль', text: 'Текущие значения в файле .properties.' })}
-                    ${card({ action: 'drone-read', icon: 'read', title: 'Прочитать с дрона', text: 'Открыть параметры подключённого по USB Пионера.', disabled: params.isDroneBusy })}
-                    ${card({ action: 'pick:to-drone', icon: 'write', title: 'Записать на дрон', text: 'Выбрать профиль и проверить изменения перед записью по USB.' })}
-                </div>
-                ${progressBlock(params.isDroneBusy)}
-                <div class="autopilot-home__links">
-                    ${params.sourceWritable ? `<button type="button" class="autopilot-link" data-action="save-source"${params.isSavingSource || !params.isSourceDirty ? ' disabled' : ''}>Сохранить в исходный файл</button>` : ''}
-                    <button type="button" class="autopilot-link autopilot-link--danger" data-action="reset">Сбросить к шаблону</button>
-                </div>
-                ${fileInput(params.fileInputId)}
+    return `<div class="autopilot-home autopilot-exchange">
+        ${flashBlock(params.flash)}
+        <header class="autopilot-exchange__header">
+            <h3 tabindex="-1" data-view-heading>${escapeHtml(params.state.sourceFileName || 'Текущий профиль')}</h3>
+            <p>${pluralize(params.summary.total, 'параметр', 'параметра', 'параметров')} · Обновлён ${escapeHtml(formatDateTime(params.state.updatedAt))}</p>
+        </header>
+        ${legacyTeachingCeiling(params.state) === 'ambiguous' ? `
+            <div class="autopilot-flash autopilot-flash--info">
+                <span class="autopilot-flash__text">В профиле сохранён потолок 50 м от точки старта.</span>
+                <button type="button" class="autopilot-action-btn autopilot-action-btn--ghost" data-set-param="${MAX_ALTITUDE_PARAMETER}" data-set-value="${TEACHING_MAX_ALTITUDE_M}">Применить учебный потолок ${TEACHING_MAX_ALTITUDE_M} м</button>
+            </div>` : ''}
+        <div class="autopilot-exchange__layout">
+            <div class="autopilot-exchange__actions">
+                <section aria-label="Файл профиля"><h4>Файл профиля</h4><div class="autopilot-profile-actions">
+                    ${card({ action: 'pick:to-sim', icon: 'sim', title: 'Загрузить в симулятор', text: 'Файл .properties, готовый профиль или мастер настройки.' })}
+                    ${card({ action: 'export', icon: 'file', title: 'Скачать профиль', text: 'Сохранить текущие значения в файл .properties.' })}
+                </div>${params.sourceWritable ? `<button type="button" class="autopilot-link" data-action="save-source"${params.isSavingSource || !params.isSourceDirty ? ' disabled' : ''}>Сохранить в исходный файл</button>` : ''}</section>
+                <section aria-label="Плата по USB"><h4>Плата по USB</h4><div class="autopilot-profile-actions">
+                    ${card({ action: 'drone-read', icon: 'read', title: 'Прочитать с дрона', text: 'Открыть параметры подключённого Пионера.', disabled: params.isDroneBusy })}
+                    ${card({ action: 'pick:to-drone', icon: 'write', title: 'Записать на дрон', text: 'Выбрать профиль и проверить изменения перед записью.', disabled: params.isDroneBusy })}
+                </div>${progressBlock(params.isDroneBusy)}</section>
             </div>
+            ${comparisonTable()}
         </div>
-    `;
+        ${fileInput(params.fileInputId)}
+    </div>`;
 }
 
 const presetCards = (disabled: boolean) => AUTOPILOT_PRESETS.map((preset) => card({

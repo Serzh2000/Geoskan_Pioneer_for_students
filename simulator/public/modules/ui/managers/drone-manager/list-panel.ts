@@ -1,8 +1,8 @@
 import { log } from '../../../shared/logging/logger.js';
+import { bindRadioKeys } from '../../controls/radio-keys.js';
 import {
     currentDroneId,
     currentScriptLanguage,
-    createDroneState,
     drones,
     ensureDronePythonConnectionSettings,
     removeDroneState,
@@ -13,7 +13,7 @@ import { stopLuaScript } from '../../../lua/index.js';
 import { disposePythonRunState, stopPythonScript } from '../../../python/index.js';
 import { assignMachineIds } from '../../../python/swarm/machine-id.js';
 import { setExternalBridgeEnabled } from '../../../python/external-bridge.js';
-import { droneCollisionClearance } from '../../../physics/constants.js';
+import { createManagedDrone } from './create-drone.js';
 import type { DroneManagerDom } from './dom.js';
 import {
     DRONE_MODELS, defaultPythonScriptFor, droneModelProfile, droneSdk, languageChoicesFor, scriptMatchesSdk, usesOnboardSdk,
@@ -22,8 +22,6 @@ import {
 import {
     getDroneAddress,
     getDroneTransportSummary,
-    getNextAvailableCameraPort,
-    getNextAvailableMavlinkPort,
     reportDroneManagerDebug
 } from './helpers.js';
 
@@ -37,19 +35,6 @@ type DroneListPanelOptions = {
     refreshActionsState: () => void;
     renderConnectionDetails: () => void;
 };
-
-function newDroneSpawn(model: DroneModelId) {
-    const radius = droneCollisionClearance(model).wallRadius;
-    const occupied = Object.values(drones).map((drone) => ({
-        ...drone.pos, clearance: radius + droneCollisionClearance(drone.model).wallRadius + 0.02
-    }));
-    for (let attempt = 0; attempt < 24; attempt++) {
-        const x = (Math.random() - 0.5) * 4;
-        const y = (Math.random() - 0.5) * 4;
-        if (occupied.every((drone) => Math.hypot(x - drone.x, y - drone.y) >= drone.clearance)) return { x, y };
-    }
-    return { x: Math.max(2, ...occupied.map((drone) => drone.x + drone.clearance)), y: 0 };
-}
 
 export function createDroneListPanel(options: DroneListPanelOptions) {
     const {
@@ -348,24 +333,8 @@ export function createDroneListPanel(options: DroneListPanelOptions) {
             showAddModels(false);
             dom.addToggle?.focus();
         });
-        for (const group of [dom.modelSeg, dom.languageSeg]) {
-            group?.addEventListener('keydown', (event) => {
-                const buttons = Array.from(group.querySelectorAll<HTMLButtonElement>('[role="radio"]:enabled'));
-                const index = buttons.indexOf(event.target as HTMLButtonElement);
-                if (index < 0) return;
-                let next: number;
-                switch (event.key) {
-                    case 'ArrowRight': case 'ArrowDown': next = (index + 1) % buttons.length; break;
-                    case 'ArrowLeft': case 'ArrowUp': next = (index + buttons.length - 1) % buttons.length; break;
-                    case 'Home': next = 0; break;
-                    case 'End': next = buttons.length - 1; break;
-                    default: return;
-                }
-                event.preventDefault();
-                buttons[next].focus();
-                buttons[next].click();
-            });
-        }
+        bindRadioKeys(dom.modelSeg);
+        bindRadioKeys(dom.languageSeg);
         const itemFromEvent = (event: Event) => {
             const target = event.target as HTMLElement | null;
             return target?.closest('.pk-row[data-drone-id]') as HTMLElement | null;
@@ -462,30 +431,9 @@ export function createDroneListPanel(options: DroneListPanelOptions) {
         });
 
         const addDrone = (model: DroneModelId) => {
-            const profile = DRONE_MODELS[model];
-            const num = Object.keys(drones).length + 1;
-            const id = `drone_${num}_${Date.now()}`;
-            // «Пионер Мини 2 · 3», чтобы номер не сливался с цифрой в названии модели.
-            const name = /\d$/.test(profile.namePrefix) ? `${profile.namePrefix} · ${num}` : `${profile.namePrefix} ${num}`;
-            const sourceDroneId = getActiveDroneId() || currentDroneId;
-            const sourceConnection = ensureDronePythonConnectionSettings(sourceDroneId);
-            const nextPort = getNextAvailableMavlinkPort(sourceConnection.mavlinkPort || 8001);
-            const preferredCameraPort = sourceConnection.cameraPort || ((sourceConnection.mavlinkPort || 8001) + 10000);
-            const nextCameraPort = getNextAvailableCameraPort(preferredCameraPort);
-            const { x, y } = newDroneSpawn(model);
-
-            const created = createDroneState(id, name, x, y, 0, model);
-            applyDefaultScriptForSdk(created);
+            const created = createManagedDrone(model, getActiveDroneId() || currentDroneId);
+            const { id, name } = created;
             const createdConnection = ensureDronePythonConnectionSettings(id);
-            createdConnection.allowExternalBridge = false;
-            createdConnection.name = name;
-            createdConnection.ip = sourceConnection.ip;
-            createdConnection.mavlinkPort = nextPort;
-            createdConnection.cameraPort = nextCameraPort;
-            createdConnection.connectionMethod = sourceConnection.connectionMethod;
-            createdConnection.device = sourceConnection.device;
-            createdConnection.baud = sourceConnection.baud;
-
             emitConnectionSettingsChanged(id);
             reportDroneManagerDebug('H5', 'Created drone from manager', { id, name });
             switchDrone(id);

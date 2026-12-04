@@ -25,6 +25,9 @@ test('демоданные сохраняются на диск, доступн�
         expect(teacher.role).toBe('teacher');
         const admin = store.authenticate('demo.admin', 'Pioneer-demo-2026')!;
         expect(admin.role).toBe('admin');
+        const contact = store.authenticate('teacher', 'Pioneer-demo-2026')!;
+        expect(contact).toMatchObject({ role: 'admin', fullName: 'Корягин Сергей Андреевич' });
+        expect(contact.id).not.toBe(admin.id);
         expect(store.orgs).toHaveLength(2);
         const overview = buildOverview(store, attempts, 0, teacher.orgId);
         expect(overview.students.length).toBeLessThan(store.studentsOf().length);
@@ -91,6 +94,7 @@ test('демоданные сохраняются на диск, доступн�
         await seedLocalDemo(reloaded, attempts);
         expect(reloaded.findByLogin('demo.admin')).toBeUndefined();
         expect(reloaded.findByLogin('demo.admin-renamed')?.id).toBe(admin.id);
+        expect(reloaded.findByLogin('teacher')?.id).toBe(contact.id);
         expect(reloaded.authenticate('demo.teacher', 'новый локальный пароль')?.id).toBe(teacher.id);
         expect(reloaded.findById(student.id)).toMatchObject({ note: 'Новая заметка', classId: null });
         expect(reloaded.classesOf(teacher.orgId)).toHaveLength(2);
@@ -101,6 +105,23 @@ test('демоданные сохраняются на диск, доступн�
             .toEqual(store.studentsOf().map(({ id, fullName }) => [id, fullName]));
         expect(attempts.read()).toHaveLength(rows);
         expect(reloaded.messaging.inbox(reloaded.findById(teacher.id)!).threads).toEqual(inbox.threads);
+    } finally {
+        await rm(dir, { recursive: true, force: true });
+    }
+});
+
+test('старое локальное демо получает контакт администратора без изменения существующего класса', async () => {
+    const accounts = new AccountStore(null, {}, { promoteLegacyTeacher: false });
+    const dir = await mkdtemp(join(tmpdir(), 'pioneer-demo-upgrade-'));
+    try {
+        const attempts = new AttemptLog(join(dir, 'attempts.jsonl'));
+        const admin = await accounts.createUser('admin', 'Демо', 'demo.admin', 'demo-password');
+        const student = await accounts.createUser('student', 'Ученик', 'custom-student', 'demo-password');
+        await seedLocalDemo(accounts, attempts);
+        expect(accounts.findByLogin('teacher')?.role).toBe('admin');
+        expect(accounts.findByLogin('demo.admin')?.id).toBe(admin.id);
+        expect(accounts.studentsOf().map(user => user.id)).toEqual([student.id]);
+        expect(attempts.read()).toEqual([]);
     } finally {
         await rm(dir, { recursive: true, force: true });
     }

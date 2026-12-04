@@ -3,6 +3,7 @@ import { getAutopilotRuntimeConfig } from '../autopilot/params-runtime.js';
 import { isAutopilotFailsafeActive } from '../autopilot/fsm-runtime.js';
 import type { DroneState } from '../core/state.js';
 import { completePointReached, completeTakeoff, isMovementReached, setDroneFsmState } from '../autopilot/fsm.js';
+import { teachingAltitudeBlocksArrival } from './teaching-altitude.js';
 import { triggerLuaCallback } from '../lua/index.js';
 import { getObstacles } from '../drone/index.js';
 import { supportHeightBelow, supportObjectBelow, terrainHeightAt } from './ground.js';
@@ -150,7 +151,8 @@ export function checkPhysicsEvents(simState: DroneState, prevPos: { x: number; y
         }
     }
 
-    if (simState.fsmState === 'TAKEOFF_PROCESS' && Math.abs(simState.pos.z - simState.target_pos.z) < TAKEOFF_REACHED_EPSILON) {
+    if (simState.fsmState === 'TAKEOFF_PROCESS' && Math.abs(simState.pos.z - simState.target_pos.z) < TAKEOFF_REACHED_EPSILON
+        && !teachingAltitudeBlocksArrival(simState)) {
         completeTakeoff(simState);
         triggerLuaCallback(id, 6);
         if (simState.pointReachedFlag) {

@@ -1,12 +1,12 @@
 import type { AccountUser } from './account.js';
 import type { ProgramFormat } from './message-program.js';
 
-export type Channel = 'support' | 'student' | 'staff' | 'announcement';
-export const channelNames: Record<Channel, string> = { support: 'Поддержка', student: 'Вопрос учителю', staff: 'Учительская', announcement: 'Объявление' };
-export type Recipient = { id: string; name: string };
+export type Channel = 'support' | 'student' | 'staff' | 'announcement' | 'administrator' | 'teacher_student';
+export const channelNames: Record<Channel, string> = { support: 'Обращение в поддержку', student: 'Общий вопрос преподавателям', staff: 'Учительская', announcement: 'Объявление', administrator: 'Личная переписка', teacher_student: 'Личная переписка' };
+export type Recipient = { id: string; name: string; subtitle?: string };
 type PendingFile = { file: File; program?: ProgramFormat };
 export type Outgoing = {
-    kind?: Channel; studentId?: string; audience?: string; classId?: string; title?: string; text: string;
+    kind?: Channel; studentId?: string; teacherId?: string; audience?: string; classId?: string; title?: string; text: string;
     attachments: Array<{ name: string; data: string; program?: ProgramFormat }>;
 };
 
@@ -38,18 +38,15 @@ function readBase64(file: File): Promise<string> {
     });
 }
 
-export function messageForm(user: AccountUser, students: Recipient[], classes: Recipient[], initial: Channel | null, submit: (payload: Outgoing) => Promise<void>) {
+export function messageForm(user: AccountUser, classes: Recipient[], initial: Channel | null, address: string,
+    submit: (payload: Outgoing) => Promise<void>, recipient?: Recipient) {
     const form = el('form', 'inbox-form');
     const fields = el('fieldset');
     const status = el('p', 'inbox-error');
     status.setAttribute('role', 'alert');
     const group = el('div', 'inbox-fields');
-    const kinds: Channel[] = user.role === 'student' ? ['student'] : user.role === 'admin'
-        ? ['announcement', 'staff', 'student'] : ['support', 'student', 'staff', 'announcement'];
-    const channel = selectField('Канал', kinds.map(id => ({ id, name: channelNames[id] })));
-    const student = selectField('Ученик', students);
-    const audiences = [{ id: 'students', name: 'Ученики организации' }, ...(classes.length ? [{ id: 'class', name: 'Класс' }] : [])];
-    if (user.role === 'admin') audiences.unshift({ id: 'all', name: 'Все пользователи' }, { id: 'teachers', name: 'Все учителя' });
+    const audiences = [...(classes.length ? [{ id: 'class', name: 'Ученики класса' }] : []), { id: 'students', name: 'Все ученики организации' }];
+    if (user.role === 'admin') audiences.push({ id: 'teachers', name: 'Все преподаватели симулятора' }, { id: 'all', name: 'Все пользователи симулятора' });
     const audience = selectField('Получатели', audiences);
     const classroom = selectField('Класс', classes);
     const title = el('input', 'cab-input');
@@ -57,18 +54,17 @@ export function messageForm(user: AccountUser, students: Recipient[], classes: R
     title.placeholder = 'Коротко о главном';
     const titleLabel = el('label', 'inbox-field', 'Тема (по желанию)');
     titleLabel.append(title);
-    function choose() {
-        titleLabel.hidden = channel.input.value !== 'announcement';
-        student.field.hidden = channel.input.value !== 'student' || user.role === 'student';
-        student.input.required = !student.field.hidden;
-        audience.field.hidden = channel.input.value !== 'announcement';
-        classroom.field.hidden = audience.field.hidden || audience.input.value !== 'class';
-    }
-    if (initial) {
-        channel.input.value = kinds.includes(initial) ? initial : kinds[0];
-        channel.input.onchange = audience.input.onchange = choose;
+    const to = el('label', 'inbox-field inbox-recipient');
+    const toText = el('span', '', address);
+    if (initial === 'announcement') {
+        const choose = () => {
+            classroom.field.hidden = audience.input.value !== 'class';
+            const name = classroom.field.hidden ? audience.input.selectedOptions[0]?.text : classroom.input.selectedOptions[0]?.text;
+            toText.textContent = classroom.field.hidden ? 'Получатели · ' + name : 'Получатели · Класс «' + name + '»';
+        };
+        audience.input.onchange = classroom.input.onchange = choose;
         choose();
-        group.append(channel.field, student.field, audience.field, classroom.field, titleLabel);
+        group.append(audience.field, classroom.field, titleLabel);
     }
     const body = el('textarea', 'cab-input');
     body.maxLength = 2000;
@@ -110,7 +106,8 @@ export function messageForm(user: AccountUser, students: Recipient[], classes: R
     const send = el('button', 'cab-btn cab-btn--primary', 'Отправить');
     send.type = 'submit';
     actions.append(attachProgram, button('Файл', () => files.click()), send);
-    fields.append(group, body, list, files, actions);
+    to.append(toText, body);
+    fields.append(group, to, list, files, actions);
     form.append(fields, status);
     form.onsubmit = async event => {
         event.preventDefault();
@@ -122,11 +119,13 @@ export function messageForm(user: AccountUser, students: Recipient[], classes: R
             const attachments = await Promise.all(pending.map(async ({ file, program }) => ({ name: file.name, data: await readBase64(file), program })));
             if (!form.isConnected) return;
             const payload: Outgoing = { text: body.value.trim(), attachments };
-            if (initial) {
-                payload.kind = channel.input.value as Channel;
-                if (!titleLabel.hidden) payload.title = title.value.trim();
-                if (!student.field.hidden) payload.studentId = student.input.value;
-                if (!audience.field.hidden) payload.audience = audience.input.value;
+            if (initial) payload.kind = initial;
+            if (initial === 'teacher_student' && recipient) {
+                if (user.role === 'student') payload.teacherId = recipient.id;
+                else payload.studentId = recipient.id;
+            } else if (initial === 'announcement') {
+                payload.title = title.value.trim();
+                payload.audience = audience.input.value;
                 if (!classroom.field.hidden) payload.classId = classroom.input.value;
             }
             await submit(payload);

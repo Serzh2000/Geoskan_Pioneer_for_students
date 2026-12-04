@@ -70,7 +70,7 @@ export function teachingAltitudeSource(drone: DroneState): TeachingAltitudeSourc
     let available: TeachingAltitudeSource | undefined;
     for (const source of observed) {
         if (source === 'laser') available ??= source;
-        else if (source === 'barometer' || hasTeachingGnssFix(drone)) available = source;
+        else if (source === 'barometer' ? getAutopilotRuntimeConfig(drone.id).barometer.sampleRate > 0 : hasTeachingGnssFix(drone)) available = source;
     }
     return available;
 }

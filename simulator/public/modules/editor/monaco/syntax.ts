@@ -172,7 +172,7 @@ export function setupSyntaxHighlighting(monaco: any) {
         inherit: true,
         rules: [
             { token: 'keyword.class', foreground: '1f2937', fontStyle: 'bold' },
-            { token: 'function.call', foreground: 'ff6b00', fontStyle: 'bold' },
+            { token: 'function.call', foreground: '994500', fontStyle: 'bold' },
             { token: 'constant', foreground: '2563eb', fontStyle: 'bold' },
             { token: 'comment', foreground: '6b7280' },
             { token: 'string', foreground: 'b45309' },
@@ -180,12 +180,12 @@ export function setupSyntaxHighlighting(monaco: any) {
             { token: 'keyword', foreground: '7c3aed', fontStyle: 'bold' }
         ],
         colors: {
-            'editor.background': '#f4f5f7',
-            'editor.foreground': '#151515',
-            'editor.lineHighlightBackground': '#eceff3',
-            'editorLineNumber.foreground': '#9ca3af',
+            'editor.background': '#fcfcfa',
+            'editor.foreground': '#212b35',
+            'editor.lineHighlightBackground': '#f0f2f2',
+            'editorLineNumber.foreground': '#64717d',
             'editorLineNumber.activeForeground': '#151515',
-            'editorCursor.foreground': '#ff6b00',
+            'editorCursor.foreground': '#994500',
             'editor.selectionBackground': '#ffd7bd',
             'editor.inactiveSelectionBackground': '#f2e2d6'
         }
@@ -240,11 +240,16 @@ export function setupSyntaxHighlighting(monaco: any) {
             'editor.background': '#1a1a1a',
             'editor.foreground': '#e5e5e5',
             'editor.lineHighlightBackground': '#242424',
-            'editorLineNumber.foreground': '#737373',
+            'editorLineNumber.foreground': '#90969d',
             'editorLineNumber.activeForeground': '#e5e5e5',
             'editorCursor.foreground': '#ff9c53',
-            'editor.selectionBackground': '#7c2d1238',
-            'editor.inactiveSelectionBackground': '#44444488'
+            'editor.selectionBackground': '#4a3e31',
+            'editor.inactiveSelectionBackground': '#373737',
+            'editorIndentGuide.background1': '#333537',
+            'editorIndentGuide.activeBackground1': '#62666b',
+            'editorWidget.background': '#242424',
+            'editorWidget.border': '#4a4a4a',
+            'editorSuggestWidget.selectedBackground': '#3b3430'
         }
     });
 }

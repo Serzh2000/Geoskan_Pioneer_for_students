@@ -1,10 +1,8 @@
 import { log } from '../../../shared/logging/logger.js';
 import {
     exportAutopilotPropertiesText,
-    resetAutopilotParameters,
-    updateAutopilotAuthor
+    resetAutopilotParameters
 } from '../autopilot-params-model.js';
-import type { AutopilotSettingsState } from '../autopilot-params-model.js';
 import { downloadTextFile } from './helpers.js';
 import { PARAMETER_CATALOGS, type ParameterCatalog } from './catalog.js';
 import type { FilterMode, FlashMessage, ParamsView, PickMode } from './types.js';
@@ -14,7 +12,6 @@ type AttachAutopilotParamsEventsArgs = {
     discardDraft: () => void;
     fileInputId: string;
     render: () => void;
-    getSettingsState: () => AutopilotSettingsState;
     setActiveFilter: (filter: FilterMode) => void;
     setCatalog: (catalog: ParameterCatalog) => void;
     setFlash: (flash: FlashMessage | null) => void;
@@ -39,12 +36,9 @@ type AttachAutopilotParamsEventsArgs = {
 };
 
 export function attachAutopilotParamsEvents(args: AttachAutopilotParamsEventsArgs) {
-    const state = args.getSettingsState();
     const query = <T extends HTMLElement>(selector: string) => args.body.querySelector(selector) as T | null;
-    const authorInput = query<HTMLInputElement>('#autopilot-author-input');
     const searchInput = query<HTMLInputElement>('#autopilot-search-input');
     const fileInput = query<HTMLInputElement>(`#${args.fileInputId}`);
-    const author = () => authorInput?.value || state.author;
     const scrollMainToTop = () => query('.autopilot-editor__main')?.scrollTo?.({ top: 0 });
     const catalog = query<HTMLSelectElement>('#autopilot-param-catalog');
     catalog?.addEventListener('change', () => {
@@ -53,12 +47,6 @@ export function attachAutopilotParamsEvents(args: AttachAutopilotParamsEventsArg
         args.setCatalog(selected.id);
         args.render();
         scrollMainToTop();
-    });
-
-    authorInput?.addEventListener('change', () => {
-        updateAutopilotAuthor(authorInput.value);
-        args.setFlash({ kind: 'info', text: 'Автор изменений обновлен.' });
-        args.render();
     });
 
     // Перерисовка тяжёлая (весь список), поэтому ждём короткую паузу в наборе; значение запоминается сразу.
@@ -141,7 +129,7 @@ export function attachAutopilotParamsEvents(args: AttachAutopilotParamsEventsArg
 
     const resetToTemplate = () => {
         if (!window.confirm('Сбросить все параметры к шаблону исходного файла? Несохранённые правки пропадут.')) return;
-        resetAutopilotParameters(author());
+        resetAutopilotParameters();
         args.discardDraft();
         args.setSourceDirty(true);
         args.setFlash({ kind: 'info', text: 'Параметры сброшены к текущему шаблону исходного файла.' });
@@ -184,6 +172,16 @@ export function attachAutopilotParamsEvents(args: AttachAutopilotParamsEventsArg
     args.body.querySelectorAll('[data-action]').forEach((element) => {
         element.addEventListener('click', () => {
             const action = (element as HTMLElement).dataset.action || '';
+            if (action === 'edit-profile-param') {
+                const key = (element as HTMLElement).dataset.key!;
+                args.setCatalog('current');
+                args.setSearch(key);
+                navigate('editor');
+                const row = [...args.body.querySelectorAll<HTMLElement>('[data-param-details]')]
+                    .find(details => details.dataset.paramDetails === key)?.closest('article');
+                row?.querySelector<HTMLElement>('[data-parameter-key], [role="radio"][aria-checked="true"]')?.focus();
+                return;
+            }
             if (action.startsWith('pick:')) {
                 args.setPickMode(action.slice('pick:'.length) as PickMode);
                 navigate('pick');

@@ -198,6 +198,10 @@ export function createTextEditorInstance(options: TextEditorCreateOptions): mona
         },
         fontSize: EDITOR_FONT_SIZE,
         fontFamily: EDITOR_FONT_FAMILY,
+        lineHeight: 22,
+        lineNumbersMinChars: 3,
+        padding: { top: 10, bottom: 16 },
+        ariaLabel: 'Код программы',
         minimap: { enabled: false },
         scrollbar: { verticalScrollbarSize: 10, horizontalScrollbarSize: 10 },
         fixedOverflowWidgets: true,
@@ -216,6 +220,15 @@ export function createTextEditorInstance(options: TextEditorCreateOptions): mona
 
     liveEditorInstance = editorInstance;
     scheduleEditorFontRemeasure();
+    const cursor = document.getElementById('editor-cursor-position');
+    if (cursor) {
+        const displayPosition = (position: monaco.IPosition) => {
+            cursor.textContent = `Стр. ${position.lineNumber} · Столб. ${position.column}`;
+            cursor.hidden = false;
+        };
+        displayPosition(editorInstance.getPosition() ?? { lineNumber: 1, column: 1 });
+        editorInstance.onDidChangeCursorPosition(event => displayPosition(event.position));
+    }
 
     if (options.onDidChangeModelContent) {
         editorInstance.onDidChangeModelContent(() => {
@@ -406,11 +419,11 @@ export function setTextEditorTheme(theme: EditorTheme): void {
     // On the page the code is a printed listing: looser lines, no highlighted row, room above the first line.
     const onPaper = theme === 'paper';
     liveEditorInstance?.updateOptions({
-        lineHeight: onPaper ? 28 : 0,
+        lineHeight: onPaper ? 28 : 22,
         fontSize: onPaper ? 15.5 : EDITOR_FONT_SIZE,
         renderLineHighlight: onPaper ? 'none' : 'line',
-        padding: onPaper ? { top: 14, bottom: 14 } : { top: 0, bottom: 0 },
-        lineNumbersMinChars: onPaper ? 4 : 5
+        padding: onPaper ? { top: 14, bottom: 14 } : { top: 10, bottom: 16 },
+        lineNumbersMinChars: onPaper ? 4 : 3
     });
     fitToPage(liveEditorInstance, onPaper);
 }

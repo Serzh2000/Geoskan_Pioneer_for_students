@@ -6,7 +6,7 @@ import {
     compileMainEditorWorkspace,
     createStarterWorkspaceXml
 } from '../blockly.js';
-import { syncScriptLanguageSelect as syncScriptLanguageSelectDom } from '../dom.js';
+import { setEditorDocumentName, syncScriptLanguageSelect as syncScriptLanguageSelectDom } from '../dom.js';
 import {
     ensureBlocklyResizeTracking as ensureBlocklyResizeTrackingSupport,
     isBlocklyWorkspaceEmpty as isBlocklyWorkspaceEmptySupport,
@@ -177,6 +177,7 @@ export function getEditorValue(): string {
 }
 
 export async function setEditorValue(value: string): Promise<void> {
+    setEditorDocumentName();
     editorIndexState.textDraftByKey.set(getEditorStateKey(), value);
     persistEditorIndexSession(getEditorIndexShellState(), getEditorIndexCollections());
 
@@ -206,6 +207,7 @@ export async function setEditorLanguage(language: ScriptLanguage): Promise<void>
 }
 
 export function setBlocklyEditorEnabled(enabled: boolean): void {
+    if (enabled !== editorIndexState.blocklyEnabled) setEditorDocumentName();
     setBlocklyEditorEnabledController(getEditorControllers().toggleController, enabled);
 }
 
@@ -229,6 +231,7 @@ export function getMainBlocklyWorkspace(): BlocklyNS.WorkspaceSvg | null {
 }
 
 export async function loadMainBlocklyXml(xml: string): Promise<void> {
+    setEditorDocumentName();
     if (!editorIndexState.blocklyEnabled) {
         setBlocklyEditorEnabled(true);
     }
@@ -267,6 +270,7 @@ export async function loadMainBlocklyJson(json: string, signal?: AbortSignal): P
 
     await ensureBlocklyWorkspace(currentScriptLanguage);
     signal?.throwIfAborted();
+    setEditorDocumentName();
     const workspace = editorIndexState.blocklyWorkspace;
     if (!workspace) {
         return;

@@ -63,13 +63,13 @@
 .cabt-register td { line-height: 1.4; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 .cabt-register tbody tr:hover { background: var(--panel-bg-strong); }
 .cabt-register tbody tr.is-selected { background: var(--accent-soft); }
-.cabt-register-name > div { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
-.cabt-register-name .cabt-name { display: inline-flex; align-items: center; gap: 10px; min-width: 0; text-align: left; }
+.cabt-register-name > div { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 8px; }
+.cabt-register-name .cabt-name { justify-self: start; display: flex; align-items: center; gap: 10px; min-width: 0; max-width: 100%; text-align: left; line-height: 1.4; white-space: normal; overflow-wrap: anywhere; }
 .cabt-register-name .cabt-name strong, .cabt-register-name .cabt-name small { display: block; }
 .cabt-register-name .cabt-name small { color: var(--text-muted); font-weight: 400; }
 .cabt-register-name .cab-avatar { border-radius: 8px; background: var(--panel-bg-strong); color: var(--text-muted); }
 .cabt-register-name .cabt-rename { flex: none; border: 0; background: transparent; color: var(--text-muted); }
-.cabt-register-name .cabt-stuckmark { margin-left: 42px; }
+.cabt-register-name .cabt-stuckmark { margin: 5px 0 0 42px; max-width: calc(100% - 42px); line-height: 1.4; white-space: normal; overflow-wrap: anywhere; }
 .cabt-track-summary { display: grid; grid-template-columns: minmax(66px, auto) minmax(70px, 1fr); align-items: center; gap: 8px; font-size: 12.5px; }
 .cabt-track-summary + .cabt-track-summary { margin-top: 6px; }
 .cabt-track-summary .cabt-strip { min-width: 0; max-width: 176px; }
@@ -286,12 +286,27 @@
     .cabt-register tbody .cabt-check { width: auto; grid-row: 1; padding: 0; align-self: center; }
     .cabt-register-name { grid-column: 2; }
     .cabt-register-name .cab-avatar { display: none; }
-    .cabt-register-name .cabt-stuckmark { margin-left: 0; }
+    .cabt-register-name .cabt-stuckmark { margin-left: 0; max-width: 100%; }
     .cabt-register tbody td[data-label] { grid-column: 2; display: grid; grid-template-columns: minmax(75px, 32%) minmax(0, 1fr); align-items: baseline; gap: 4px 8px; font-size: 13px; }
     .cabt-register td[data-label]::before { content: attr(data-label); color: var(--text-muted); font-size: 12px; }
-    .cabt-track-summary { grid-column: 2; grid-template-columns: minmax(0, 1fr) auto; }
+    .cabt-track-summary { grid-column: 2; grid-template-columns: minmax(0, 1fr) minmax(44px, 1.25fr); }
     .cabt-track-summary + .cabt-track-summary { margin: 0; }
-    .cabt-track-summary .cabt-strip__bar { display: none; }
+    .cabt-track-summary .cabt-strip { gap: 4px; }
+    .cabt-track-summary .cabt-strip__bar { min-width: 0; gap: 1px; }
+    .cabt-track-summary .cabt-strip__num { min-width: 2ch; }
     .cabo-directory .cabt-roster-tools { grid-template-columns: 1fr; }
     .cabt-matrixwrap .cabt-g-name { width: 108px; padding-inline: 6px !important; }
 }
+
+.guest-report { min-width: 0; }
+.guest-report > p, .guest-report dt, .guest-report small { color: var(--text-muted); }
+.guest-report__scroll { overflow: auto; max-width: 100%; }
+.guest-report table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.guest-report th, .guest-report td { padding: 9px 12px; text-align: start; border-bottom: 1px solid var(--border-color); }
+.guest-report th { background: var(--panel-bg-strong); }
+.guest-report nav { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin-top: 12px; }
+.guest-report dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 185px), 1fr)); gap: 16px; padding-block: 16px; border-block: 1px solid var(--border-color); }
+.guest-report dd { margin: 4px 0 0; overflow-wrap: anywhere; }
+.guest-report ol { padding: 0; list-style: none; }
+.guest-report li { display: grid; grid-template-columns: 7ch 1fr; gap: 14px; padding: 9px 0; border-bottom: 1px solid var(--border-color); }
+.guest-report small { display: block; overflow-wrap: anywhere; }

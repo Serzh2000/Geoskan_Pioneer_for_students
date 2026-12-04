@@ -410,7 +410,7 @@ function updateAutoFlight(simState: DroneState, dt: number) {
     const setpoint = timed?.setpoint ?? simState.target_pos;
     const feedForward = timed?.velocity ?? { x: 0, y: 0, z: 0 };
     const teaching = !manualActive && !isAutopilotFailsafeActive(simState)
-        && (simState.fsmState === 'FLYING_MOVING' || simState.fsmState === 'FLYING_HOVER')
+        && (simState.fsmState === 'TAKEOFF_PROCESS' || simState.fsmState === 'FLYING_MOVING' || simState.fsmState === 'FLYING_HOVER')
         ? teachingAltitudeAdjustment(simState, dt) : undefined;
     const planarVelocityLimit = Math.max(config.mission.vMax, timed?.planarLimit ?? 0) * (teaching?.planarScale ?? 1);
     if (timed) {

@@ -78,7 +78,6 @@ export function initAutopilotParamsUI() {
     document.body.appendChild(overlay);
 
     const body = overlay.querySelector('#autopilot-params-body') as HTMLDivElement | null;
-    const authorValue = () => (overlay.querySelector('#autopilot-author-input') as HTMLInputElement | null)?.value || getAutopilotSettingsState().author;
 
     const loadSourceIntoModel = async (announceSuccess = false) => {
         if (isLoadingSource) return;
@@ -137,7 +136,6 @@ export function initAutopilotParamsUI() {
     };
 
     const droneSync = createDroneSync({
-        getAuthor: authorValue,
         getDialogHost: () => overlay.querySelector('.autopilot-params-modal') as HTMLElement | null,
         setFlash: (next) => { flash = next; },
         render: () => render(),
@@ -280,7 +278,7 @@ export function initAutopilotParamsUI() {
             await droneSync.writeToDrone(Object.fromEntries(accepted));
             return;
         }
-        const result = importAutopilotProperties(source.text, source.fileName, authorValue());
+        const result = importAutopilotProperties(source.text, source.fileName);
         if (!result.ok) {
             flash = { kind: 'error', text: `«${source.title}» не применился: ${result.errors.slice(0, 2).join(' ')}` };
             render();
@@ -391,7 +389,6 @@ export function initAutopilotParamsUI() {
             discardDraft,
             fileInputId,
             render,
-            getSettingsState: () => state,
             setActiveFilter: (next) => {
                 activeFilter = next;
                 if (next === 'invalid') { search = ''; selectedGroup = null; }
