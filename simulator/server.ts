@@ -3,7 +3,7 @@ import dotenv from 'dotenv';
 import express from 'express';
 import fs from 'fs';
 import { glob } from 'glob';
-import type { Server } from 'http';
+import { createServer, type Server } from 'node:http';
 import path from 'path';
 import { rateLimit } from 'express-rate-limit';
 import { fileURLToPath } from 'url';
@@ -31,6 +31,8 @@ export interface StartServerOptions {
     packaged?: boolean;
     serveStaticUi?: boolean;
     vitePort?: number;
+    /** Dedicated local demo storage. Only a loopback listener can enable it. */
+    localDemoDirectory?: string;
 }
 
 export interface StartedServer {
@@ -234,16 +236,17 @@ function resolveLocalFeatures(options: StartServerOptions, packaged: boolean) {
     };
 }
 
-function createApp(options: StartServerOptions, packagedRuntime: boolean, local: ReturnType<typeof resolveLocalFeatures>): express.Express {
-    const app = express();
+async function configureApp(app: express.Express, options: StartServerOptions, packagedRuntime: boolean, local: ReturnType<typeof resolveLocalFeatures>): Promise<AccountStore> {
     const vitePort = options.vitePort ?? 3001;
-    const publicPath = resolvePublicPath();
+    const demoDirectory = options.localDemoDirectory;
+    const publicPath = demoDirectory ? path.join(projectRoot, 'dist', 'local-demo-ui') : resolvePublicPath();
     const luaExamplesRoots = resolveExamplesRoots();
     const pythonExamplesRoots = resolvePythonExamplesRoots();
     const autopilotParametersPath = resolveAutopilotParametersPath();
     const shouldServeStaticUi = options.serveStaticUi ?? (isDistBuild || packagedRuntime);
 
     app.set('trust proxy', Number(process.env.TRUST_PROXY_HOPS ?? 0));
+    if (demoDirectory) app.use('/api', requireLocalAccess({ enabled: true, vitePort: local.vitePort, disabledError: '' }));
     app.use(['/api/mavlink-bridge', EXTERNAL_BRIDGE_ROUTE_PREFIX], requireLocalAccess({
         enabled: local.bridgesEnabled,
         vitePort: local.vitePort,
@@ -256,10 +259,18 @@ function createApp(options: StartServerOptions, packagedRuntime: boolean, local:
     // Messaging authenticates first and has route-specific limits for program and image attachments.
     app.use((req, res, next) => /^\/api\/messages(?:\/|$)/i.test(req.path) ? next() : parseJson(req, res, next));
     // Accounts have their own limiter on the login routes; the shared /api limiter below would throttle progress sync.
-    const accountsFile = resolveAccountsFile(projectRoot);
-    const accountStore = new AccountStore(accountsFile);
-    void ensureTeacher(accountStore);
-    registerAccountRoutes(app, accountStore, new AttemptLog(resolveAttemptsFile(accountsFile)), new MetricsLog(resolveMetricsFile(accountsFile)));
+    const storageEnv = demoDirectory ? {} : process.env;
+    const accountsFile = demoDirectory ? path.join(demoDirectory, 'accounts.json') : resolveAccountsFile(projectRoot);
+    const accountStore = new AccountStore(accountsFile, storageEnv, demoDirectory ? { promoteLegacyTeacher: false } : undefined);
+    const attempts = new AttemptLog(resolveAttemptsFile(accountsFile, storageEnv));
+    if (demoDirectory) {
+        const { seedLocalDemo } = await import('./server/local-demo-data.js');
+        await seedLocalDemo(accountStore, attempts);
+    } else {
+        await ensureTeacher(accountStore);
+    }
+    const demoMode = demoDirectory ? (local.vitePort ? 'dev_demo' : 'demo') : undefined;
+    registerAccountRoutes(app, accountStore, attempts, new MetricsLog(resolveMetricsFile(accountsFile, storageEnv)), undefined, demoMode);
     app.use('/api', createSensitiveRouteLimiter());
     app.use(EXTERNAL_BRIDGE_ROUTE_PREFIX, createExternalBridgeLimiter());
 
@@ -383,8 +394,7 @@ function createApp(options: StartServerOptions, packagedRuntime: boolean, local:
         res.status(500).json({ ok: false, error: 'Internal server error.' });
     };
     app.use(handleUnhandledError);
-
-    return app;
+    return accountStore;
 }
 
 export async function startServer(options: StartServerOptions = {}): Promise<StartedServer> {
@@ -393,16 +403,33 @@ export async function startServer(options: StartServerOptions = {}): Promise<Sta
     const port = options.port ?? Number(process.env.PORT ?? defaultPort);
     const local = resolveLocalFeatures(options, packagedRuntime);
     const localFeaturesEnabled = local.bridgesEnabled || local.autopilotWritable;
-    const host = options.host ?? (localFeaturesEnabled ? '127.0.0.1' : undefined);
-    const app = createApp(options, packagedRuntime, local);
-
-    const server = await new Promise<Server>((resolve, reject) => {
-        const listeningServer = host
-            ? app.listen(port, host, () => resolve(listeningServer))
-            : app.listen(port, () => resolve(listeningServer));
-        listeningServer.once('error', reject);
+    const host = options.host ?? (localFeaturesEnabled || options.localDemoDirectory ? '127.0.0.1' : undefined);
+    if (options.localDemoDirectory && host !== '127.0.0.1' && host !== '::1') throw new Error('Демонстрационные кабинеты требуют локального адреса.');
+    const app = express();
+    let ready = false;
+    app.use((_req, res, next) => {
+        if (ready) next();
+        else res.set('Retry-After', '1').status(503).send('Симулятор запускается.');
     });
 
+    const server = await new Promise<Server>((resolve, reject) => {
+        const listeningServer = createServer(app);
+        listeningServer.once('error', reject);
+        listeningServer.once('listening', () => {
+            listeningServer.off('error', reject);
+            resolve(listeningServer);
+        });
+        listeningServer.listen(port, host);
+    });
+
+    let accounts: AccountStore;
+    try {
+        accounts = await configureApp(app, options, packagedRuntime, local);
+        ready = true;
+    } catch (error) {
+        await new Promise<void>(resolve => server.close(() => resolve()));
+        throw error;
+    }
     const addressInfo = server.address();
     const actualPort = typeof addressInfo === 'object' && addressInfo ? addressInfo.port : port;
     const urlHost = host?.includes(':') ? `[${host}]` : (host ?? 'localhost');
@@ -413,17 +440,13 @@ export async function startServer(options: StartServerOptions = {}): Promise<Sta
         app,
         port: actualPort,
         url,
-        close: async () => new Promise<void>((resolve, reject) => {
+        close: async () => {
             stopAllMavlinkBridges();
-            server.close((error) => {
-                if (error) {
-                    reject(error);
-                    return;
-                }
-
-                resolve();
+            await new Promise<void>((resolve, reject) => {
+                server.close((error) => error ? reject(error) : resolve());
             });
-        })
+            await accounts.flushPending();
+        }
     };
 }
 

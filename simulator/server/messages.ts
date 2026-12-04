@@ -61,8 +61,8 @@ export class MessageStore {
     private files: MessageFiles;
     private recent = new Map<string, number[]>();
 
-    constructor(private accounts: AccountStore, private file: string | null) {
-        this.files = new MessageFiles(file ? process.env.MESSAGES_ATTACHMENTS_DIR || path.join(path.dirname(file), 'message-files') : null);
+    constructor(private accounts: AccountStore, private file: string | null, attachmentsDirectory?: string) {
+        this.files = new MessageFiles(file ? attachmentsDirectory || path.join(path.dirname(file), 'message-files') : null);
         if (file && existsSync(file)) {
             const data = JSON.parse(readFileSync(file, 'utf8')) as Data;
             if (data.version !== 1 || !Array.isArray(data.threads) || !Array.isArray(data.reports) || !Array.isArray(data.garbage)) {

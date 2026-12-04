@@ -3,7 +3,7 @@
  * вход в кабинет учителя. Когда вход истёк (два часа без действий), панель открывается сама и просит войти снова.
  */
 import { consentCheckboxes } from './consent-gate.js';
-import { changePassword, deleteMyAccount, exitStudentView, fetchCaptcha, getUser, isSessionExpired, isStaffUser, login, logout, onProfileChange, onSessionExpired, onUserChange, register, registerTeacher, type AccountUser, type InviteInfo } from './account.js';
+import { changePassword, deleteMyAccount, exitStudentView, fetchCaptcha, getUser, isLocalDemo, isSessionExpired, isStaffUser, login, logout, onProfileChange, onSessionExpired, onUserChange, register, registerTeacher, type AccountUser, type InviteInfo } from './account.js';
 
 const esc = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
@@ -15,6 +15,64 @@ let openTeacher: () => void = () => undefined;
 let openCabinet: () => void = () => undefined;
 let learnAsGuest: () => void = () => undefined;
 let afterLogin: ((user: AccountUser) => void) | undefined;
+type DemoRole = 'teacher' | 'admin';
+const demoRoles: DemoRole[] = ['teacher', 'admin'];
+let demoPending = false;
+let demoError = '';
+
+function demoActions(user: AccountUser | null): string {
+    if (!isLocalDemo()) return '';
+    return `<section class="account-actions" aria-label="Локальное демо">
+        <h3>Локальное демо</h3>
+        ${demoRoles.map((role) => {
+            const current = user?.login === `demo.${role}` && user.role === role && !user.viewAs;
+            const label = role === 'teacher' ? 'Войти как учитель' : 'Войти как администратор';
+            const cabinet = role === 'teacher' ? 'кабинет учителя' : 'кабинет администратора';
+            return `<button type="button" class="btn-secondary" data-demo-role="${role}"${demoPending ? ' disabled' : ''}>${current ? `Открыть ${cabinet}` : label}</button>`;
+        }).join('')}
+        ${demoPending ? '<p class="auth-note" role="status">Открываем демо…</p>' : ''}
+        ${demoError ? `<div class="auth-error" role="alert">${esc(demoError)}</div>` : ''}
+    </section>`;
+}
+
+async function enterDemo(role: DemoRole): Promise<void> {
+    if (!isLocalDemo() || demoPending) return;
+    demoPending = true;
+    demoError = '';
+    afterLogin = undefined;
+    render();
+    try {
+        const loginName = `demo.${role}`;
+        const current = getUser();
+        if (current?.login !== loginName || current.role !== role || current.viewAs || isSessionExpired()) {
+            const next = await login(loginName, 'Pioneer-demo-2026');
+            if (next.role !== role) throw new Error('Сервер вернул другую роль.');
+        }
+        if (new URLSearchParams(window.location.search).get('demo')) {
+            const url = new URL(window.location.href);
+            url.searchParams.delete('demo');
+            window.history.replaceState(window.history.state, '', url);
+        }
+        openTeacher();
+    } catch (failure) {
+        demoError = `Не удалось открыть демо. ${(failure as Error).message}`;
+        showPanel();
+    } finally {
+        demoPending = false;
+        render();
+    }
+}
+
+export async function initLocalDemoUi(): Promise<boolean> {
+    if (!isLocalDemo()) return false;
+    const requested = new URLSearchParams(window.location.search).get('demo');
+    if (requested === 'teacher' || requested === 'admin') {
+        await enterDemo(requested);
+        return true;
+    }
+    render();
+    return false;
+}
 
 /** Одна понятная строка о том, что хранится: показывается при входе, регистрации и в профиле. */
 const PRIVACY = 'После входа код и результаты проверок сохраняются в аккаунте и доступны вашему учителю. <a href="/privacy/" target="_blank" rel="noopener">Политика конфиденциальности</a>';
@@ -166,7 +224,7 @@ function render(): void {
             </div>
             ${user.mustChangePassword ? '<div class="account-banner" role="status"><strong>Временный пароль</strong>Учитель выдал вам пароль. Смените его на свой, кнопка ниже.</div>' : ''}
             <div class="account-actions">
-                ${teacher ? '<button type="button" class="btn-primary" data-account="teacher">Кабинет учителя</button>' : '<button type="button" class="btn-primary" data-account="cabinet">Мой кабинет</button>'}
+                ${teacher ? `<button type="button" class="btn-primary" data-account="teacher">${user.role === 'admin' ? 'Кабинет администратора' : 'Кабинет учителя'}</button>` : '<button type="button" class="btn-primary" data-account="cabinet">Мой кабинет</button>'}
                 <button type="button" class="btn-secondary" data-account="password">Сменить пароль</button>
                 <button type="button" class="btn-secondary" data-account="logout">Выйти</button>
             </div>
@@ -174,16 +232,21 @@ function render(): void {
             <p class="auth-note">${teacher ? 'В кабинете вы ведёте классы, видите, кто застрял, и вручную засчитываете миссии. ' : 'В кабинете виден весь прогресс, история проверок и достижения. '}Вход действует два часа после последнего действия, потом нужно войти снова.</p>
             ${teacher ? '' : `<p class="auth-privacy">${PRIVACY}</p>`}`;
     }
+    if (demoPending) body = `<div inert>${body}</div>`;
     const notice = flash ? `<div class="account-banner account-banner--info" role="status"><strong>${esc(flash)}</strong></div>` : '';
     flash = null;
     const banner = notice + (expired
         ? `<div class="account-banner" role="status"><strong>Вход закончился</strong>Вы не пользовались симулятором больше двух часов. Войдите снова: всё, что вы прошли, уже сохранено и дойдёт до учителя.</div>`
         : '');
-    host.innerHTML = `<div class="account">${banner}${body}</div>`;
+    host.innerHTML = `<div class="account">${banner}${view === 'login' ? demoActions(user) : ''}${body}</div>`;
     wire();
 }
 
 function wire(): void {
+    host.querySelectorAll<HTMLButtonElement>('[data-demo-role]').forEach((button) => button.addEventListener('click', () => {
+        const role = button.dataset.demoRole;
+        if (role === 'teacher' || role === 'admin') void enterDemo(role);
+    }));
     host.querySelectorAll<HTMLElement>('[data-account-view]').forEach((button) => button.addEventListener('click', () => {
         const next = button.dataset.accountView;
         view = next === 'back' ? 'login' : (next as View);

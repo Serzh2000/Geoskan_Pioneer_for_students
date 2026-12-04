@@ -23,7 +23,7 @@ import { ACADEMY_LESSONS } from '../ui/mission-guide/academy/catalog.js';
 import { getAcademySceneEvidence, prepareAcademyScene, prepareMini2PeopleScene, restoreAcademyScene, academySceneProfile } from '../ui/mission-guide/academy/scene.js';
 import { ACADEMY_GPS_LESSON } from '../ui/mission-guide/academy/gps-lesson.js';
 import { ACCOUNT_TRACKS, TRACK_NAMES, type AccountTrack, ApiError, fetchProgress, getLastAuthKind, getUser, isSessionExpired, onUserChange, reportAttempt, reportCompleted, restoreSession, startKeepAlive, trackEvent } from './account.js';
-import { initAccountUi, openAccountPanel } from './account-ui.js';
+import { initAccountUi, initLocalDemoUi, openAccountPanel } from './account-ui.js';
 import { initMessages } from './messages.js';
 import { markAuthNudgeShown, shouldShowAuthNudge, showAuthNudge } from './auth-nudge.js';
 import { handleInviteLink, watchPendingJoin } from './invite-link.js';
@@ -1158,7 +1158,7 @@ export function openQuestById(forTrack: LearningTrack, questId: string): void {
 }
 
 /** Подключается один раз при запуске, после initUI. */
-export function initLearningMode(): void {
+export function initLearningMode(): Promise<boolean> {
     buildDom();
     // Любой запуск в обучении (кнопка «Запуск» и «Проверить полёт») сначала запускает программы соседей миссии роя.
     setBeforeStartHook(() => {
@@ -1182,7 +1182,8 @@ export function initLearningMode(): void {
         }
     });
     onUserChange(() => { void handleUserChange(); });
-    sessionReady = restoreSession();
+    const demoRequested = restoreSession().then(initLocalDemoUi);
+    sessionReady = demoRequested;
     // Открыли сайт по ссылке-приглашению организации: после проверки входа показываем, кто приглашает.
     watchPendingJoin();
     watchConsent();
@@ -1197,4 +1198,5 @@ export function initLearningMode(): void {
         if (!el.map.hidden) hideMap();
         else if (!el.success.hidden) hideSuccess();
     });
+    return demoRequested;
 }

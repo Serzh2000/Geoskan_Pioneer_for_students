@@ -4,6 +4,8 @@
   "description": "Web simulator for Pioneer lessons.",
   "scripts": {
     "start": "concurrently --kill-others --names api,web \"npm run server\" \"npm run vite\"",
+    "predemo": "node scripts/start-local-demo.mjs --check-port && npm run sync-examples && node scripts/fetch-pyodide.cjs && node scripts/fetch-mediapipe.cjs && vite build --outDir ../dist/local-demo-ui && tsc -p tsconfig.server.json",
+    "demo": "node scripts/start-local-demo.mjs",
     "preprod": "node scripts/build-for-production.cjs",
     "prod": "node dist/server.js",
     "server": "tsc -p tsconfig.server.json && node dist/server-dev.js",

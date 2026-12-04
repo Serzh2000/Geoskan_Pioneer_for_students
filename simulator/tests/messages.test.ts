@@ -14,8 +14,7 @@ beforeEach(() => {
 });
 afterEach(() => { jest.restoreAllMocks(); });
 
-async function setup(file: string | null = null) {
-    const accounts = new AccountStore(file);
+async function setup(accounts = new AccountStore(null)) {
     const app = express();
     registerAccountRoutes(app, accounts);
     const admin = await accounts.createUser('admin', 'Администратор', 'admin', 'test-pass', { consented: true });
@@ -194,9 +193,12 @@ test('валидация, отказ при превышении частоты,
 
 test('переписка переживает перезапуск; удаление аккаунта и организации очищает текст, файл, жалобу и личный диалог', async () => {
     const dir = await mkdtemp(path.join(tmpdir(), 'pioneer-msg-'));
+    let accounts: AccountStore | undefined;
+    let next: AccountStore | undefined;
     try {
         const file = path.join(dir, 'accounts.json');
-        const { teacher, student, peer, colleague, admin, org, send, post, get, cookie } = await setup(file);
+        accounts = new AccountStore(file);
+        const { teacher, student, peer, colleague, admin, org, send, post, get, cookie } = await setup(accounts);
         const id = (await send(student, { kind: 'student', attachments: [program], text: 'Только в сообщениях' })).body.threadId;
         const announcement = (await send(teacher, { kind: 'announcement', audience: 'students', title: 'Личный заголовок',
             attachments: [program], text: 'Объявление учителя' }).expect(201)).body.threadId;
@@ -208,7 +210,8 @@ test('переписка переживает перезапуск; удален
         await post(teacher, 'threads/' + id + '/read', { messageId: item.id }).expect(200);
         await post(teacher, 'items/' + item.id + '/report').expect(200);
         expect(await readFile(file, 'utf8')).not.toContain('Только в сообщениях');
-        const next = new AccountStore(file);
+        await accounts.flushPending();
+        next = new AccountStore(file);
         const app = express();
         registerAccountRoutes(app, next);
         const inbox = (user: User) => request(app).get('/api/messages').set('Cookie', cookie(user));
@@ -229,6 +232,8 @@ test('переписка переживает перезапуск; удален
         expect((await inbox(peer)).body.threads).toEqual([]);
         expect(await readFile(path.join(dir, 'messages.json'), 'utf8')).not.toContain('Только в сообщениях');
     } finally {
+        await accounts?.flushPending();
+        await next?.flushPending();
         await rm(dir, { recursive: true, force: true });
     }
 });

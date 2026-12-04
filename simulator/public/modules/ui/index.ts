@@ -27,7 +27,6 @@ import { initDroneLinkPanel } from './panels/drone-link-panel.js';
 import { initRailStatus } from './panels/rail-status.js';
 import { initSceneStop } from './panels/scene-stop.js';
 import { initRailTooltip } from './panels/rail-tooltip.js';
-import { initOnboardingTour } from './onboarding-tour.js';
 import { initMarkerSettings } from './marker-settings.js';
 import { initVehicleSettings } from './vehicle-settings.js';
 import { initBuildingSettings } from './building-settings.js';
@@ -137,7 +136,6 @@ export function initUI(callbacks: UICallbacks) {
     initMarkerSettings();
     initVehicleSettings();
     initBuildingSettings();
-    initOnboardingTour();
     initEnvironmentControl();
     initMobileEditorViewport({ onEditorResize: callbacks.onEditorResize });
     initWorkspaceView();

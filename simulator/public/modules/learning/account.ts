@@ -149,10 +149,16 @@ export function replaceUser(next: AccountUser): void {
     profileListeners.forEach((listener) => listener(user));
 }
 
+let localDemo = false;
+export const isLocalDemo = (): boolean => localDemo;
+
 /** Проверка сессии при запуске: сервера может не быть (локальная сборка) — тогда работаем как гость. */
 export async function restoreSession(): Promise<AccountUser | null> {
+    localDemo = false;
     try {
-        setUser((await call<{ user: AccountUser | null }>('GET', '/api/auth/me')).user);
+        const result = await call<{ user: AccountUser | null; localDemo?: boolean }>('GET', '/api/auth/me');
+        localDemo = result.localDemo === true;
+        setUser(result.user ?? null);
     } catch {
         setUser(null);
     }
@@ -169,11 +175,12 @@ let lastPing = 0;
 
 export async function checkSession(): Promise<void> {
     if (!user || expired) return;
+    const checkedUser = user;
     lastPing = Date.now();
     try {
         const result = await call<{ user: AccountUser | null }>('GET', '/api/auth/me');
         // Сессия закончилась или в этом браузере уже вошёл другой человек: входить нужно заново.
-        if (!result.user || result.user.id !== user.id) markExpired();
+        if (user === checkedUser && result.user?.id !== checkedUser.id) markExpired();
     } catch {
         // Нет связи: решение отложено до следующей проверки.
     }
@@ -190,6 +197,7 @@ export function startKeepAlive(): void {
 
 export async function login(loginName: string, password: string): Promise<AccountUser> {
     const result = await call<{ user: AccountUser }>('POST', '/api/auth/login', { login: loginName, password });
+    if (result.user.id !== user?.id) adminOrg = null;
     lastAuthKind = 'login';
     setUser(result.user);
     return result.user;

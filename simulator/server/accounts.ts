@@ -75,9 +75,6 @@ const ORG_NAME_MAX = 60;
 const ACTIVE_TOUCH_MS = 60 * 1000;
 const NOTE_MAX = 400;
 
-const SESSION_COOKIE = 'pioneer_session';
-/** Обычная сессия учителя, пока он смотрит от имени ученика: по ней возвращаемся обратно. */
-const TEACHER_COOKIE = 'pioneer_teacher_session';
 /** Просмотр от имени ученика живёт час и не продлевается. */
 const VIEW_TTL_MS = 60 * 60 * 1000;
 /** Вход действует два часа после последнего запроса: каждый запрос со своим токеном продлевает сессию. */
@@ -166,7 +163,7 @@ export function validateOrgName(raw: unknown): string {
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Raw = { [key: string]: any };
 
-export function migrateData(raw: Raw): Data {
+export function migrateData(raw: Raw, { promoteLegacyTeacher = true } = {}): Data {
     const users: User[] = (Array.isArray(raw?.users) ? raw.users : []).filter((user: Raw) =>
         user && typeof user === 'object' && typeof user.id === 'string' && typeof user.login === 'string' && typeof user.hash === 'string' && typeof user.salt === 'string');
     const orgs: Organization[] = (Array.isArray(raw?.orgs) ? raw.orgs : []).filter((item: Raw) => item && typeof item.id === 'string' && typeof item.name === 'string')
@@ -197,7 +194,7 @@ export function migrateData(raw: Raw): Data {
         user.classId = group && group.orgId === user.orgId ? group.id : null;
     }
     // До организаций учитель был один и всемогущий: самый старый становится админом.
-    if (!users.some((user) => user.role === 'admin')) {
+    if ((promoteLegacyTeacher || raw.version !== DATA_VERSION) && !users.some((user) => user.role === 'admin')) {
         const first = users.filter((user) => user.role === 'teacher').sort((a, b) => a.createdAt - b.createdAt)[0];
         if (first) { first.role = 'admin'; first.orgId = MAIN_ORG_ID; }
     }
@@ -223,16 +220,20 @@ export class AccountStore {
         if (this.deletingOrgs.has(orgId)) throw new AccountError(409, 'Идёт удаление организации.');
     }
     get messaging(): MessageStore {
-        const file = this.file ? process.env.MESSAGES_FILE || path.join(path.dirname(this.file), 'messages.json') : null;
-        return this.messageStore ??= new MessageStore(this, file);
+        const file = this.file ? this.storageEnv.MESSAGES_FILE || path.join(path.dirname(this.file), 'messages.json') : null;
+        return this.messageStore ??= new MessageStore(this, file, this.storageEnv.MESSAGES_ATTACHMENTS_DIR);
     }
 
-    constructor(private file: string | null) {
+    constructor(
+        private file: string | null,
+        private storageEnv: NodeJS.ProcessEnv = process.env,
+        options?: { promoteLegacyTeacher?: boolean }
+    ) {
         if (file && fs.existsSync(file)) {
             try {
                 const text = fs.readFileSync(file, 'utf8');
                 const raw = JSON.parse(text);
-                this.data = migrateData(raw);
+                this.data = migrateData(raw, options);
                 // Файл старого формата: перед первой записью в новом формате оставляем его копию.
                 if (raw?.version !== DATA_VERSION) {
                     const backup = `${file}.v${raw?.version ?? 1}.bak`;
@@ -258,6 +259,14 @@ export class AccountStore {
             await rename(temp, file);
         }).catch((error) => { console.error('[accounts] не удалось сохранить файл аккаунтов', error); });
         return this.writing;
+    }
+
+    /** Завершает отложенное сохранение сессий и уже начатые записи. */
+    flushPending(): Promise<void> {
+        if (!this.touchTimer) return this.writing;
+        clearTimeout(this.touchTimer);
+        this.touchTimer = null;
+        return this.save();
     }
 
     /** Классы организации; без аргумента все (только для админа). */
@@ -699,10 +708,6 @@ function readCookie(req: express.Request, name: string): string | undefined {
     return undefined;
 }
 
-function setSessionCookie(req: express.Request, res: express.Response, token: string, maxAgeMs: number): void {
-    setCookie(req, res, SESSION_COOKIE, token, maxAgeMs);
-}
-
 function setCookie(req: express.Request, res: express.Response, name: string, token: string, maxAgeMs: number): void {
     const secure = req.secure || req.headers['x-forwarded-proto'] === 'https';
     res.append('Set-Cookie', `${name}=${token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${Math.floor(maxAgeMs / 1000)}${secure ? '; Secure' : ''}`);
@@ -741,17 +746,23 @@ const INVITE_REASONS: Record<Exclude<InviteState, 'ok'>, string> = {
     'used-up': 'Ссылкой уже воспользовалось нужное число человек. Попросите у учителя новую.'
 };
 
-export function registerAccountRoutes(app: express.Express, store: AccountStore, attempts?: AttemptLog, metrics?: MetricsLog, captcha: CaptchaIssuer = new CaptchaIssuer()): void {
+export function registerAccountRoutes(app: express.Express, store: AccountStore, attempts?: AttemptLog, metrics?: MetricsLog, captcha: CaptchaIssuer = new CaptchaIssuer(), localDemo?: 'demo' | 'dev_demo'): void {
+    // Cookies are shared between ports on the same host. Keep both the login and the staff preview separate.
+    const sessionPrefix = localDemo ? `pioneer_${localDemo}` : 'pioneer';
+    const sessionCookie = `${sessionPrefix}_session`;
+    const teacherCookie = `${sessionPrefix}_teacher_session`;
+    const setSessionCookie = (req: express.Request, res: express.Response, token: string, maxAgeMs: number) =>
+        setCookie(req, res, sessionCookie, token, maxAgeMs);
     // Каждый запрос живого входа продлевает и сессию на сервере, и cookie в браузере: два часа отсчитываются от последнего действия.
     app.use(['/api/auth', '/api/progress', '/api/teacher', '/api/learning', '/api/org', '/api/admin'], (req, res, next) => {
-        const token = readCookie(req, SESSION_COOKIE);
+        const token = readCookie(req, sessionCookie);
         if (token && req.path !== '/logout' && store.userForToken(token)) setSessionCookie(req, res, token, SESSION_TTL_MS);
         next();
     });
     const authLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 30, standardHeaders: true, legacyHeaders: false, message: { error: 'Слишком много попыток. Подождите несколько минут.' } });
 
-    const currentUser = (req: express.Request, touch = true) => store.userForToken(readCookie(req, SESSION_COOKIE), touch);
-    const viewerOf = (req: express.Request) => store.viewerForToken(readCookie(req, SESSION_COOKIE));
+    const currentUser = (req: express.Request, touch = true) => store.userForToken(readCookie(req, sessionCookie), touch);
+    const viewerOf = (req: express.Request) => store.viewerForToken(readCookie(req, sessionCookie));
     /** Просмотр от имени ученика только читает: зачёты, попытки и профиль ученика остаются как были. */
     const forbidInView = (req: express.Request): void => {
         if (viewerOf(req)) throw new AccountError(403, 'В режиме просмотра нельзя ничего менять. Вернитесь к своему аккаунту.');
@@ -771,7 +782,7 @@ export function registerAccountRoutes(app: express.Express, store: AccountStore,
         if (viewerOf(req)) throw new AccountError(403, 'Переписка недоступна в режиме просмотра чужого кабинета.');
         const active = !(req.method === 'GET' && (req.path === '/' || req.path === '/unread'));
         const user = requireUser(req, active);
-        if (active) setSessionCookie(req, res, readCookie(req, SESSION_COOKIE)!, SESSION_TTL_MS);
+        if (active) setSessionCookie(req, res, readCookie(req, sessionCookie)!, SESSION_TTL_MS);
         return user;
     });
     /** Учитель или админ. Учитель заблокированной организации не работает, админ работает всегда. */
@@ -920,13 +931,13 @@ export function registerAccountRoutes(app: express.Express, store: AccountStore,
     }));
 
     app.post('/api/auth/logout', wrap(async (req, res) => {
-        const token = readCookie(req, SESSION_COOKIE);
+        const token = readCookie(req, sessionCookie);
         if (token) await store.endSession(token);
         setSessionCookie(req, res, '', 0);
         // Выход из режима просмотра не выходит из аккаунта учителя.
-        const teacherToken = readCookie(req, TEACHER_COOKIE);
+        const teacherToken = readCookie(req, teacherCookie);
         if (teacherToken && store.userForToken(teacherToken)) setSessionCookie(req, res, teacherToken, SESSION_TTL_MS);
-        setCookie(req, res, TEACHER_COOKIE, '', 0);
+        setCookie(req, res, teacherCookie, '', 0);
         res.json({ ok: true });
     }));
 
@@ -953,7 +964,7 @@ export function registerAccountRoutes(app: express.Express, store: AccountStore,
 
     app.get('/api/auth/me', wrap((req, res) => {
         const user = currentUser(req);
-        res.json({ user: user ? userJson(req, user) : null });
+        res.set('Cache-Control', 'no-store').json({ user: user ? userJson(req, user) : null, ...(localDemo && { localDemo: true }) });
     }));
 
     app.post('/api/auth/password', authLimiter, wrap(async (req, res) => {
@@ -1093,7 +1104,7 @@ export function registerAccountRoutes(app: express.Express, store: AccountStore,
 
     const openView = async (req: express.Request, res: express.Response, subject: User, viewer: User) => {
         const token = await store.startViewSession(subject, viewer);
-        setCookie(req, res, TEACHER_COOKIE, readCookie(req, SESSION_COOKIE)!, SESSION_TTL_MS);
+        setCookie(req, res, teacherCookie, readCookie(req, sessionCookie)!, SESSION_TTL_MS);
         setSessionCookie(req, res, token, VIEW_TTL_MS);
         res.json({ user: sessionUser(store, subject, viewer) });
     };
@@ -1113,13 +1124,13 @@ export function registerAccountRoutes(app: express.Express, store: AccountStore,
 
     // Вернуться из просмотра в свой аккаунт учителя.
     app.post('/api/auth/view-exit', wrap(async (req, res) => {
-        const token = readCookie(req, SESSION_COOKIE);
+        const token = readCookie(req, sessionCookie);
         const viewer = viewerOf(req);
         if (!token || !viewer) throw new AccountError(400, 'Режим просмотра не включён.');
         requireUser(req);
-        const teacherToken = readCookie(req, TEACHER_COOKIE);
+        const teacherToken = readCookie(req, teacherCookie);
         await store.endSession(token);
-        setCookie(req, res, TEACHER_COOKIE, '', 0);
+        setCookie(req, res, teacherCookie, '', 0);
         const teacher = teacherToken ? store.userForToken(teacherToken) : undefined;
         if (!teacher || teacher.id !== viewer.id) {
             setSessionCookie(req, res, '', 0);
@@ -1224,7 +1235,7 @@ export function registerAccountRoutes(app: express.Express, store: AccountStore,
         await store.deleteUser(user);
         await attempts?.removeUser(user.id);
         setSessionCookie(req, res, '', 0);
-        setCookie(req, res, TEACHER_COOKIE, '', 0);
+        setCookie(req, res, teacherCookie, '', 0);
         res.json({ ok: true });
     }));
 

@@ -362,12 +362,13 @@ export function startOnboardingTour(): void {
     render();
 }
 
-export function initOnboardingTour(): void {
+export async function initOnboardingTour(demoRequested: Promise<boolean>): Promise<void> {
     document.getElementById('restart-onboarding-tour-btn')?.addEventListener('click', () => {
         (window as any).closePanel?.();
         startOnboardingTour();
     });
 
+    if (await demoRequested) return;
     let seen: string | null;
     try {
         seen = localStorage.getItem(TOUR_STORAGE_KEY);

@@ -29,6 +29,7 @@ import { resetVehicles, startVehicleSession, stopVehicleSession } from './module
 import { resetWorld, startWorldSession, stopWorldSession } from './modules/world/runtime.js';
 import { setDroneEsp32Attached } from './modules/drone/index.js';
 import { initLearningMode } from './modules/learning/controller.js';
+import { initOnboardingTour } from './modules/ui/onboarding-tour.js';
 
 // Global Loop
 
@@ -112,7 +113,7 @@ async function init() {
     }
 
     // Start screen and learning mode sit on top of the finished simulator.
-    initLearningMode();
+    void initOnboardingTour(initLearningMode());
 
     // Start Loop
     startAnimationLoop({
