@@ -15,6 +15,11 @@ import { createQuestCache, trackTotals } from './tracks.js';
 
 type Tab = 'overview' | 'missions' | 'awards' | 'profile';
 type Hooks = { openQuest: (track: AccountTrack, questId: string) => void };
+type RecentCheck = CabinetData['recent'][number];
+type OverviewEntry = {
+    button: string; overviewTrack: AccountTrack; scrollTop: number;
+    track: AccountTrack; questId: string; recentIndex?: number; chapter?: boolean;
+};
 
 const TRACK_STORAGE_KEY = 'pioneer:learning:track:v1';
 const SEEN_AWARDS_KEY = 'pioneer:learning:awards-seen:v1:';
@@ -51,6 +56,7 @@ let tab: Tab = 'overview';
 let missionTrack: AccountTrack = 'blocks';
 let openedMission: string | null = null;
 let openedGroup: string | null = null;
+let entry: OverviewEntry | null = null;
 let history: { key: string; list: AttemptRecord[] | null; error?: string } | null = null;
 let message: { kind: 'ok' | 'error'; text: string; form: 'name' | 'password' } | null = null;
 
@@ -80,6 +86,7 @@ const titleOf = (track: AccountTrack, id: string) => {
     const quest = questsFor(track).find((item) => item.id === id);
     return quest ? `${quest.number}. ${quest.title}` : id;
 };
+const resultOf = (item: RecentCheck) => item.solved ? 'Пройдена' : item.partial ? 'Опыт записан' : 'Нужно доработать';
 
 /* ---------- Разделы ---------- */
 
@@ -120,12 +127,13 @@ function renderOverview(cab: CabinetData): string {
         ${renderCalendar(cab.activity.days, cab.activity.today)}
         ${cab.activity.best > 0 ? `<p class="student-secondary">Текущая серия — ${cab.activity.current} ${plural(cab.activity.current, 'день', 'дня', 'дней')}. Лучшая — ${cab.activity.best} ${plural(cab.activity.best, 'день', 'дня', 'дней')}.</p>` : ''}</section>`;
     const review = cab.recent.length ? `<section class="student-checks"><h3>Последние проверки</h3>
-        <ul>${cab.recent.slice(0, 6).map((item) => `<li><div><strong>${esc(titleOf(item.track, item.questId))}</strong>
-            <small>${esc(TRACK_LABELS[item.track])} · ${esc(ago(item.at))}</small></div>
-            <div class="student-checks__result"><span>${item.solved ? 'Пройдена' : item.partial ? 'Опыт записан' : 'Нужно доработать'}</span>${!item.solved && item.titles[0] ? `<small>${esc(item.titles[0])}</small>` : ''}</div></li>`).join('')}</ul></section>` : '';
+        <ul>${cab.recent.slice(0, 6).map((item, index) => `<li><button type="button" class="student-entry" data-cab-entry="recent-${index}" data-track="${esc(item.track)}" data-quest="${esc(item.questId)}">
+            <span><strong>${esc(titleOf(item.track, item.questId))}</strong><small>${esc(TRACK_LABELS[item.track])} · ${esc(ago(item.at))}</small></span>
+            <span class="student-checks__result">${resultOf(item)}${!item.solved && item.titles[0] ? `<small>${esc(item.titles[0])}</small>` : ''}</span>${ICON.back}</button></li>`).join('')}</ul></section>` : '';
     const notes = comments.length ? `<section class="student-notes"><h3>Комментарии учителя</h3>
-        <ul>${comments.map(({ key, id, completion }) => `<li><strong>${esc(titleOf(key, id))}</strong>
-            <p>${esc(completion.note)}</p><small>${esc(TRACK_LABELS[key])} · ${esc(fmtDate(completion.at))}</small></li>`).join('')}</ul></section>` : '';
+        <ul>${comments.map(({ key, id, completion }, index) => `<li><button type="button" class="student-entry" data-cab-entry="note-${index}" data-track="${esc(key)}" data-quest="${esc(id)}">
+            <span><strong>${esc(titleOf(key, id))}</strong><span class="student-entry__note">${esc(completion.note)}</span>
+            <small>${esc(TRACK_LABELS[key])} · ${esc(fmtDate(completion.at))}</small></span>${ICON.back}</button></li>`).join('')}</ul></section>` : '';
     return `${overview}<div class="student-overview-grid">${progress}${activity}</div>${notes}${review}`;
 }
 
@@ -137,19 +145,63 @@ function shortGoal(text: string): string {
     return joined.length > 220 ? `${joined.slice(0, 217).replace(/\s+\S*$/, '')}…` : joined;
 }
 
+function attemptCode(attempt: AttemptRecord, index: number): string {
+    return `<div class="cab-code"><button type="button" class="cab-btn cab-btn--ghost cab-btn--sm" data-cab-copy="${index}">${ICON.copy}<span aria-live="polite">Скопировать</span></button><pre>${esc(attempt.code)}</pre></div>`;
+}
+
+/** Два журнала возвращают записи в обратном хронологическом порядке; в старых записях нет идентификатора. */
+function matchRecent(recentIndex: number, list: AttemptRecord[]): number {
+    const recent = data!.recent;
+    const wanted = recent[recentIndex];
+    const same = (item: RecentCheck) => item.track === wanted.track && item.questId === wanted.questId && item.at === wanted.at
+        && item.solved === wanted.solved && !!item.partial === !!wanted.partial && item.name === wanted.name
+        && item.origin === wanted.origin && item.help === wanted.help && item.titles.length === wanted.titles.length
+        && item.titles.every((title, index) => title === wanted.titles[index]);
+    const hits = list.map((item, i) => same(item) ? i : -1).filter((i) => i >= 0);
+    if (hits.length !== recent.filter(same).length) return -1;
+    return hits[recent.slice(0, recentIndex).filter(same).length] ?? -1;
+}
+
 function renderAttempts(): string {
     if (!history) return '';
-    if (history.error) return `<p class="cab-notice cab-notice--error" role="alert">${esc(history.error)}</p>`;
+    if (history.error) return `<div class="cab-notice cab-notice--error" role="alert"><span>${esc(history.error)}</span><button type="button" class="cab-link" data-cab-history-retry>Повторить загрузку</button></div>`;
     if (!history.list) return '<p class="cab-muted">Загружаем историю…</p>';
+    if (entry?.recentIndex !== undefined && !entry.chapter) {
+        const index = matchRecent(entry.recentIndex, history.list);
+        const item = history.list[index];
+        if (!item) return '<p class="student-secondary">В истории нет подробностей этой проверки.</p>';
+        if (!item.code?.trim()) return '<p class="student-secondary">Код для этой проверки не сохранён.</p>';
+        return `<h4>Код на момент проверки</h4>${attemptCode(item, index)}`;
+    }
     if (!history.list.length) return '<p class="cab-empty">По этой миссии проверок ещё не было.</p>';
     return `<ol class="cab-attempts">${history.list.map((attempt, index) => `<li>
         <div class="cab-attempts__row"><span class="cab-chip ${attempt.solved ? 'cab-chip--ok' : attempt.partial ? 'cab-chip--plain' : 'cab-chip--warn'}">${attempt.solved ? 'Прошла' : attempt.partial ? 'Опыт записан' : 'Не прошла'}</span>
         <span class="cab-muted">${esc(fmtDateTime(attempt.at))}</span>${attempt.titles.length ? `<span class="cab-attempts__why">${esc(attempt.titles.slice(0, 2).join('; '))}</span>` : ''}</div>
-        ${attempt.code ? `<details><summary>Показать мой код</summary><div class="cab-code"><button type="button" class="cab-btn cab-btn--ghost cab-btn--sm" data-cab-copy="${index}">${ICON.copy}<span>Скопировать</span></button><pre>${esc(attempt.code)}</pre></div></details>` : ''}
+        ${attempt.code ? `<details><summary>Показать код попытки</summary>${attemptCode(attempt, index)}</details>` : ''}
     </li>`).join('')}</ol>`;
 }
 
+function renderRecord(cab: CabinetData, selected: OverviewEntry): string {
+    const { track, questId, recentIndex } = selected;
+    const quests = questsFor(track);
+    const quest = quests.find((item) => item.id === questId);
+    const check = recentIndex !== undefined ? cab.recent[recentIndex] : null;
+    const context = quest ? `Миссия ${quest.number} · ${esc(quest.groupLabel)}` : 'Миссия из прежней версии курса';
+    const status = quest ? questStatus(quests, { completed: doneList(track), currentId: '' }, questId) : 'locked';
+    return `<div class="student-return"><button type="button" class="cab-link" data-cab-entry-back>${ICON.back}К обзору</button></div>
+        <section class="student-record"><header class="student-heading"><div><h2 tabindex="-1" data-cab-record-title>${esc(quest?.title ?? questId)}</h2>
+        <p class="student-next__where">${context}</p></div>${trackPicker()}</header>
+        ${check ? `<section class="student-record__result"><h3>Проверка от ${esc(fmtDateTime(check.at))}</h3>
+            <p class="student-verdict" data-result="${check.solved ? 'solved' : check.partial ? 'partial' : 'failed'}">${resultOf(check)}</p>
+            ${check.titles.length ? `<ul class="student-feedback">${check.titles.map(title => `<li>${esc(title)}</li>`).join('')}</ul>` : ''}</section>`
+            : `<section class="student-record__result"><h3>Комментарий учителя</h3><p class="student-record__note">${esc(cab.progress[track][questId]?.note ?? '')}</p></section><h3>История проверок</h3>`}
+        <div data-cab-history aria-live="polite">${renderAttempts()}</div>
+        ${quest ? `<div class="student-record__actions">${status !== 'locked' ? `<button type="button" class="cab-btn" data-cab-open="${track}:${esc(questId)}">${ICON.play}Открыть миссию</button>` : ''}<button type="button" class="cab-link" data-cab-record-chapter>Все миссии главы</button></div>` : ''}
+        </section>`;
+}
+
 function renderMissions(cab: CabinetData): string {
+    if (entry && !entry.chapter) return renderRecord(cab, entry);
     const quests = questsFor(missionTrack);
     const completed = doneList(missionTrack);
     const progress = { completed, currentId: '' };
@@ -183,7 +235,7 @@ function renderMissions(cab: CabinetData): string {
                 <h4>История проверок</h4><div data-cab-history aria-live="polite">${renderAttempts()}</div></div>` : ''}
         </li>`;
     }).join('');
-    return `<div class="student-return"><button type="button" class="cab-link" data-cab-group-back>${ICON.back}Все главы</button></div>
+    return `<div class="student-return">${entry ? `<button type="button" class="cab-link" data-cab-entry-back>${ICON.back}К обзору</button>` : ''}<button type="button" class="cab-link" data-cab-group-back>${ICON.back}Все главы</button></div>
         ${head}<p class="student-secondary">Пройдено ${groupDone} из ${group.quests.length} миссий</p><ol class="student-missions">${rows}</ol>`;
 }
 
@@ -269,6 +321,40 @@ function render(): void {
     if (user?.viewAs) root.querySelectorAll<HTMLInputElement>('form input, form button').forEach(control => { control.disabled = true; });
 }
 
+function loadMissionHistory(id: string): void {
+    openedMission = id;
+    const key = `${missionTrack}:${id}`;
+    const loading = { key, list: null };
+    history = loading;
+    render();
+    const show = (result: NonNullable<typeof history>) => {
+        if (history !== loading || !root || isSessionExpired()) return;
+        history = result;
+        const slot = root.querySelector<HTMLElement>('[data-cab-history]');
+        if (slot) slot.innerHTML = renderAttempts();
+    };
+    void cabinetApi.attempts(missionTrack, id).then(
+        (list) => show({ key, list }),
+        (error: Error) => show({ key, list: null, error: error.message })
+    );
+}
+
+function returnToOverview(): void {
+    if (!entry || !root) return;
+    const { button, overviewTrack, scrollTop } = entry;
+    entry = null;
+    openedMission = null;
+    openedGroup = null;
+    history = null;
+    missionTrack = overviewTrack;
+    tab = 'overview';
+    render();
+    const main = root.querySelector<HTMLElement>('#cab-main')!;
+    main.scrollTop = scrollTop;
+    const source = Array.from(main.querySelectorAll<HTMLElement>('[data-cab-entry]')).find((el) => el.dataset.cabEntry === button);
+    (source ?? main).focus({ preventScroll: true });
+}
+
 function wire(): void {
     if (!root) return;
     const panel = root;
@@ -290,7 +376,42 @@ function wire(): void {
             if (user.role === 'student') void openStudentCabinet(resume);
         });
     });
-    on('[data-cab-tab]', (node) => { tab = node.dataset.cabTab as Tab; message = null; render(); if (root) focusCabinetNavigation(root); });
+    on('[data-cab-tab]', (node) => {
+        const next = node.dataset.cabTab as Tab;
+        if (next === 'overview' && entry) { returnToOverview(); return; }
+        if (entry) {
+            missionTrack = entry.overviewTrack;
+            entry = null;
+            openedGroup = null;
+            openedMission = null;
+            history = null;
+        }
+        tab = next;
+        message = null;
+        render();
+        if (root) focusCabinetNavigation(root);
+    });
+    on('[data-cab-entry]', (node) => {
+        const button = node.dataset.cabEntry!;
+        const track = node.dataset.track as AccountTrack;
+        const questId = node.dataset.quest!;
+        entry = { button, track, questId, recentIndex: button.startsWith('recent-') ? Number(button.slice(7)) : undefined,
+            overviewTrack: missionTrack, scrollTop: panel.querySelector<HTMLElement>('#cab-main')!.scrollTop };
+        tab = 'missions';
+        missionTrack = track;
+        openedGroup = questsFor(track).find((item) => item.id === questId)?.groupId ?? null;
+        loadMissionHistory(questId);
+        panel.querySelector<HTMLElement>('[data-cab-record-title]')?.focus();
+    });
+    on('[data-cab-entry-back]', returnToOverview);
+    on('[data-cab-record-chapter]', () => {
+        if (entry) entry.chapter = true;
+        history = null;
+        const id = openedMission;
+        openedMission = null;
+        render();
+        Array.from(panel.querySelectorAll<HTMLElement>('[data-cab-mission]')).find((el) => el.dataset.cabMission === id)?.focus();
+    });
     on('[data-cab-open]', (node) => {
         const [track, ...rest] = node.dataset.cabOpen!.split(':');
         closeStudentCabinet();
@@ -300,6 +421,7 @@ function wire(): void {
         const track = (event.currentTarget as HTMLSelectElement).value as AccountTrack;
         if (!ACCOUNT_TRACKS.includes(track)) return;
         missionTrack = track;
+        entry = null;
         if (!getUser()?.viewAs) {
             try { window.localStorage.setItem(TRACK_STORAGE_KEY, track); } catch { /* выбор действует до закрытия */ }
         }
@@ -328,28 +450,22 @@ function wire(): void {
         const id = node.dataset.cabMission!;
         const focusRow = () => Array.from(root?.querySelectorAll<HTMLElement>('[data-cab-mission]') ?? []).find((item) => item.dataset.cabMission === id)?.focus();
         if (openedMission === id) { openedMission = null; history = null; render(); focusRow(); return; }
-        openedMission = id;
-        const key = `${missionTrack}:${id}`;
-        const loading = { key, list: null };
-        history = loading;
-        render();
+        loadMissionHistory(id);
         focusRow();
-        const showHistory = (result: NonNullable<typeof history>) => {
-            if (history !== loading) return;
-            history = result;
-            const slot = root?.querySelector<HTMLElement>('[data-cab-history]');
-            if (slot) slot.innerHTML = renderAttempts();
-        };
-        void cabinetApi.attempts(missionTrack, id).then(
-            (list) => showHistory({ key, list }),
-            (error: Error) => showHistory({ key, list: null, error: error.message })
-        );
     });
-    root.querySelector<HTMLElement>('[data-cab-history]')?.addEventListener('click', (event) => {
+    root.querySelector<HTMLElement>('[data-cab-history]')?.addEventListener('click', async (event) => {
+        if ((event.target as HTMLElement).closest('[data-cab-history-retry]') && openedMission) {
+            loadMissionHistory(openedMission);
+            panel.querySelector<HTMLElement>('[data-cab-record-title], [data-cab-mission][aria-expanded="true"]')?.focus();
+            return;
+        }
         const node = (event.target as HTMLElement).closest<HTMLElement>('[data-cab-copy]');
         if (!node) return;
         const code = history?.list?.[Number(node.dataset.cabCopy)]?.code;
-        if (code) void navigator.clipboard?.writeText(code).then(() => { const label = node.querySelector('span'); if (label) label.textContent = 'Скопировано'; }).catch(() => undefined);
+        if (!code) return;
+        const label = node.querySelector('span')!;
+        try { await window.navigator.clipboard.writeText(code); label.textContent = 'Скопировано'; }
+        catch { label.textContent = 'Скопировать не удалось. Выделите код вручную.'; }
     });
     on('[data-cab-logout]', () => { closeStudentCabinet(); void logout(); });
 
@@ -400,6 +516,8 @@ async function load(): Promise<void> {
 }
 
 export function closeStudentCabinet(): void {
+    entry = null;
+    history = null;
     stopWatchingAccount?.();
     stopWatchingAccount = null;
     stopWatchingSession?.();

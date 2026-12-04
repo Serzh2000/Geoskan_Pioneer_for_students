@@ -20,7 +20,7 @@ export type ServerProgress = Record<AccountTrack, string[]>;
 export type Completion = { at: number; by: 'student' | 'teacher'; note?: string };
 export type StudentSummary = AccountUser & { createdAt: number; counts: Record<AccountTrack, number>; classId: string | null; lastActiveAt: number | null; note: string };
 export type StudentDetail = StudentSummary & { progress: Record<AccountTrack, Record<string, Completion>> };
-export type ClassInfo = { id: string; name: string; createdAt: number; count?: number };
+export type ClassInfo = { id: string; name: string; createdAt: number; count?: number; orgId?: string };
 export type StuckInfo = { track: AccountTrack; questId: string; fails: number; lastAt: number };
 export type OverviewStudent = StudentSummary & { done: ServerProgress; attemptsTotal: number; attempts7d: number; lastAttemptAt: number | null; stuck: StuckInfo | null };
 export type Overview = { classes: ClassInfo[]; students: OverviewStudent[]; activity: Record<string, number>; today: string };
@@ -299,7 +299,7 @@ export const teacherApi = {
     overview: () => call<Overview>('GET', `/api/teacher/overview?tz=${tzOffset()}`),
     metrics: async (days: number) => (await call<{ summary: MetricsSummary | null }>('GET', `/api/teacher/metrics?days=${days}`)).summary,
     attempts: async (track: AccountTrack, classId = '') => (await call<{ stats: QuestStats[] }>('GET', `/api/teacher/attempts?track=${track}${classId ? `&classId=${encodeURIComponent(classId)}` : ''}`)).stats,
-    failures: (track: AccountTrack, questId: string) => call<{ failures: FailedAttempt[]; stuck: StuckStudent[] }>('GET', `/api/teacher/attempts/${encodeURIComponent(questId)}?track=${track}`),
+    failures: (track: AccountTrack, questId: string, classId = '') => call<{ failures: FailedAttempt[]; stuck: StuckStudent[] }>('GET', `/api/teacher/attempts/${encodeURIComponent(questId)}?track=${track}${classId ? `&classId=${encodeURIComponent(classId)}` : ''}`),
     list: async () => (await call<{ students: StudentSummary[] }>('GET', '/api/teacher/students')).students,
     get: async (id: string) => (await call<{ student: StudentDetail }>('GET', `/api/teacher/students/${id}`)).student,
     create: async (body: { fullName: string; login: string; password: string; classId?: string | null }) => (await call<{ student: StudentDetail }>('POST', '/api/teacher/students', body)).student,

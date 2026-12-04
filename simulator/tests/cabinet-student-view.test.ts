@@ -166,3 +166,109 @@ test('повторное открытие профиля не получает �
     expect($<HTMLInputElement>('[name="fullName"]').value).toBe('Другой ученик');
     expect(document.body.textContent).not.toContain('Имя сохранено');
 });
+
+test('строка проверки открывает её код, замечания и нужную главу, затем возвращает фокус и выбранный курс', async () => {
+    const cab = cabinet();
+    const quest = buildTrackQuests('lua')[2];
+    const a = { at: 7000, track: 'lua' as const, questId: quest.id, titles: ['Первое замечание', 'Второе замечание'], solved: false };
+    const b = { ...a, titles: ['Ещё одна проверка'] };
+    cab.recent = [b, a];
+    jest.spyOn(cabinetApi, 'get').mockResolvedValue(cab);
+    const attempts = jest.spyOn(cabinetApi, 'attempts').mockResolvedValue([{ ...b, code: 'другой код' }, { ...a, code: 'print("<выбрано>")' }]);
+    window.localStorage.setItem(trackKey, 'bricks');
+    await openStudentCabinet({ openQuest: jest.fn() });
+    $('#cab-main').scrollTop = 120;
+    $('[data-cab-entry="recent-1"]').click();
+    await tick();
+    expect(attempts).toHaveBeenCalledWith('lua', quest.id);
+    expect(document.activeElement?.hasAttribute('data-cab-record-title')).toBe(true);
+    expect($('.student-record').textContent).toContain(quest.groupLabel);
+    expect($('.student-feedback').textContent).toContain('Второе замечание');
+    expect($('[data-cab-history] pre').textContent).toBe('print("<выбрано>")');
+    const copy = jest.fn(async (_text: string) => undefined);
+    Object.defineProperty(window.navigator, 'clipboard', { value: { writeText: copy } });
+    $('[data-cab-copy]').click();
+    await tick();
+    expect(copy).toHaveBeenCalledWith('print("<выбрано>")');
+    expect($('[data-cab-copy]').textContent).toContain('Скопировано');
+    expect(document.querySelector('[data-cab-open]')).toBeNull();
+    $('[data-cab-entry-back]').click();
+    expect($('#cab-main').scrollTop).toBe(120);
+    expect(document.activeElement?.getAttribute('data-cab-entry')).toBe('recent-1');
+    expect($<HTMLSelectElement>('[data-cab-track]').value).toBe('bricks');
+    $('[data-cab-entry="recent-0"]').click();
+    await tick();
+    expect($('[data-cab-history] pre').textContent).toBe('другой код');
+    copy.mockRejectedValueOnce(new Error('Нет разрешения'));
+    $('[data-cab-copy]').click();
+    await tick();
+    expect($('[data-cab-copy]').textContent).toContain('Выделите код вручную');
+    $('[data-cab-record-chapter]').click();
+    expect($('.student-heading h2').textContent).toBe(quest.groupLabel);
+    expect(document.activeElement?.getAttribute('data-cab-mission')).toBe(quest.id);
+    $('[data-cab-entry-back]').click();
+    expect(document.activeElement?.getAttribute('data-cab-entry')).toBe('recent-0');
+    expect($<HTMLSelectElement>('[data-cab-track]').value).toBe('bricks');
+});
+
+test('сохранённый комментарий к удалённой миссии читается даже при сбое истории и пустом повторном ответе', async () => {
+    const cab = cabinet();
+    cab.progress.python['old-v1'] = { by: 'teacher', at: 3, note: 'Обратите внимание на условие.' };
+    jest.spyOn(cabinetApi, 'get').mockResolvedValue(cab);
+    const attempts = jest.spyOn(cabinetApi, 'attempts').mockRejectedValueOnce(new Error('Нет связи')).mockResolvedValue([]);
+    await openStudentCabinet({ openQuest: jest.fn() });
+    $('[data-cab-entry="note-0"]').click();
+    await tick();
+    expect($('.student-record__note').textContent).toBe('Обратите внимание на условие.');
+    expect($('.student-record').textContent).toContain('прежней версии');
+    expect(document.querySelector('[data-cab-open]')).toBeNull();
+    expect(document.querySelector('[data-cab-record-chapter]')).toBeNull();
+    $('[data-cab-history-retry]').click();
+    await tick();
+    expect(attempts).toHaveBeenCalledTimes(2);
+    expect($('[data-cab-history]').textContent).toContain('проверок ещё не было');
+    tab('overview');
+    expect(document.activeElement?.getAttribute('data-cab-entry')).toBe('note-0');
+});
+
+test('удалённая попытка, несохранённый код и неоднозначная копия записи не подменяются посторонним кодом', async () => {
+    const cab = cabinet();
+    jest.spyOn(cabinetApi, 'get').mockResolvedValue(cab);
+    const recent = cab.recent[0];
+    const attempts = jest.spyOn(cabinetApi, 'attempts');
+    attempts.mockResolvedValueOnce([{ ...recent, at: 0, code: 'old()' }]);
+    attempts.mockResolvedValueOnce([{ ...recent, code: '' }]);
+    attempts.mockResolvedValueOnce([{ ...recent, code: 'a()' }, { ...recent, code: 'b()' }]);
+    await openStudentCabinet({ openQuest: jest.fn() });
+    for (const expected of ['нет подробностей', 'не сохранён', 'нет подробностей']) {
+        $('[data-cab-entry="recent-0"]').click();
+        await tick();
+        expect($('.student-feedback').textContent).toContain(recent.titles[0]);
+        expect($('[data-cab-history]').textContent).toContain(expected);
+        expect(document.querySelector('[data-cab-history] pre')).toBeNull();
+        $('[data-cab-entry-back]').click();
+    }
+});
+
+test('смена курса и смена кабинета во время загрузки отменяют старое представление попытки', async () => {
+    const cab = cabinet();
+    jest.spyOn(cabinetApi, 'get').mockResolvedValue(cab);
+    const pending: Array<(list: AttemptRecord[]) => void> = [];
+    const attempts = jest.spyOn(cabinetApi, 'attempts').mockImplementation(() => new Promise(resolve => pending.push(resolve)));
+    await openStudentCabinet({ openQuest: jest.fn() });
+    $('[data-cab-entry="recent-0"]').click();
+    selectTrack('blocks');
+    expect($('.student-groups')).not.toBeNull();
+    pending[0]([{ ...cab.recent[0], code: 'old track' }]);
+    await tick();
+    expect(document.querySelector('[data-cab-history]')).toBeNull();
+    tab('overview');
+    $('[data-cab-entry="recent-0"]').click();
+    await openStudentCabinet({ openQuest: jest.fn() });
+    $('[data-cab-entry="recent-0"]').click();
+    pending[2]([{ ...cab.recent[0], code: 'new cabinet' }]);
+    pending[1]([{ ...cab.recent[0], code: 'previous cabinet' }]);
+    await tick();
+    expect(attempts).toHaveBeenCalledTimes(3);
+    expect($('[data-cab-history] pre').textContent).toBe('new cabinet');
+});

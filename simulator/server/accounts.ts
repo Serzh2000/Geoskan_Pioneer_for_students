@@ -991,20 +991,23 @@ export function registerAccountRoutes(app: express.Express, store: AccountStore,
     }));
 
     // ---- кабинет учителя: везде только ученики своей организации (админ - выбранной) ----
+    const attemptMembers = (req: express.Request, actor: User): Set<string> => {
+        const classId = typeof req.query.classId === 'string' ? req.query.classId : '';
+        const students = store.studentsOf(scopeOf(req, actor));
+        return new Set(students.filter(student => !classId || student.classId === (classId === 'none' ? null : classId)).map(student => student.id));
+    };
+
     app.get('/api/teacher/attempts', wrap((req, res) => {
         const actor = requireStaff(req);
         const track = typeof req.query.track === 'string' && (TRACKS as readonly string[]).includes(req.query.track) ? req.query.track : undefined;
-        // Можно ограничить сводку одним классом.
-        const classId = typeof req.query.classId === 'string' && req.query.classId ? req.query.classId : undefined;
-        const only = new Set(store.studentsOf(scopeOf(req, actor)).filter((student) => !classId || student.classId === classId).map((student) => student.id));
-        res.json({ stats: attempts?.stats(track, only) ?? [] });
+        res.json({ stats: attempts?.stats(track, attemptMembers(req, actor)) ?? [] });
     }));
 
     app.get('/api/teacher/attempts/:questId', wrap((req, res) => {
         const actor = requireStaff(req);
         const track = parseTrack(req.query.track);
         const questId = parseQuestId(req.params.questId);
-        const members = new Set(store.studentsOf(scopeOf(req, actor)).map((student) => student.id));
+        const members = attemptMembers(req, actor);
         const stuck = (attempts?.stuckStudents(track, questId, members) ?? []).filter((item) => {
             const student = store.findById(item.userId);
             return student && !student.progress[track][questId];   // уже засчитанные учителем не застряли

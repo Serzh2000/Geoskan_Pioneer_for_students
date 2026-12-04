@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, jest, test } from '@jest/globals';
 // @ts-expect-error The project uses jsdom in its browser-facing tests without @types/jsdom.
 import { JSDOM } from 'jsdom';
-import { adminApi, getAdminOrg, login, logout, orgApi, setAdminOrg, teacherApi, type AdminOrg, type Overview, type OverviewStudent } from '../public/modules/learning/account.js';
+import { adminApi, getAdminOrg, login, logout, orgApi, setAdminOrg, teacherApi, type AdminOrg, type AttemptRecord, type Overview, type OverviewStudent } from '../public/modules/learning/account.js';
 import { closeTeacherPanel, openTeacherPanel } from '../public/modules/learning/teacher-panel.js';
 
 const classId = 'flight';
@@ -47,13 +47,139 @@ afterEach(async () => {
     }
 });
 
-async function open(role: 'teacher' | 'admin', overview: Overview = ov) {
-    jest.spyOn(globalThis, 'fetch').mockImplementation(async () => Response.json({ user: { id: 'me', role, fullName: 'Преподаватель', login: 'me' } }));
+async function open(role: 'teacher' | 'admin', overview: Overview = ov, org?: { id: string; name: string; isOwner: boolean }) {
+    jest.spyOn(globalThis, 'fetch').mockImplementation(async () => Response.json({ user: { id: 'me', role, fullName: 'Преподаватель', login: 'me', org } }));
     jest.spyOn(adminApi, 'orgs').mockResolvedValue(orgs);
     jest.spyOn(teacherApi, 'overview').mockResolvedValue(overview);
     await login('me', 'password');
     await openTeacherPanel();
 }
+
+function mockStudent(row: OverviewStudent) {
+    const progress = { blocks: {}, lua: {}, python: {}, sdk2: {}, bricks: {} };
+    jest.spyOn(teacherApi, 'get').mockResolvedValue({ ...row, progress });
+    jest.spyOn(teacherApi, 'studentActivity').mockResolvedValue({
+        user: row, classGroup: null, progress, recent: [],
+        activity: { days: {}, today: ov.today, current: 0, best: 0 },
+        stats: { attempts: 0, solvedChecks: 0, firstTrySolved: 0, lastAttemptAt: null }
+    });
+}
+
+test('ячейка непроблемной главы раскрывает только её, а возврат восстанавливает фильтры, прокрутку и фокус', async () => {
+    await open('teacher');
+    mockStudent(anna);
+    const attempts = jest.spyOn(teacherApi, 'studentAttempts').mockResolvedValue([]);
+    by('[data-view="matrix"]').click();
+    by('[data-act="matrix-track"][data-track="blocks"]').click();
+    change('[data-filter="classId"]', classId);
+    change('[data-filter="search"]', 'anna', 'input');
+    const cells = [...document.querySelectorAll<HTMLButtonElement>('[data-act="open-student"][data-group][data-id="anna"]')];
+    expect(cells.length).toBeGreaterThan(1);
+    const cell = cells[1];
+    const source = `[data-act="open-student"][data-id="anna"][data-track="blocks"][data-group="${cell.dataset.group}"]`;
+    by('.cabt-matrixwrap').scrollLeft = 124;
+    by('.cabt-content').scrollTop = 85;
+    cell.click();
+    await tick();
+    const expanded = document.querySelectorAll('[data-act="group-toggle"][aria-expanded="true"]');
+    expect(expanded.length).toBe(1);
+    expect(expanded[0].getAttribute('data-group')).toBe(`blocks:${cell.dataset.group}`);
+    expect(document.activeElement).toBe(expanded[0]);
+    expect(attempts).not.toHaveBeenCalled();
+    by('[data-act="student-back"]').click();
+    expect(by<HTMLInputElement>('[data-filter="search"]').value).toBe('anna');
+    expect(by<HTMLSelectElement>('[data-filter="classId"]').value).toBe(classId);
+    expect(by('.cabt-content').scrollTop).toBe(85);
+    expect(by('.cabt-matrixwrap').scrollLeft).toBe(124);
+    expect(document.activeElement).toBe(by(source));
+});
+
+const needsHelp = { ...boris, stuck: { track: 'blocks' as const, questId: 'bk-altitude', fails: 3, lastAt: 1 } };
+const failed: AttemptRecord = { at: 100000, track: 'blocks', questId: 'bk-altitude', solved: false, titles: ['Высота ниже задания', 'Посадка не выполнена', 'Нет завершения'], code: '<пример>' };
+
+test('проблемная ячейка ведёт к коду попытки; ошибка и повтор не сбрасывают комментарий и раскрывают всю историю', async () => {
+    await open('teacher', { ...ov, students: [needsHelp] });
+    mockStudent(needsHelp);
+    let rejectFirst!: (error: Error) => void;
+    const attempts = jest.spyOn(teacherApi, 'studentAttempts')
+        .mockImplementationOnce(() => new Promise((_resolve, reject) => { rejectFirst = reject; }))
+        .mockResolvedValueOnce(Array.from({ length: 17 }, (_, i) => ({ ...failed, at: failed.at - i })));
+    by('[data-view="matrix"]').click();
+    by('[data-act="matrix-track"][data-track="blocks"]').click();
+    by('[data-act="open-student"][data-group][data-mission="bk-altitude"]').click();
+    await tick();
+    expect(attempts).toHaveBeenCalledWith('boris', 'blocks', 'bk-altitude');
+    expect(document.activeElement).toBe(by('[data-mission-review="bk-altitude"] h4'));
+    expect(by('[data-attempt-list] [role="status"]')).not.toBeNull();
+    by<HTMLDetailsElement>('.cabt-mark-details').open = true;
+    const draft = by<HTMLTextAreaElement>('[data-form="mark"] textarea');
+    draft.value = 'Обсудить на уроке';
+    draft.focus();
+    rejectFirst(new Error('Нет связи'));
+    await tick();
+    expect(by('[data-attempt-list] [role="alert"]').textContent).toContain('Нет связи');
+    expect(document.activeElement).toBe(draft);
+    by('[data-act="retry-attempts"]').click();
+    await tick();
+    expect(by('[data-attempt-list] details[open] pre').textContent).toBe('<пример>');
+    expect(by('[data-attempt-list]').textContent).toContain('Нет завершения');
+    expect(by('[data-attempt-list]').querySelectorAll('.cabt-attempt')).toHaveLength(17);
+    expect(by('[data-attempt-list] summary')).not.toBeNull();
+    expect(by<HTMLTextAreaElement>('[data-form="mark"] textarea').value).toBe('Обсудить на уроке');
+    expect(by<HTMLDetailsElement>('.cabt-mark-details').open).toBe(true);
+    expect(by<HTMLDetailsElement>('[data-student-settings]').open).toBe(false);
+    by('[data-act="student-back"]').click();
+    expect(document.activeElement).toBe(by('[data-act="open-student"][data-group][data-mission="bk-altitude"]'));
+});
+
+test('из трудных миссий открывается выбранная проверка, а возврат сохраняет класс и раскрытый разбор', async () => {
+    await open('teacher', { ...ov, students: [needsHelp] });
+    mockStudent(needsHelp);
+    const stats = jest.spyOn(teacherApi, 'attempts').mockResolvedValue([{ track: 'blocks', questId: 'bk-altitude', attempts: 3,
+        solved: 0, partial: 0, failures: 3, students: 1, studentsSolved: 0, avgAttemptsToSolve: null, avgFailsToSolve: null, topIssues: [] }]);
+    const details = jest.spyOn(teacherApi, 'failures').mockRejectedValueOnce(new Error('Нет сети')).mockResolvedValueOnce({
+        stuck: [{ userId: 'boris', name: 'Борис', ...needsHelp.stuck }], failures: []
+    });
+    jest.spyOn(teacherApi, 'studentAttempts').mockResolvedValue([]);
+    change('[data-filter="classId"]', classId);
+    by('[data-view="stuck"]').click();
+    await tick();
+    by('[data-act="stuck-track"][data-track="blocks"]').click();
+    await tick();
+    by('[data-act="stuck-quest"]').click();
+    await tick();
+    expect(by('.cabt-detail [role="alert"]').textContent).toContain('Нет сети');
+    by('.cabt-detail [data-act="stuck-quest"]').click();
+    await tick();
+    expect(details).toHaveBeenLastCalledWith('blocks', 'bk-altitude', classId);
+    expect(stats).toHaveBeenLastCalledWith('blocks', classId);
+    const source = '[data-act="open-student"][data-id="boris"][data-mission="bk-altitude"]';
+    by(source).click();
+    await tick();
+    expect(by('[data-mission-review="bk-altitude"]')).not.toBeNull();
+    expect(by('[data-attempt-list]').textContent).toContain('ещё не запускал');
+    by('[data-act="student-back"]').click();
+    expect(document.activeElement).toBe(by(source));
+    expect(by<HTMLSelectElement>('[data-filter="classId"]').value).toBe(classId);
+    expect(details).toHaveBeenCalledTimes(2);
+});
+
+test('устаревший ответ с кодом ученика не появляется после смены организации', async () => {
+    await open('admin', { ...ov, students: [needsHelp] });
+    mockStudent(needsHelp);
+    let finish!: (rows: AttemptRecord[]) => void;
+    jest.spyOn(teacherApi, 'studentAttempts').mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    by('[data-act="open-student"][data-mission="bk-altitude"]').click();
+    await tick();
+    jest.mocked(teacherApi.overview).mockResolvedValueOnce({ ...ov, students: [anna] });
+    change('[data-act="admin-scope"]', 'school2');
+    await tick();
+    finish([failed]);
+    await tick();
+    expect(names()).toEqual(['Анна']);
+    expect(by('[data-attempt-list]')).toBeNull();
+    expect(by('.cabt-content').textContent).not.toContain(failed.code);
+});
 
 test('учитель фильтрует класс и состояние, ищет по логину, сбрасывает выбор и возвращает весь журнал', async () => {
     await open('teacher');
@@ -118,6 +244,75 @@ test('администратор находит школу по владельц
     await tick();
     expect(getAdminOrg()).toBe('school2');
     expect(by('[data-view="class"]').getAttribute('aria-selected')).toBe('true');
+});
+
+test('администратор возвращается к найденной команде с теми же фильтрами, прокруткой и фокусом', async () => {
+    await open('admin');
+    const school = { ...orgs[1], name: 'Центр «Полёт» <Юг>' };
+    jest.mocked(adminApi.orgs).mockResolvedValue([orgs[0], school]);
+    jest.spyOn(orgApi, 'get').mockResolvedValue({
+        org: { ...school, canManageTeam: true, ownerId: 'staff' }, teachers: [], invites: [],
+        counts: { teachers: 0, students: 2 }
+    });
+    by('[data-view="admin"]').click();
+    await tick();
+    change('[data-filter="org-search"]', ' константин   полет ', 'input');
+    change('[data-filter="org-access"]', 'blocked');
+    expect(document.querySelectorAll('.cabo-org-row')).toHaveLength(1);
+    expect(by('.cabo-org-blocked').textContent).toContain('учителей');
+    by('.cabt-content').scrollTop = 70;
+    by('[data-act="admin-team"]').click();
+    await tick();
+    expect(document.activeElement).toBe(by('#cabo-team-h'));
+    expect(by('.cabo-scope [data-cab-picked]').textContent).toBe(school.name);
+    by('[data-act="admin-directory-back"]').click();
+    expect(document.activeElement).toBe(by('[data-act="admin-team"][data-id="school2"]'));
+    expect(by('.cabt-content').scrollTop).toBe(70);
+    expect(by<HTMLInputElement>('[data-filter="org-search"]').value).toBe(' константин   полет ');
+    expect(by<HTMLSelectElement>('[data-filter="org-access"]').value).toBe('blocked');
+});
+
+test('выбранная организация, общий журнал и место создания аккаунтов согласованы с областью сервера', async () => {
+    const home = { id: 'school2', name: 'Школа Юг', isOwner: false };
+    await open('admin', { ...ov, classes: [
+        { id: 'south', name: 'Южный класс', orgId: home.id, createdAt: 0 },
+        { id: 'north', name: 'Северный класс', orgId: 'school1', createdAt: 0 }
+    ] }, home);
+    expect(by<HTMLSelectElement>('[data-act="admin-scope"]').value).toBe(home.id);
+    expect(by('.cabo-scope-name').textContent).toBe(home.name);
+    by('[data-view="admin"]').click();
+    await tick();
+    change('[data-act="admin-scope"]', '*');
+    await tick();
+    expect(by('.cabo-scope [data-cab-picked]').textContent).toBe('Все организации');
+    expect(by('.cabo-scope-name').textContent).toBe('Все организации');
+    expect(by('[data-filter="classId"] option[value="north"]')).not.toBeNull();
+    by('[data-act="add-open"]').click();
+    expect(by('.cab-modal .cab-hint').textContent).toContain(home.name);
+    expect(by('.cab-modal option[value="north"]')).toBeNull();
+    expect(by('.cab-modal option[value="south"]')).not.toBeNull();
+    by('[data-act="add-mode"][data-mode="one"]').click();
+    expect(by('.cab-modal option[value="north"]')).toBeNull();
+    by('[data-act="modal-close"]').click();
+    by('[data-act="classes-open"]').click();
+    expect(by('[data-form="class-add"] .cab-hint').textContent).toContain(home.name);
+    by('[data-act="modal-close"]').click();
+    by('[data-act="admin-directory-back"]').click();
+    expect(document.activeElement).toBe(by('[data-act="admin-scope"]'));
+});
+
+test('возврат в справочник до получения журнала сохраняет место после позднего ответа', async () => {
+    await open('admin');
+    by('[data-view="admin"]').click();
+    await tick();
+    let resolve!: (rows: Overview) => void;
+    jest.mocked(teacherApi.overview).mockImplementationOnce(() => new Promise(done => { resolve = done; }));
+    by('[data-act="admin-open"][data-id="school2"]').click();
+    by('[data-act="admin-directory-back"]').click();
+    expect(document.activeElement).toBe(by('[data-act="admin-open"][data-id="school2"]'));
+    resolve(ov);
+    await tick();
+    expect(document.activeElement).toBe(by('[data-act="admin-open"][data-id="school2"]'));
 });
 
 test('название основной организации показывается один раз, а Escape закрывает только меню управления', async () => {

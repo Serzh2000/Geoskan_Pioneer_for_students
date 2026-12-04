@@ -18,6 +18,11 @@ const tools = [
     { action: 'report-open', label: 'Отчёт CSV', icon: ICON.download }
 ];
 
+/** Keep native selection and keyboard behaviour while allowing the visible value to wrap. */
+export function cabinetPicker(select: string, value: string): string {
+    return `<span class="cab-picked-field">${select}<span aria-hidden="true" data-cab-picked>${esc(value)}</span></span>`;
+}
+
 export function renderCabinetFrame(frame: Frame): string {
     const prefix = frame.staff ? 'cabt' : 'cab';
     const contentId = frame.staff ? 'cabt-content' : 'cab-main';
@@ -31,6 +36,8 @@ export function renderCabinetFrame(frame: Frame): string {
         `<option value="${id}"${frame.active === id ? ' selected' : ''}>${esc(label)}</option>`).join('');
     const toolOptions = frame.staff ? `<optgroup label="Инструменты">${tools.map(tool =>
         `<option value="@${tool.action}">${tool.label}</option>`).join('')}</optgroup>` : '';
+    const picker = cabinetPicker(`<select class="cab-input" aria-label="Раздел кабинета" data-cab-section${disabled}>${options}${toolOptions}</select>`,
+        frame.sections.find(section => section.id === frame.active)?.label ?? '');
     return `<div class="cab-frame" role="dialog" aria-modal="true" aria-labelledby="${prefix}-title"${frame.inert ? ' inert aria-hidden="true"' : ''}>
         <header class="cab-frame-head">
             <div class="cab-frame-title"><img src="/favicon.svg" alt="" width="38" height="38"><div>
@@ -42,7 +49,7 @@ export function renderCabinetFrame(frame: Frame): string {
         <aside class="cab-frame-side">
             ${frame.scope ?? ''}
             <nav class="cab-frame-links" role="tablist" aria-label="Разделы кабинета" aria-orientation="vertical">${sections.join('')}</nav>
-            <label class="cab-frame-picker"><span>Раздел</span><select class="cab-input" aria-label="Раздел кабинета" data-cab-section${disabled}>${options}${toolOptions}</select></label>
+            <label class="cab-frame-picker"><span>Раздел</span>${picker}</label>
             ${frame.staff ? `<div class="cab-frame-tools">${tools.map(tool =>
                 `<button type="button" class="cab-frame-link" data-act="${tool.action}"${disabled}>${tool.icon}<span>${tool.label}</span></button>`).join('')}</div>` : ''}
         </aside>

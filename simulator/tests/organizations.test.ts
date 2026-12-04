@@ -206,6 +206,25 @@ describe('изоляция организаций', () => {
         expect(overview.students.reduce((sum: number, item: { attemptsTotal: number }) => sum + item.attemptsTotal, 0)).toBe(1);
     });
 
+    test('фильтр класса одинаково ограничивает сводку, список застрявших и код попыток', async () => {
+        const setup = await makeApp();
+        const { a, classA, classB, studentsA, studentsB } = await twoOrgs(setup);
+        const unassigned = await addStudent(a.agent, 'Без группы');
+        const questId = 'bk-altitude';
+        for (const student of [studentsA[0], unassigned, studentsB[0]]) {
+            await setup.attempts.add({ at: Date.now(), userId: student.id, name: student.login, track: 'blocks', questId,
+                solved: false, titles: ['Замечание'], code: `код ${student.login}` });
+        }
+        for (const [classId, expected] of [[classA, [studentsA[0]]], ['none', [unassigned]], [classB, []], ['', [studentsA[0], unassigned]]] as const) {
+            const query = { track: 'blocks', classId };
+            const stats = (await a.agent.get('/api/teacher/attempts').query(query).expect(200)).body.stats;
+            const detail = (await a.agent.get(`/api/teacher/attempts/${questId}`).query(query).expect(200)).body;
+            expect(stats[0]?.students ?? 0).toBe(expected.length);
+            expect(detail.stuck.map((row: { userId: string }) => row.userId).sort()).toEqual(expected.map(row => row.id).sort());
+            expect(detail.failures.map((row: { code: string }) => row.code).sort()).toEqual(expected.map(row => `код ${row.login}`).sort());
+        }
+    });
+
     test('метрика: учитель видит только события своей организации, админ все', async () => {
         const setup = await makeApp();
         const { a, b } = await twoOrgs(setup);

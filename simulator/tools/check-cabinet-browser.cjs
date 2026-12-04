@@ -2,6 +2,7 @@
  * Run against Vite with SIMULATOR_URL and, if needed, CHROMIUM_PATH.
  * CABINET_SCREENSHOTS saves every role, width and theme to a directory.
  * Pass --organizations to verify and capture the directory at 320, 390 and 1280 px.
+ * Pass --deep to check the role journeys and short viewports.
  * Account operations use synthetic responses within the browser context.
  */
 const assert = require('node:assert/strict');
@@ -11,6 +12,8 @@ const { chromium } = require('playwright-core');
 
 const origin = new URL(process.env.SIMULATOR_URL || 'http://127.0.0.1:5187').origin;
 const organizationsOnly = process.argv.includes('--organizations');
+const deep = process.argv.includes('--deep');
+const longOrganization = 'Лаборатория авиационных и робототехнических систем «Пионер»';
 const learner = { id: 'pupil', role: 'student', fullName: 'Александра Кузнецова', login: 'alexandra' };
 const teacher = { id: 'teacher', role: 'teacher', fullName: 'Мария Петрова', login: 'teacher' };
 const admin = { id: 'admin', role: 'admin', fullName: 'Ирина Орлова', login: 'admin' };
@@ -27,6 +30,8 @@ const classes = [{ id: 'a', name: '8А' }, { id: 'b', name: '8Б' }, { id: 'c', 
 const firstMission = 'bk-takeoff-land';
 const secondMission = 'bk-altitude';
 const teacherNote = 'Взлёт и посадка выполнены. В следующей миссии проверь высоту зависания.';
+const issue = 'Дрон не достиг высоты 2 м';
+const failedCheck = { at: now, track: 'blocks', questId: secondMission, solved: false, titles: [issue], help: 'none', origin: 'own' };
 const progress = byTrack(() => ({}));
 progress.blocks[firstMission] = { at: now, by: 'teacher', note: teacherNote };
 const cabinet = {
@@ -36,7 +41,7 @@ const cabinet = {
         today: dateKey(0), current: 3, best: 3
     },
     stats: { attempts: 2, solvedChecks: 1, firstTrySolved: 0, lastAttemptAt: now },
-    recent: [{ at: now, track: 'blocks', questId: firstMission, solved: true, titles: [], help: 'none', origin: 'own' }]
+    recent: [failedCheck, { at: now - day, track: 'blocks', questId: firstMission, solved: true, titles: [], help: 'none', origin: 'own' }]
 };
 
 function studentRow(user, classId, done, attempts, lastSeen, stuck = null) {
@@ -63,6 +68,7 @@ const students = [
 async function check(page, width, theme) {
     let user = learner;
     let adminScope;
+    let teamScope;
     let adminOrganizations = orgs;
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
@@ -70,14 +76,17 @@ async function check(page, width, theme) {
     const capture = async (role, surface = page) => {
         const directory = process.env.CABINET_SCREENSHOTS;
         if (!directory || !(organizationsOnly || [390, 1280].includes(width))) return;
+        if (deep && !['teacher-missions', 'teacher-chapter', 'admin-long-organization', 'admin-team', 'admin-scope'].includes(role)) return;
         await fs.mkdir(directory, { recursive: true });
+        const suffix = page.viewportSize().height < 700 ? '-short' : '';
         await surface.screenshot({
             animations: 'disabled',
-            path: path.join(directory, `${role}-${width}-${theme}.png`)
+            path: path.join(directory, `${deep ? 'browser-' : ''}${role}-${width}-${theme}${suffix}.png`)
         });
     };
     const api = {
         '/api/me/cabinet': cabinet,
+        '/api/me/attempts': { attempts: [{ ...failedCheck, code: 'sample-failed-program' }] },
         '/api/teacher/overview': { classes, students, activity: {}, today: cabinet.activity.today },
         '/api/teacher/students/pupil': { student: { ...row, progress } },
         '/api/teacher/students/pupil/activity': cabinet
@@ -91,7 +100,23 @@ async function check(page, width, theme) {
             user = { ...user, fullName: route.request().postDataJSON().fullName };
             return route.fulfill({ json: { user } });
         }
-        if (pathname === '/api/teacher/overview') adminScope = route.request().headers()['x-pioneer-org'];
+        if (pathname === '/api/teacher/overview') {
+            adminScope = route.request().headers()['x-pioneer-org'];
+            if (deep && adminScope && adminScope !== '*') {
+                const roster = adminScope === 'club' ? [students[2]] : students.filter(person => person.id !== 'darya');
+                return route.fulfill({ json: { ...api[pathname], students: roster } });
+            }
+        }
+        if (pathname === '/api/org') {
+            teamScope = route.request().headers()['x-pioneer-org'];
+            const org = adminOrganizations.find(org => org.id === teamScope) ?? adminOrganizations[0];
+            return route.fulfill({ json: {
+                org: { ...org, ownerId: 'synthetic-owner', canManageTeam: true },
+                teachers: [{ id: 'synthetic-owner', fullName: 'Наталья Беляева', login: 'natalia', role: 'teacher', isOwner: true, lastActiveAt: now }],
+                invites: [],
+                counts: { students: org.students, teachers: org.teachers }
+            } });
+        }
         if (pathname === '/api/admin/orgs') return route.fulfill({ json: { orgs: adminOrganizations } });
         if (pathname.startsWith('/api/')) return route.fulfill({ json: pathname === '/api/auth/me' ? { user } : api[pathname] || {} });
         return ['GET', 'HEAD'].includes(route.request().method()) ? route.continue() : route.abort();
@@ -148,8 +173,25 @@ async function check(page, width, theme) {
             await page.locator(`${selector}:focus`).waitFor({ state: 'visible', timeout: 3000 });
         }
     };
+    const checkPicker = async selector => {
+        const picker = page.locator(selector);
+        const label = picker.locator('..').locator('[data-cab-picked]');
+        assert.equal(await label.textContent(), await picker.evaluate(field => field.selectedOptions[0].textContent));
+        assert.ok(await label.evaluate(value => value.scrollWidth <= value.clientWidth + 1));
+        const styles = await picker.evaluate(element => {
+            const style = getComputedStyle(element);
+            return { appearance: style.appearance, image: style.backgroundImage, position: style.backgroundPositionX, inset: parseFloat(style.paddingRight) };
+        });
+        assert.equal(styles.appearance, 'none', selector);
+        assert.notEqual(styles.image, 'none', selector);
+        assert.match(styles.position, /20px/, selector);
+        assert.ok(styles.inset >= 48, `${selector} text padding: ${styles.inset}px`);
+    };
     const checkAdmin = async () => {
         user = admin;
+        if (deep) {
+            adminOrganizations = [orgs[0], { ...orgs[1], name: longOrganization, ownerName: 'Александра Константиновна Воронцова-Дашкова' }];
+        }
         await page.evaluate(async () => {
             const { restoreSession } = await import('/modules/learning/account.ts');
             await restoreSession();
@@ -170,21 +212,7 @@ async function check(page, width, theme) {
             await list.getByText('Кружок робототехники', { exact: true }).waitFor();
             if (width <= 800) {
                 for (const selector of ['[data-act="admin-scope"]', '[data-cab-section]']) {
-                    const styles = await page.locator(selector).evaluate(element => {
-                        const styles = getComputedStyle(element);
-                        const canvas = document.createElement('canvas');
-                        const text = canvas.getContext('2d');
-                        text.font = `${styles.fontWeight} ${styles.fontSize} ${styles.fontFamily}`;
-                        const selected = text.measureText(element.selectedOptions[0].textContent).width;
-                        const inset = parseFloat(styles.paddingRight);
-                        const available = element.clientWidth - parseFloat(styles.paddingLeft) - inset;
-                        return { appearance: styles.appearance, image: styles.backgroundImage, position: styles.backgroundPositionX, inset, selected, available };
-                    });
-                    assert.equal(styles.appearance, 'none', selector);
-                    assert.notEqual(styles.image, 'none', selector);
-                    assert.match(styles.position, /14px/, selector);
-                    assert.ok(styles.inset >= 28, `${selector} text padding: ${styles.inset}px`);
-                    assert.ok(styles.available >= styles.selected, `${selector} at ${width}px: selected label needs ${styles.selected}px, has ${styles.available}px`);
+                    await checkPicker(selector);
                 }
                 if (width === 390 && theme === 'light') await capture('admin-selects', page.locator('.cab-frame-side'));
             }
@@ -211,12 +239,58 @@ async function check(page, width, theme) {
             await longName.waitFor();
             assert.ok(await longName.evaluate(heading => heading.scrollWidth <= heading.clientWidth + 1));
             await fits('[data-act="admin-open"][data-id="club"]');
+        } else if (deep) {
+            const list = page.locator('.cabo-org-list');
+            const name = list.getByRole('heading', { name: longOrganization, exact: true });
+            assert.ok(await name.evaluate(heading => heading.scrollWidth <= heading.clientWidth + 1));
+            await page.locator('[data-filter="org-search"]').fill('Воронцова-Дашкова');
+            assert.equal(await list.locator('.cabo-org-row').count(), 1);
+            await page.locator('[data-filter="org-access"]').selectOption('blocked');
+            await page.getByRole('heading', { name: 'Организации не найдены' }).waitFor();
+            await page.locator('[data-act="reset-org-filters"]').press('Enter');
+            assert.equal(await list.locator('.cabo-org-row').count(), 2);
+            await page.locator('[data-filter="org-search"]:focus').waitFor();
+            await capture('admin-long-organization');
+            const team = page.locator('[data-act="admin-team"][data-id="club"]');
+            await team.press('Enter');
+            await page.getByText('Наталья Беляева', { exact: true }).waitFor();
+            assert.equal(teamScope, 'club');
+            await page.locator('#cabo-team-h:focus').waitFor();
+            await capture('admin-team');
+            await page.locator('[data-act="admin-directory-back"]').press('Enter');
+            await page.locator('[data-act="admin-team"][data-id="club"]:focus').waitFor();
+            const scope = page.locator('[data-act="admin-scope"]');
+            await scope.focus();
+            await scope.selectOption('club');
+            await page.locator('.cabt-name[data-id="darya"]').waitFor();
+            assert.equal(adminScope, 'club');
+            await page.locator('[data-act="admin-directory-back"]').press('Enter');
+            await page.locator('[data-act="admin-scope"]:focus').waitFor();
         } else {
             await capture('admin');
         }
         await page.locator('[data-act="admin-open"][data-id="club"]').press('Enter');
         await page.locator('[data-act="open-student"]').first().waitFor();
         assert.equal(adminScope, 'club');
+        if (deep) {
+            assert.equal(await page.locator('[data-act="admin-scope"]').inputValue(), 'club');
+            assert.deepEqual(await page.locator('.cabt-name').evaluateAll(nodes => nodes.map(node => node.dataset.id)), ['darya']);
+            assert.equal(await page.locator('.cabo-scope-name').textContent(), longOrganization);
+            await checkPicker('[data-act="admin-scope"]');
+            if (width <= 800) {
+                await checkPicker('[data-cab-section]');
+                await checkPicker('[data-filter="classId"]');
+                await checkPicker('[data-filter="status"]');
+            }
+            await capture('admin-scope');
+            await page.locator('[data-act="admin-scope"]').selectOption('main');
+            await page.locator('.cabt-name[data-id="pupil"]').waitFor();
+            assert.equal(adminScope, 'main');
+            assert.equal(await page.locator('.cabt-name[data-id="darya"]').count(), 0);
+            await page.locator('[data-act="admin-scope"]').selectOption('*');
+            await page.locator('.cabt-name[data-id="darya"]').waitFor();
+            assert.equal(adminScope, '*');
+        }
         assert.deepEqual(errors, []);
     };
     if (organizationsOnly) {
@@ -227,6 +301,21 @@ async function check(page, width, theme) {
     await capture('student');
     await page.getByText(teacherNote, { exact: true }).waitFor();
     await page.getByRole('heading', { name: 'Последние проверки' }).waitFor();
+    if (deep) {
+        const failed = page.locator('[data-cab-entry="recent-0"]');
+        assert.match(await failed.textContent(), new RegExp(issue));
+        await failed.press('Enter');
+        const record = page.locator('.student-record');
+        await record.getByText(issue, { exact: true }).waitFor();
+        assert.equal(await record.locator('[data-cab-history] pre').textContent(), 'sample-failed-program');
+        await page.locator('[data-cab-entry-back]').press('Enter');
+        await page.locator('[data-cab-entry="recent-0"]:focus').waitFor();
+        await failed.press('Enter');
+        await record.locator(`[data-cab-open="blocks:${secondMission}"]`).press('Enter');
+        await page.locator('#cab-main').waitFor({ state: 'hidden' });
+        assert.deepEqual(await page.evaluate(() => window.openedCabinetQuest), ['blocks', secondMission]);
+        await openStudent();
+    }
     if (width === 1280 && process.env.CABINET_SCREENSHOTS) {
         await page.locator('#cab-main').evaluate(main => { main.scrollTop = main.scrollHeight; });
         await capture('student-history');
@@ -297,6 +386,19 @@ async function check(page, width, theme) {
     await page.locator('[data-act="matrix-track"][data-track="blocks"]').press('Enter');
     assert.equal(await page.locator('[data-act="matrix-track"][data-track="blocks"]').getAttribute('aria-selected'), 'true');
     await capture('teacher-missions');
+    if (deep) {
+        const classFilter = page.locator('#cabt-content [data-filter="classId"]');
+        await classFilter.selectOption('a');
+        const cell = page.locator('[data-act="open-student"][data-id="pupil"][data-track="blocks"][data-group="flight"]');
+        await cell.press('Enter');
+        const chapter = page.locator('[data-act="group-toggle"][data-group="blocks:flight"][aria-expanded="true"]');
+        await chapter.waitFor();
+        await page.locator('[data-act="group-toggle"][data-group="blocks:flight"]:focus').waitFor();
+        await capture('teacher-chapter');
+        await page.locator('[data-act="student-back"]').press('Enter');
+        await page.locator('[data-act="open-student"][data-id="pupil"][data-track="blocks"][data-group="flight"]:focus').waitFor();
+        assert.equal(await classFilter.inputValue(), 'a');
+    }
     await section('class', '[role="tab"][data-view="class"]');
     if (width <= 800) {
         await page.locator('[data-cab-section]').selectOption('@classes-open');
@@ -321,6 +423,8 @@ async function check(page, width, theme) {
     await page.locator('.cabt-name[data-id="pupil"]').click();
     await page.locator('.cabt-student__who').waitFor();
     await fits('.cabt-student__who');
+    const settings = page.locator('[data-student-settings] > summary');
+    if (await settings.count()) await settings.press('Enter');
     await fits('[data-form="account"]');
     await capture('teacher-student');
     if (width === 390 && process.env.CABINET_SCREENSHOT) await page.screenshot({ path: process.env.CABINET_SCREENSHOT });
@@ -334,12 +438,15 @@ async function check(page, width, theme) {
         ? { executablePath: process.env.CHROMIUM_PATH }
         : { channel: 'chrome' });
     try {
+        const viewports = (deep ? [320, 390, 800, 801, 1280] : organizationsOnly ? [320, 390, 1280] : [390, 800, 801, 1280])
+            .map(width => ({ width, height: 844 }));
+        if (deep) viewports.push({ width: 390, height: 620 });
         for (const theme of ['light', 'dark']) {
-            for (const width of organizationsOnly ? [320, 390, 1280] : [390, 800, 801, 1280]) {
-                const page = await browser.newPage({ viewport: { width, height: 844 } });
-                await check(page, width, theme);
+            for (const viewport of viewports) {
+                const page = await browser.newPage({ viewport });
+                await check(page, viewport.width, theme);
                 await page.close();
-                console.log(`Cabinet layout and navigation passed at ${width}px in ${theme}`);
+                console.log(`Cabinet layout and navigation passed at ${viewport.width}×${viewport.height} in ${theme}`);
             }
         }
     } finally { await browser.close(); }

@@ -13,7 +13,7 @@ import {
 } from './account.js';
 import { renderMedal, renderRankBadge, rankFor } from './achievement-art.js';
 import { ago, downloadText, esc, fmtDate, fmtDateTime, fmtDuration, groupTheme, ICON, initials, plural, renderCalendar, TRACK_LABELS, trapFocus, completedChapters, computeAchievements, experiencePoints } from './cabinet-kit.js';
-import { bindCabinetNavigation, focusCabinetNavigation, renderCabinetFrame } from './cabinet-frame.js';
+import { bindCabinetNavigation, cabinetPicker, focusCabinetNavigation, renderCabinetFrame } from './cabinet-frame.js';
 import { openOwnCabinet } from './account-ui.js';
 import { questGroups } from './quests.js';
 import { createQuestCache, trackTotals } from './tracks.js';
@@ -60,13 +60,18 @@ const groupOpen = new Map<string, boolean>();
 
 let stuckTrack: AccountTrack = 'lua';
 let stuckStats: QuestStats[] | null = null;
-let stuckDetail: { questId: string; failures: FailedAttempt[]; stuck: StuckStudent[] } | null = null;
+type StuckDetail = { questId: string; data?: { failures: FailedAttempt[]; stuck: StuckStudent[] }; error?: string };
+let stuckDetail: StuckDetail | null = null;
 
 let student: StudentDetail | null = null;
 let studentCab: CabinetData | null = null;
 let studentTrack: AccountTrack = 'lua';
-let mission: { track: AccountTrack; id: string } | null = null;
-let missionAttempts: AttemptRecord[] | null = null;
+type MissionReview = { track: AccountTrack; id: string; attempts: AttemptRecord[] | null; error?: string; inspectFailure: boolean };
+let mission: MissionReview | null = null;
+type StudentOrigin = {
+    view: 'class' | 'matrix' | 'stuck'; opener: DOMStringMap; scrollTop: number; matrixLeft: number; matrixTop: number;
+};
+let studentOrigin: StudentOrigin | null = null;
 
 let metrics: MetricsSummary | null | undefined;
 let metricsDays = 30;
@@ -76,10 +81,13 @@ let orgData: OrgData | null = null;
 let adminOrgs: AdminOrg[] | null = null;
 let orgSearch = '';
 let orgAccess = 'all';
+type DirectoryOrigin = { action: 'admin-open' | 'admin-team' | 'admin-scope'; id: string; scrollTop: number };
+let directoryOrigin: DirectoryOrigin | null = null;
+let directoryRequest = 0;
 let scopeRevision = 0;
 let studentRequest = 0;
 let stuckRequest = 0;
-let pendingStudent: { id: string; track?: AccountTrack; mission?: string } | null = null;
+let pendingStudent: { id: string; track?: AccountTrack; mission?: string; group?: string } | null = null;
 const isAdmin = () => getUser()?.role === 'admin';
 
 /* ---------- Данные ---------- */
@@ -110,9 +118,10 @@ async function loadOrg(): Promise<void> {
 
 async function loadAdminOrgs(): Promise<void> {
     const panel = root;
+    const request = ++directoryRequest;
     await guard(async () => {
         const result = await adminApi.orgs();
-        if (panel === root) { adminOrgs = result; render(); }
+        if (panel === root && request === directoryRequest) { adminOrgs = result; render(); }
     });
 }
 
@@ -131,6 +140,7 @@ async function refresh(): Promise<void> {
 async function loadClass(): Promise<void> {
     const panel = root;
     const revision = scopeRevision;
+    const requestedView = view;
     loading = true;
     notice = null;
     render();
@@ -142,16 +152,19 @@ async function loadClass(): Promise<void> {
         if (root === panel && revision === scopeRevision) {
             loading = false;
             render();
-            if (overview && root) focusCabinetNavigation(root);
-            else root?.querySelector<HTMLElement>('[data-act="retry-class"]')?.focus();
+            if (view === requestedView) {
+                if (overview && root) focusCabinetNavigation(root);
+                else root?.querySelector<HTMLElement>('[data-act="retry-class"]')?.focus();
+            }
         }
     }
 }
 
-async function switchOrganization(id: string | null, openRoster = false): Promise<void> {
+async function switchOrganization(id: string | null, destination?: 'class' | 'org'): Promise<void> {
     setAdminOrg(id);
     const revision = ++scopeRevision;
-    if (openRoster || view === 'student') view = 'class';
+    if (destination) view = destination;
+    else if (view === 'student') view = 'class';
     overview = null;
     orgData = null;
     student = null;
@@ -159,6 +172,8 @@ async function switchOrganization(id: string | null, openRoster = false): Promis
     stuckStats = null;
     stuckDetail = null;
     pendingStudent = null;
+    studentOrigin = null;
+    mission = null;
     metrics = undefined;
     selected.clear();
     filter = { search: '', classId: '', status: 'all' };
@@ -166,7 +181,7 @@ async function switchOrganization(id: string | null, openRoster = false): Promis
     modal = null;
     await loadClass();
     if (!root || revision !== scopeRevision || !overview) return;
-    if (view === 'org') await loadOrg();
+    if (view === 'org' && id !== '*') await loadOrg();
     if (view === 'stuck') await loadStuck();
     if (view === 'improve') await loadMetrics();
 }
@@ -203,8 +218,37 @@ async function showCredentials(panel: HTMLElement | null, credentials: Extract<M
 const className = (classId: string | null) => overview?.classes.find((item) => item.id === classId)?.name ?? '';
 const lastSeen = (item: OverviewStudent) => Math.max(item.lastActiveAt ?? 0, item.lastAttemptAt ?? 0) || null;
 
-async function openStudent(id: string, track?: AccountTrack, missionId?: string): Promise<void> {
-    pendingStudent = { id, track, mission: missionId };
+function focusChapter(key: string): void {
+    const button = Array.from(root?.querySelectorAll<HTMLElement>('[data-act="group-toggle"]') ?? []).find(el => el.dataset.group === key);
+    button?.focus({ preventScroll: true });
+    button?.scrollIntoView({ block: 'nearest' });
+}
+
+function returnToRegister(): void {
+    const origin = studentOrigin;
+    view = origin?.view ?? 'class';
+    studentOrigin = null;
+    pendingStudent = null;
+    studentRequest++;
+    mission = null;
+    student = null;
+    studentCab = null;
+    notice = null;
+    render();
+    if (!root) return;
+    const pane = root.querySelector<HTMLElement>('.cabt-content');
+    const matrix = root.querySelector<HTMLElement>('.cabt-matrixwrap');
+    if (pane && origin) pane.scrollTop = origin.scrollTop;
+    if (matrix && origin) { matrix.scrollLeft = origin.matrixLeft; matrix.scrollTop = origin.matrixTop; }
+    const button = origin && [...root.querySelectorAll<HTMLElement>('[data-act="open-student"]')].find(el =>
+        el.dataset.id === origin.opener.id && el.dataset.track === origin.opener.track &&
+        el.dataset.group === origin.opener.group && el.dataset.mission === origin.opener.mission);
+    if (button) button.focus({ preventScroll: true });
+    else focusCabinetNavigation(root);
+}
+
+async function openStudent(id: string, track?: AccountTrack, missionId?: string, groupId?: string): Promise<void> {
+    pendingStudent = { id, track, mission: missionId, group: groupId };
     const request = ++studentRequest;
     const revision = scopeRevision;
     const panel = root;
@@ -213,43 +257,73 @@ async function openStudent(id: string, track?: AccountTrack, missionId?: string)
     student = null;
     studentCab = null;
     mission = null;
-    missionAttempts = null;
+    groupOpen.clear();
     render();
-    await guard(async () => {
+    const current = () => panel === root && revision === scopeRevision && request === studentRequest && view === 'student';
+    try {
         const [detail, cab] = await Promise.all([teacherApi.get(id), teacherApi.studentActivity(id)]);
-        if (panel !== root || revision !== scopeRevision || request !== studentRequest || view !== 'student') return;
+        if (!current()) return;
         student = detail;
         studentCab = cab;
         const summary = overview?.students.find((item) => item.id === id);
         studentTrack = track ?? summary?.stuck?.track ?? (ACCOUNT_TRACKS.find((key) => detail.counts[key] > 0) ?? 'lua');
-        render();
-        if (missionId) await openMission(studentTrack, missionId);
-    });
+        const groups = questGroups(questsFor(studentTrack));
+        const chapter = groupId ?? groups.find(group => group.quests.some(quest => quest.id === missionId))?.id;
+        if (chapter) {
+            for (const group of groups) groupOpen.set(`${studentTrack}:${group.id}`, group.id === chapter);
+        }
+        if (missionId) await openMission(studentTrack, missionId, true);
+        else {
+            render();
+            if (chapter) focusChapter(`${studentTrack}:${chapter}`);
+            else root?.querySelector<HTMLElement>('[data-student-name]')?.focus({ preventScroll: true });
+        }
+    } catch (error) {
+        if (current()) say('error', (error as Error).message);
+    }
 }
 
-async function openMission(track: AccountTrack, id: string): Promise<void> {
+async function loadMissionAttempts(review: MissionReview): Promise<void> {
     if (!student) return;
-    mission = { track, id };
-    missionAttempts = null;
+    const panel = root, scope = scopeRevision, owner = student.id;
+    const current = () => panel === root && scope === scopeRevision && view === 'student' && student?.id === owner && mission === review;
+    try {
+        const list = await teacherApi.studentAttempts(owner, review.track, review.id);
+        if (!current()) return;
+        review.attempts = list;
+    } catch (error) {
+        if (!current()) return;
+        review.error = (error as Error).message || 'Ошибка загрузки';
+    }
+    const list = root?.querySelector<HTMLElement>('[data-attempt-list]');
+    if (list) list.innerHTML = renderAttempts(review);
+}
+
+async function openMission(track: AccountTrack, id: string, inspectFailure = false): Promise<void> {
+    if (!student) return;
+    const review: MissionReview = { track, id, attempts: null, inspectFailure };
+    mission = review;
     render();
-    const owner = student.id;
-    await guard(async () => {
-        const list = await teacherApi.studentAttempts(owner, track, id);
-        if (mission?.id === id && student?.id === owner) { missionAttempts = list; render(); }
-    });
+    const heading = root?.querySelector<HTMLElement>('[data-mission-review] h4');
+    heading?.focus({ preventScroll: true });
+    heading?.scrollIntoView({ block: 'nearest' });
+    await loadMissionAttempts(review);
 }
 
 async function loadStuck(): Promise<void> {
-    stuckRequest++;
+    const request = ++stuckRequest;
     stuckStats = null;
     stuckDetail = null;
     render();
     const revision = scopeRevision, track = stuckTrack, classId = filter.classId;
     const panel = root;
-    await guard(async () => {
-        const stats = await teacherApi.attempts(track, classId === 'none' ? '' : classId);
-        if (panel === root && revision === scopeRevision && track === stuckTrack && classId === filter.classId) { stuckStats = stats; render(); }
-    });
+    const current = () => panel === root && revision === scopeRevision && request === stuckRequest && view === 'stuck';
+    try {
+        const stats = await teacherApi.attempts(track, classId);
+        if (current()) { stuckStats = stats; render(); }
+    } catch (error) {
+        if (current()) say('error', (error as Error).message);
+    }
 }
 
 async function loadMetrics(): Promise<void> {
@@ -316,14 +390,16 @@ function renderClass(ov: Overview): string {
     const activeFilters = Boolean(filter.search.trim() || filter.classId || filter.status !== 'all');
     const title = '<div class="cabt-pagehead"><h3>Ученики</h3><button type="button" class="cab-btn cab-btn--primary" data-act="add-open">' + ICON.plus + '<span>Добавить учеников</span></button></div>';
     if (!ov.students.length) return title + '<section class="cabt-blank"><h4>В журнале пока нет учеников</h4><p>Добавьте первого ученика или вставьте список класса. Для самостоятельной регистрации отправьте ссылку из раздела организации.</p></section>';
+    const classLabel = filter.classId === 'none' ? 'Без класса' : className(filter.classId) || 'Все классы';
+    const statusLabel = filter.status === 'all' ? `Все состояния (${candidates.length})` : `${STATUS_LABELS[filter.status]} (${counts[filter.status]})`;
     return `${title}
         <div class="cabt-roster-tools" role="group" aria-label="Поиск и фильтры учеников">
             ${renderSearch()}
-            <label class="cab-field"><span>Класс</span><select class="cab-input" data-filter="classId" data-keep="roster-class">
+            <label class="cab-field"><span>Класс</span>${cabinetPicker(`<select class="cab-input" data-filter="classId" data-keep="roster-class">
                 <option value="">Все классы</option><option value="none"${filter.classId === 'none' ? ' selected' : ''}>Без класса</option>
-                ${ov.classes.map((item) => `<option value="${esc(item.id)}"${filter.classId === item.id ? ' selected' : ''}>${esc(item.name)}</option>`).join('')}</select></label>
-            <label class="cab-field"><span>Состояние</span><select class="cab-input" data-filter="status" data-keep="roster-status">
-                <option value="all">Все состояния (${candidates.length})</option>${STATUS_ORDER.map(key => `<option value="${key}"${filter.status === key ? ' selected' : ''}>${STATUS_LABELS[key]} (${counts[key]})</option>`).join('')}</select></label>
+                ${ov.classes.map((item) => `<option value="${esc(item.id)}"${filter.classId === item.id ? ' selected' : ''}>${esc(item.name)}</option>`).join('')}</select>`, classLabel)}</label>
+            <label class="cab-field"><span>Состояние</span>${cabinetPicker(`<select class="cab-input" data-filter="status" data-keep="roster-status">
+                <option value="all">Все состояния (${candidates.length})</option>${STATUS_ORDER.map(key => `<option value="${key}"${filter.status === key ? ' selected' : ''}>${STATUS_LABELS[key]} (${counts[key]})</option>`).join('')}</select>`, statusLabel)}</label>
         </div>
         <div class="cabt-register-meta"><span aria-live="polite">Показано ${rows.length} из ${ov.students.length}</span>
             ${activeFilters ? '<button class="cab-link" type="button" data-act="reset-filters">Сбросить фильтры</button>' : ''}
@@ -360,8 +436,9 @@ function renderMatrix(ov: Overview): string {
             const stuck = item.stuck?.track === matrixTrack && group.quests.some((quest) => quest.id === item.stuck!.questId);
             const percent = Math.round((count / group.quests.length) * 100);
             const state = count === group.quests.length ? 'пройден целиком' : stuck ? 'застрял' : count ? 'в процессе' : 'не начат';
+            const label = esc(`${item.fullName} · ${group.label}, ${count} из ${group.quests.length}, ${state}`);
             return `<td class="cabt-g-cell${count === group.quests.length ? ' is-done' : ''}${stuck ? ' is-stuck' : ''}${count === 0 ? ' is-empty' : ''}" style="--f:${percent}%">
-                <button type="button" data-act="open-student" data-id="${item.id}" data-track="${matrixTrack}" title="${esc(`${item.fullName}: ${group.label}, ${count} из ${group.quests.length}, ${state}`)}"><b>${count || ''}</b><span class="cab-sr"> ${count ? '' : '0 '}из ${group.quests.length}, ${state}</span></button></td>`;
+                <button type="button" data-act="open-student" data-id="${esc(item.id)}" data-track="${matrixTrack}" data-group="${esc(group.id)}"${stuck ? ` data-mission="${esc(item.stuck!.questId)}"` : ''} aria-label="${label}" title="${label}"><b>${count || ''}</b></button></td>`;
         }).join('');
         return `<tr><th scope="row" class="cabt-g-name"><button type="button" class="cabt-link" data-act="open-student" data-id="${item.id}" data-track="${matrixTrack}">${esc(item.fullName)}</button></th>${cells}</tr>`;
     }).join('');
@@ -381,13 +458,31 @@ function renderMatrix(ov: Overview): string {
             <span class="cab-muted cabt-count" aria-live="polite">Строк: ${rows.length} из ${classSize}</span>
         </div>
         ${rows.length ? `<div class="cabt-tablewrap cabt-matrixwrap"><table class="cabt-gm"><thead><tr><th class="cabt-g-name" scope="col">Ученик</th>${head}</tr></thead><tbody>${body}</tbody>${foot ? `<tfoot>${foot}</tfoot>` : ''}</table></div>
-        <p class="cab-hint">Каждая клетка — блок миссий: сколько миссий из него пройдено, пустая — блок не начат. Нажмите на клетку или имя, чтобы открыть ученика.</p>` : '<p class="cab-empty">Нет учеников для таблицы.</p>'}`;
+        <p class="cab-hint">Выберите ячейку, чтобы открыть главу ученика. Ячейка с пометкой «застрял» ведёт к попыткам по трудной миссии.</p>` : '<p class="cab-empty">Нет учеников для таблицы.</p>'}`;
 }
 
 /* ---------- Ученик ---------- */
 
+function renderAttempts(review: MissionReview): string {
+    if (review.error) return `<div class="cabt-attempt-error" role="alert"><p>Не удалось загрузить попытки. ${esc(review.error)}</p><button type="button" class="cab-link" data-act="retry-attempts">Попробовать ещё раз</button></div>`;
+    if (!review.attempts) return '<p class="cab-muted" role="status">Загружаем попытки…</p>';
+    if (!review.attempts.length) return '<p class="cab-empty">Ученик ещё не запускал проверку этой миссии.</p>';
+    const failed = review.inspectFailure ? review.attempts.find(attempt => !attempt.solved && !attempt.partial) : undefined;
+    const renderAttempt = (attempt: AttemptRecord) => `<li class="cabt-attempt">
+        <div class="cab-attempts__row"><strong class="cabt-attempt-result ${attempt.solved ? 'is-ok' : attempt.partial ? '' : 'is-failed'}">${attempt.solved ? 'Миссия зачтена' : attempt.partial ? 'Промежуточный опыт' : 'Проверка не пройдена'}</strong>
+        <time class="cab-muted" datetime="${new Date(attempt.at).toISOString()}">${fmtDateTime(attempt.at)}</time></div>
+        ${attempt.titles.length ? `<ul class="cabt-attempt-issues">${attempt.titles.map(title => `<li>${esc(title)}</li>`).join('')}</ul>` : ''}
+        ${attempt.code ? `<details class="cabt-attempt-code"${attempt === failed ? ' open' : ''}><summary>Код попытки</summary><pre class="cab-code-pre">${esc(attempt.code)}</pre></details>` : '<small class="cab-muted">Код этой попытки не записан.</small>'}
+    </li>`;
+    const list = review.attempts;
+    const visible = failed && list.indexOf(failed) >= 3 ? list.indexOf(failed) + 1 : 3;
+    return `<ol class="cab-attempts">${list.slice(0, visible).map(renderAttempt).join('')}</ol>${list.length > visible ? `<details class="cabt-earlier"><summary>Предыдущие попытки (${list.length - visible})</summary><ol class="cab-attempts">${list.slice(visible).map(renderAttempt).join('')}</ol></details>` : ''}`;
+}
+
 function renderStudent(): string {
-    if (!student) return pendingSection('Загружаем ученика…');
+    const backLabel = studentOrigin?.view === 'matrix' ? 'К журналу миссий' : studentOrigin?.view === 'stuck' ? 'К трудным миссиям' : 'К ученикам';
+    const back = `<button type="button" class="cabt-student-back cab-link" data-act="student-back">${ICON.back}<span>${backLabel}</span></button>`;
+    if (!student) return back + pendingSection('Загружаем ученика…');
     const s = student;
     const summary = overview?.students.find((item) => item.id === s.id);
     const quests = questsFor(studentTrack);
@@ -407,7 +502,7 @@ function renderStudent(): string {
         <ul class="cabt-shero__chips">
             <li class="is-ok"><b>${trackDone.length - manualCount}</b><span>сам</span></li>
             <li class="is-manual"><b>${manualCount}</b><span>вручную</span></li>
-            ${stuckQuest ? `<li class="is-bad"><b>!</b><span>застрял: ${stuckQuest.number}</span></li>` : ''}
+            ${stuckQuest && mission?.id !== stuckQuest.id ? `<li class="is-bad"><button type="button" class="cab-link" data-act="mission" data-track="${studentTrack}" data-mission="${esc(stuckQuest.id)}" data-inspect-failure>Разобрать миссию ${stuckQuest.number}</button></li>` : ''}
         </ul>
     </section>`;
 
@@ -427,29 +522,29 @@ function renderStudent(): string {
             const quick = `<button type="button" class="cabt-quick${completion ? ' is-on' : ''}" data-act="quick-mark" data-track="${studentTrack}" data-mission="${esc(quest.id)}" data-done="${completion ? '0' : '1'}" aria-label="${completion ? 'Снять зачёт' : 'Засчитать'}: ${esc(quest.title)}" title="${completion ? 'Снять зачёт' : 'Засчитать вручную'}">${ICON.check}</button>`;
             return `<div class="cabt-tilewrap"><button type="button" class="cabt-tile${completion ? ' is-done' : ''}${completion?.by === 'teacher' ? ' is-manual' : ''}${stuck ? ' is-stuck' : ''}${isNext ? ' is-next' : ''}${active ? ' is-active' : ''}" data-act="mission" data-track="${studentTrack}" data-mission="${esc(quest.id)}" aria-pressed="${active}">
                 <span class="cabt-tile__mark">${completion ? ICON.check : quest.number}</span>
-                <span class="cabt-tile__body"><span class="cabt-tile__title">${quest.number}. ${esc(quest.title)}</span><span class="cabt-tile__sub">${esc(sub)}</span></span>
-                ${completion?.note ? '<span class="cabt-tile__flag" title="Есть комментарий">комментарий</span>' : ''}</button>${quick}</div>`;
+                <span class="cabt-tile__body"><span class="cabt-tile__title">${quest.number}. ${esc(quest.title)}</span><span class="cabt-tile__sub">${esc(sub)}${completion?.note ? ' · Есть комментарий' : ''}</span></span>
+                </button>${quick}</div>`;
         }).join('')}</div>` : '';
         const bulk = open ? `<div class="cabt-sgroup__bulk">${complete ? '' : `<button type="button" class="cab-btn cab-btn--ghost cab-btn--sm" data-act="group-mark" data-group="${esc(group.id)}" data-done="1">${ICON.check}<span>Засчитать весь блок (${group.quests.length - doneCount})</span></button>`}${doneCount ? `<button type="button" class="cab-link" data-act="group-mark" data-group="${esc(group.id)}" data-done="0">Снять зачёты блока</button>` : ''}</div>` : '';
         return `<section class="cab-group cabt-sgroup${complete ? ' is-complete' : ''}${open ? ' is-open' : ''}" data-theme="${theme.id}" style="--g-hue:${theme.hue}">
-            <svg class="cab-group__art" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${theme.art}</svg>
             <button type="button" class="cab-group__head cabt-sgroup__toggle" data-act="group-toggle" data-group="${esc(key)}" aria-expanded="${open}">
                 <span class="cab-group__badge" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${complete ? ICON.check.replace(/<svg[^>]*>|<\/svg>/g, '') : theme.art}</svg></span>
                 <span class="cab-group__titles"><h4>${esc(group.label)}</h4><span class="cab-num">${doneCount} из ${group.quests.length}${complete ? ' · блок пройден' : ''}</span></span>
                 <span class="cab-meter cab-group__meter" aria-hidden="true"><i style="width:${Math.round((doneCount / group.quests.length) * 100)}%"></i></span>
                 <span class="cabt-sgroup__chev" aria-hidden="true"></span>
             </button>
-            ${bulk}${tiles}</section>`;
+            ${tiles}${bulk}</section>`;
     }).join('');
 
-    let detail = '<p class="cab-hint">Нажмите на миссию, чтобы засчитать её вручную, написать комментарий и посмотреть попытки ученика.</p>';
+    let detail = '';
     if (mission && mission.track === studentTrack) {
         const quest = quests.find((item) => item.id === mission!.id);
         const completion = s.progress[studentTrack][mission.id];
-        const attempts = missionAttempts;
-        detail = `<section class="cabt-detail" aria-label="Миссия ${esc(quest?.title ?? '')}">
-            <header><h4>${esc(titleOf(studentTrack, mission.id))}</h4>
+        detail = `<section class="cabt-detail cabt-review" data-mission-review="${esc(mission.id)}" aria-labelledby="cabt-review-h">
+            <header><div><p class="cabt-review-path">${esc(TRACK_LABELS[studentTrack])}${quest ? ` · ${esc(quest.groupLabel)}` : ''}</p><h4 id="cabt-review-h" tabindex="-1">${esc(titleOf(studentTrack, mission.id))}</h4></div>
             <span class="cab-chip ${completion ? 'cab-chip--ok' : 'cab-chip--plain'}">${completion ? `${completion.by === 'teacher' ? 'Засчитана вами' : 'Прошёл сам'} · ${fmtDate(completion.at)}` : 'Не пройдена'}</span></header>
+            <div class="cabt-review-history"><h5>Попытки ученика</h5><div data-attempt-list>${renderAttempts(mission)}</div></div>
+            <details class="cabt-mark-details"><summary>Ручной зачёт и комментарий</summary>
             <form class="cab-form" data-form="mark">
                 <label class="cab-field"><span>Комментарий к зачёту</span><textarea class="cab-input" name="note" rows="2" maxlength="400" placeholder="Например: объяснил устно у доски. Ученик увидит это в своём кабинете.">${esc(completion?.note ?? '')}</textarea></label>
                 <div class="cab-actions">
@@ -457,11 +552,7 @@ function renderStudent(): string {
                         ? `<button type="submit" class="cab-btn cab-btn--primary cab-btn--sm" data-mark="keep">Сохранить комментарий</button><button type="submit" class="cab-btn cab-btn--ghost cab-btn--sm cab-danger" data-mark="undo">Снять зачёт</button>`
                         : `<button type="submit" class="cab-btn cab-btn--primary cab-btn--sm" data-mark="done">${ICON.check}<span>Засчитать вручную</span></button>`}
                 </div>
-            </form>
-            <h5>Попытки ученика</h5>
-            ${attempts === null ? '<p class="cab-muted">Загружаем…</p>' : attempts.length ? `<ol class="cab-attempts">${attempts.slice(0, 15).map((attempt) => `<li>
-                <div class="cab-attempts__row"><span class="cab-chip ${attempt.solved ? 'cab-chip--ok' : attempt.partial ? 'cab-chip--plain' : 'cab-chip--warn'}">${attempt.solved ? 'Прошла' : attempt.partial ? 'Опыт записан' : 'Не прошла'}</span><span class="cab-muted">${fmtDateTime(attempt.at)}</span>${attempt.titles.length ? `<span class="cab-attempts__why">${esc(attempt.titles.slice(0, 2).join('; '))}</span>` : ''}</div>
-                ${attempt.code ? `<details><summary>Показать код</summary><pre class="cab-code-pre">${esc(attempt.code)}</pre></details>` : ''}</li>`).join('')}</ol>` : '<p class="cab-empty">Проверок по этой миссии не было.</p>'}
+            </form></details>
         </section>`;
     }
 
@@ -469,13 +560,14 @@ function renderStudent(): string {
     const seen = summary ? lastSeen(summary) : s.lastActiveAt;
     return `<div class="cabt-student">
         <header class="cabt-student__head">
-            <button type="button" class="cab-btn cab-btn--ghost cab-btn--sm" data-act="tab" data-view="class">${ICON.back}<span>К ученикам</span></button>
+            ${back}
             <div class="cabt-student__who"><span class="cab-avatar" aria-hidden="true">${esc(initials(s.fullName))}</span>
-                <div><h3>${esc(s.fullName)} <button type="button" class="cab-btn cab-btn--ghost cab-btn--icon cabt-rename" data-act="rename-student" data-id="${s.id}" aria-label="Изменить имя" title="Изменить имя">${ICON.edit}</button></h3><p class="cab-muted">Логин ${esc(s.login)} · ${s.classId ? `класс ${esc(className(s.classId))} · ` : ''}${seen ? `последний вход ${esc(ago(seen))}` : 'входов ещё не было'} · аккаунт с ${fmtDate(s.createdAt)}</p></div></div>
+                <div><h3 data-student-name tabindex="-1">${esc(s.fullName)} <button type="button" class="cab-btn cab-btn--ghost cab-btn--icon cabt-rename" data-act="rename-student" data-id="${s.id}" aria-label="Изменить имя" title="Изменить имя">${ICON.edit}</button></h3><p class="cab-muted">Логин ${esc(s.login)} · ${s.classId ? `класс ${esc(className(s.classId))} · ` : ''}${seen ? `последняя активность ${esc(ago(seen))}` : 'входов ещё не было'} · аккаунт с ${fmtDate(s.createdAt)}</p></div></div>
             <span class="cab-chip cab-chip--${status === 'stuck' ? 'danger' : status === 'away' ? 'warn' : status === 'today' ? 'ok' : 'plain'}">${STATUS_LABELS[status]}</span>
         </header>
         <div class="cabt-student__grid">
             <aside class="cabt-student__side">
+                <details class="cabt-profile" data-student-settings><summary>Профиль и доступ</summary>
                 <form class="cab-block cab-form" data-form="account" aria-labelledby="cabt-acc-h">
                     <h3 id="cabt-acc-h">Аккаунт</h3>
                     <label class="cab-field"><span>Имя или ник</span><input class="cab-input" name="fullName" value="${esc(s.fullName)}" required></label>
@@ -489,7 +581,7 @@ function renderStudent(): string {
                     <button type="button" class="cab-btn cab-btn--ghost cab-btn--sm" data-act="view-as" title="Открыть обучение и кабинет глазами ученика. Пароль не нужен, ничего не сохраняется.">${ICON.eye}<span>Смотреть как ученик</span></button>
                     <button type="button" class="cab-btn cab-btn--ghost cab-btn--sm" data-act="reset-one">${ICON.key}<span>Выдать новый пароль</span></button>
                     <button type="button" class="cab-btn cab-btn--ghost cab-btn--sm cab-danger" data-act="delete-student">Удалить аккаунт</button>
-                </div>
+                </div></details>
                 ${studentCab ? (() => {
                     const list = computeAchievements(studentCab, totals(), completedChapters(studentCab, questsFor));
                     const done = ACCOUNT_TRACKS.reduce((sum, key) => sum + Object.keys(studentCab!.progress[key]).length, 0);
@@ -500,7 +592,7 @@ function renderStudent(): string {
                     return `<section class="cab-block cabt-awards" aria-labelledby="cabt-awd-h"><h3 id="cabt-awd-h">Звание и награды</h3>
                         <div class="cab-rank cab-rank--compact">${renderRankBadge(rank.index, 44)}<div><strong>${esc(rank.title)}</strong><span class="cab-muted">${done} ${plural(done, 'миссия', 'миссии', 'миссий')} · ${points} ${plural(points, 'очко', 'очка', 'очков')} опыта · наград ${earned.length} из ${list.length}</span></div></div>
                         ${honest ? `<p class="cab-hint">С новыми проверками: сам, без подсказки — ${honest.solvedNoHelp}; исправил свою ошибку — ${honest.solvedAfterFix}; своим кодом — ${honest.solvedOwn}; по показанному решению — ${honest.solvedWithSolution}.</p>` : ''}
-                        <div class="cabt-medals">${list.map((item) => `<span class="cabt-medal${item.earned ? ' is-earned' : ''}" title="${esc(item.title)}: ${item.earned ? 'получено' : item.progress}">${renderMedal({ tier: item.tier, glyph: item.glyph, earned: item.earned, fraction: item.fraction, label: `${item.title}: ${item.earned ? 'получено' : item.progress}`, size: 46 })}</span>`).join('')}</div></section>`;
+                        <details class="cabt-all-awards"><summary>Все награды (${list.length})</summary><div class="cabt-medals">${list.map((item) => `<span class="cabt-medal${item.earned ? ' is-earned' : ''}" title="${esc(item.title)}: ${item.earned ? 'получено' : item.progress}">${renderMedal({ tier: item.tier, glyph: item.glyph, earned: item.earned, fraction: item.fraction, label: `${item.title}: ${item.earned ? 'получено' : item.progress}`, size: 46 })}</span>`).join('')}</div></details></section>`;
                 })() : ''}
                 ${studentCab ? `<section class="cab-block" aria-labelledby="cabt-act-h"><h3 id="cabt-act-h">Активность</h3>${renderCalendar(studentCab.activity.days, studentCab.activity.today)}
                     <p class="cab-hint">Проверок: ${studentCab.stats.attempts}, из них прошли ${studentCab.stats.solvedChecks}. Лучшая серия: ${studentCab.activity.best} ${plural(studentCab.activity.best, 'день', 'дня', 'дней')}.</p></section>` : ''}
@@ -528,13 +620,14 @@ function renderStuck(): string {
             <td>${row.topIssues.map((issue) => `${esc(issue.title)} <span class="cab-muted">×${issue.count}</span>`).join('<br>') || '—'}</td></tr>`).join('')}</tbody></table></div>`
             : '<p class="cab-empty">Проверок пока нет. Данные появятся, когда ученики с аккаунтом начнут проходить миссии.</p>';
     const detail = stuckDetail ? `<section class="cab-block cabt-detail" aria-label="Разбор миссии">
-        <h3>${esc(titleOf(stuckTrack, stuckDetail.questId))}</h3>
-        ${stuckDetail.stuck.length ? `<h5>Кто сейчас застрял</h5><ul class="cabt-stucklist">${stuckDetail.stuck.map((item) => `<li><button type="button" class="cabt-link" data-act="open-student" data-id="${item.userId}" data-track="${stuckTrack}" data-mission="${esc(stuckDetail!.questId)}">${esc(item.name)}</button> <span class="cab-muted">${item.fails} ${plural(item.fails, 'проверка', 'проверки', 'проверок')} без зачёта, последняя ${esc(ago(item.lastAt))}</span></li>`).join('')}</ul>` : '<p class="cab-muted">Сейчас на этой миссии никто не застрял.</p>'}
+        <h3 tabindex="-1" data-stuck-heading>${esc(titleOf(stuckTrack, stuckDetail.questId))}</h3>
+        ${stuckDetail.error ? `<p role="alert">Не удалось загрузить разбор. ${esc(stuckDetail.error)}</p><button type="button" class="cab-link" data-act="stuck-quest" data-mission="${esc(stuckDetail.questId)}">Попробовать ещё раз</button>` : !stuckDetail.data ? '<p class="cab-muted" role="status">Загружаем попытки…</p>' : `
+        ${stuckDetail.data.stuck.length ? `<h5>Кто сейчас застрял</h5><ul class="cabt-stucklist">${stuckDetail.data.stuck.map((item) => `<li><button type="button" class="cabt-link" data-act="open-student" data-id="${item.userId}" data-track="${stuckTrack}" data-mission="${esc(stuckDetail!.questId)}">${esc(item.name)}</button> <span class="cab-muted">${item.fails} ${plural(item.fails, 'проверка', 'проверки', 'проверок')} без зачёта, последняя ${esc(ago(item.lastAt))}</span></li>`).join('')}</ul>` : '<p class="cab-muted">Сейчас на этой миссии никто не застрял.</p>'}
         <h5>Последние неудачные попытки</h5>
-        ${stuckDetail.failures.map((item) => `<div class="cabt-failure"><div class="cab-muted">${esc(item.name)} · ${fmtDateTime(item.at)} · ${esc(item.titles.join('; ') || 'без замечаний')}</div><pre class="cab-code-pre">${esc(item.code || '(код не передан)')}</pre></div>`).join('') || '<p class="cab-empty">Неудачных попыток нет.</p>'}
+        ${stuckDetail.data.failures.map((item) => `<div class="cabt-failure"><div class="cab-muted">${esc(item.name)} · ${fmtDateTime(item.at)} · ${esc(item.titles.join('; ') || 'без замечаний')}</div><pre class="cab-code-pre">${esc(item.code || '(код не передан)')}</pre></div>`).join('') || '<p class="cab-empty">Неудачных попыток нет.</p>'}`}
     </section>` : '';
     return `<div class="cabt-pagehead"><h3>Трудные миссии</h3></div><div class="cabt-toolbar"><div class="cab-seg" role="tablist" aria-label="Язык">${seg}</div>
-            <label class="cabt-inline"><span class="cab-sr">Класс</span><select class="cab-input" data-filter="classId" data-reload="stuck"><option value="">Все классы</option>${(overview?.classes ?? []).map((item) => `<option value="${item.id}"${filter.classId === item.id ? ' selected' : ''}>${esc(item.name)}</option>`).join('')}</select></label></div>
+            <label class="cabt-inline"><span class="cab-sr">Класс</span><select class="cab-input" data-filter="classId" data-reload="stuck"><option value="">Все классы</option><option value="none"${filter.classId === 'none' ? ' selected' : ''}>Без класса</option>${(overview?.classes ?? []).map((item) => `<option value="${item.id}"${filter.classId === item.id ? ' selected' : ''}>${esc(item.name)}</option>`).join('')}</select></label></div>
         <p class="cab-lead">Сначала показаны миссии с наибольшим числом ошибок. Выберите миссию, чтобы открыть попытки учеников и их код. В графе «Опытов» учитываются успешные промежуточные проверки.</p>
         ${table}${detail}`;
 }
@@ -581,9 +674,12 @@ function renderModal(): string {
     if (!modal) return '';
     const frame = (title: string, content: string, wide = false) => `<div class="cab-modal-back" data-act="modal-backdrop"><div class="cab-modal${wide ? ' cab-modal--wide' : ''}" role="dialog" aria-modal="true" aria-label="${esc(title)}">
         <header><h3>${esc(title)}</h3><button type="button" class="cab-btn cab-btn--ghost cab-btn--icon" data-act="modal-close" data-cab-modal-close aria-label="Закрыть окно">${ICON.close}</button></header>${content}</div></div>`;
-    const classOptions = (overview?.classes ?? []).map((item) => `<option value="${item.id}"${filter.classId === item.id ? ' selected' : ''}>${esc(item.name)}</option>`).join('');
+    const home = isAdmin() && getAdminOrg() === '*' ? getUser()?.org : undefined;
+    const destination = home ? `<p class="cab-hint">Организация для создания: <strong>${esc(home.name)}</strong></p>` : '';
     if (modal.kind === 'add') {
-        return frame('Добавить учеников', `
+        const classes = (overview?.classes ?? []).filter(item => !home || item.orgId === home.id);
+        const classOptions = classes.map(item => `<option value="${esc(item.id)}"${filter.classId === item.id ? ' selected' : ''}>${esc(item.name)}</option>`).join('');
+        return frame('Добавить учеников', `${destination}
             <div class="cab-seg" role="tablist" aria-label="Способ">
                 <button type="button" role="tab" class="cab-seg__btn${modal.mode === 'list' ? ' is-active' : ''}" aria-selected="${modal.mode === 'list'}" data-act="add-mode" data-mode="list">Списком</button>
                 <button type="button" role="tab" class="cab-seg__btn${modal.mode === 'one' ? ' is-active' : ''}" aria-selected="${modal.mode === 'one'}" data-act="add-mode" data-mode="one">Одного</button></div>
@@ -615,7 +711,7 @@ function renderModal(): string {
         const list = overview?.classes ?? [];
         return frame('Классы', `
             ${list.length ? `<ul class="cabt-classes">${list.map((item) => `<li><form class="cabt-classrow" data-form="class-rename" data-id="${item.id}"><label class="cab-sr" for="cls-${item.id}">Название класса</label><input id="cls-${item.id}" class="cab-input cab-input--sm" name="name" value="${esc(item.name)}" required maxlength="40"><span class="cab-muted">${item.count ?? 0} ${plural(item.count ?? 0, 'ученик', 'ученика', 'учеников')}</span><button type="submit" class="cab-btn cab-btn--ghost cab-btn--sm">Переименовать</button><button type="button" class="cab-btn cab-btn--ghost cab-btn--sm cab-danger" data-act="class-delete" data-id="${item.id}">Удалить</button></form></li>`).join('')}</ul>` : '<p class="cab-empty">Классов пока нет. Создайте первый: например «8А» или «Кружок, пятница».</p>'}
-            <form class="cab-form cabt-classnew" data-form="class-add"><label class="cab-field"><span>Новый класс</span><input class="cab-input" name="name" required maxlength="40" placeholder="8А" data-autofocus></label><button type="submit" class="cab-btn cab-btn--primary">${ICON.plus}<span>Создать класс</span></button></form>
+            <form class="cab-form cabt-classnew" data-form="class-add">${destination}<label class="cab-field"><span>Новый класс</span><input class="cab-input" name="name" required maxlength="40" placeholder="8А" data-autofocus></label><button type="submit" class="cab-btn cab-btn--primary">${ICON.plus}<span>Создать класс</span></button></form>
             <p class="cab-hint">Удаление класса не удаляет учеников: они остаются без класса.</p>`);
     }
     const reportClass = modal.classId;
@@ -688,18 +784,18 @@ function renderOrg(): string {
             ${rename}
             <p class="cab-muted">${counts.students} ${plural(counts.students, 'ученик', 'ученика', 'учеников')} · ${counts.teachers} ${plural(counts.teachers, 'учитель', 'учителя', 'учителей')}${org.blocked ? ' · организация заблокирована администратором' : ''}</p>
         </section>
+        <section class="cab-block cabo-section" aria-labelledby="cabo-team-h">
+            <h3 id="cabo-team-h" tabindex="-1">Преподаватели</h3>
+            <ul class="cabo-team">${team}</ul>
+            ${org.canManageTeam ? `<h4>Пригласить коллегу</h4>
+                <p class="cab-muted">Приглашённый преподаватель получит доступ к журналу всех классов организации.</p>
+                ${inviteForm('teacher')}${renderInviteList(invites, 'teacher')}` : '<p class="cab-muted">Приглашать и убирать коллег может владелец организации.</p>'}
+        </section>
         <section class="cab-block cabo-section" aria-labelledby="cabo-students-h">
             <h3 id="cabo-students-h">Ссылки для учеников</h3>
             <p class="cab-muted">По ссылке ученик присоединится к вашей организации. Класс можно назначить в журнале.</p>
             ${inviteForm('student')}
             ${renderInviteList(invites, 'student')}
-        </section>
-        <section class="cab-block cabo-section" aria-labelledby="cabo-team-h">
-            <h3 id="cabo-team-h">Преподаватели</h3>
-            <ul class="cabo-team">${team}</ul>
-            ${org.canManageTeam ? `<h4>Пригласить коллегу</h4>
-                <p class="cab-muted">Приглашённый преподаватель получит доступ к журналу всех классов организации.</p>
-                ${inviteForm('teacher')}${renderInviteList(invites, 'teacher')}` : '<p class="cab-muted">Приглашать и убирать коллег может владелец организации.</p>'}
         </section>
     </div>`;
 }
@@ -708,7 +804,7 @@ function organizationRow(org: AdminOrg): string {
     const name = esc(org.name);
     const id = esc(org.id);
     const main = org.isMain && !/^основная(?: организация)?$/iu.test(org.name.trim());
-    const state = org.blocked ? '<span class="cabo-org-blocked">Доступ закрыт</span>'
+    const state = org.blocked ? '<span class="cabo-org-blocked">Вход для учителей закрыт</span>'
         : main ? '<span class="cabo-org-kind">Основная организация</span>' : '';
     const activity = org.lastActiveAt
         ? `<span>Последняя активность</span> <time datetime="${new Date(org.lastActiveAt).toISOString()}" title="${esc(fmtDateTime(org.lastActiveAt))}">${esc(ago(org.lastActiveAt))}</time>`
@@ -716,7 +812,7 @@ function organizationRow(org: AdminOrg): string {
     return `<li class="cabo-org-row">
         <div class="cabo-org-identity"><h4>${name}</h4>${state}
             <p>${org.ownerName ? `Владелец · ${esc(org.ownerName)}` : 'Владелец не указан'}</p></div>
-        <p class="cabo-org-members"><span><b>${org.teachers}</b> ${plural(org.teachers, 'учитель', 'учителя', 'учителей')}</span><span><b>${org.students}</b> ${plural(org.students, 'ученик', 'ученика', 'учеников')}</span></p>
+        <p class="cabo-org-members"><button type="button" class="cabo-org-team" data-act="admin-team" data-id="${id}" aria-label="Преподаватели организации «${name}»"><b>${org.teachers}</b> ${plural(org.teachers, 'учитель', 'учителя', 'учителей')}</button><span><b>${org.students}</b> ${plural(org.students, 'ученик', 'ученика', 'учеников')}</span></p>
         <p class="cabo-org-recent">${activity}</p>
         <button type="button" class="cabo-org-journal" data-act="admin-open" data-id="${id}" aria-label="Открыть журнал организации «${name}»">Журнал ${ICON.arrowRight}</button>
         ${org.isMain ? '' : `<details class="cabo-org-menu" name="org-management"><summary aria-label="Управление организацией «${name}»" title="Управление организацией">${ICON.more}</summary>
@@ -725,11 +821,15 @@ function organizationRow(org: AdminOrg): string {
     </li>`;
 }
 
+const searchText = (value: string) => value.toLocaleLowerCase('ru').replace(/ё/g, 'е').trim();
+
 function renderAdmin(): string {
     if (!adminOrgs) return pendingSection('Загружаем организации…');
-    const query = orgSearch.trim().toLocaleLowerCase('ru');
-    const matches = adminOrgs.filter(org => (!query || (org.name + ' ' + org.ownerName).toLocaleLowerCase('ru').includes(query)) &&
-        (orgAccess === 'all' || Boolean(org.blocked) === (orgAccess === 'blocked')));
+    const terms = searchText(orgSearch).split(/\s+/u);
+    const matches = adminOrgs.filter(org => {
+        const text = searchText(`${org.name} ${org.ownerName}`);
+        return terms.every(term => text.includes(term)) && (orgAccess === 'all' || org.blocked === (orgAccess === 'blocked'));
+    });
     const rows = matches.map(organizationRow).join('');
     return `<div class="cabo-directory">
         <div class="cabt-pagehead"><h3>Организации</h3></div>
@@ -744,11 +844,38 @@ function renderAdmin(): string {
 }
 
 /** Админ выбирает, чьих учеников смотрит: «Все» или одну организацию. */
+function selectedOrganization(): { id: string; name: string } | undefined {
+    const current = getAdminOrg();
+    if (current === '*') return { id: '*', name: 'Все организации' };
+    const home = getUser()?.org;
+    if (!adminOrgs && current && current !== home?.id) return undefined;
+    return adminOrgs?.find(org => org.id === (current ?? home?.id)) ?? home ?? adminOrgs?.find(org => org.isMain);
+}
+
 function renderAdminScope(): string {
     if (!isAdmin() || !adminOrgs) return '';
-    const current = getAdminOrg() ?? '';
-    const options = [`<option value="*"${current === '*' ? ' selected' : ''}>Все организации</option>`, ...adminOrgs.map((org) => `<option value="${org.id}"${current === org.id || (!current && org.isMain) ? ' selected' : ''}>${esc(org.name)}</option>`)].join('');
-    return `<label class="cabo-scope"><span>Организация</span><select class="cab-input cab-input--sm" data-keep="admin-scope" data-act="admin-scope" aria-label="Организация">${options}</select></label>`;
+    const selected = selectedOrganization();
+    const options = [`<option value="*"${selected?.id === '*' ? ' selected' : ''}>Все организации</option>`, ...adminOrgs.map((org) => `<option value="${esc(org.id)}"${selected?.id === org.id ? ' selected' : ''}>${esc(org.name)}</option>`)].join('');
+    const picker = cabinetPicker(`<select class="cab-input cab-input--sm" data-keep="admin-scope" data-act="admin-scope" aria-label="Организация">${options}</select>`, selected?.name ?? 'Все организации');
+    return `<label class="cabo-scope"><span>Организация</span>${picker}</label>`;
+}
+
+function scopeContext(): string {
+    const org = isAdmin() && selectedOrganization();
+    if (!org || view === 'admin' || view === 'improve') return '';
+    const back = directoryOrigin ? '<button type="button" class="cab-link" data-act="admin-directory-back">К списку организаций</button>' : '';
+    if (view === 'org') return back ? `<nav class="cabo-context" aria-label="Организации">${back}</nav>` : '';
+    return `<div class="cabo-context">${back}<span class="cabo-scope-name">${esc(org.name)}</span></div>`;
+}
+
+function rememberDirectory(action: DirectoryOrigin['action'], id: string): void {
+    directoryOrigin = { action, id, scrollTop: root?.querySelector('.cabt-content')?.scrollTop ?? 0 };
+}
+
+function focusDirectoryControl(action: string, id?: string): void {
+    const source = [...(root?.querySelectorAll<HTMLElement>(`[data-act="${action}"]`) ?? [])].find(item =>
+        action === 'admin-scope' || item.dataset.id === id);
+    (source ?? root?.querySelector<HTMLElement>('[data-filter="org-search"]'))?.focus({ preventScroll: true });
 }
 
 function render(): void {
@@ -763,14 +890,14 @@ function render(): void {
     const keepNav = keep?.matches('[data-cab-section], [data-cab-target]');
 
     let content: string;
-    if (loading) content = '<div class="cab-state" role="status"><span class="cab-spinner" aria-hidden="true"></span><p>Загружаем класс…</p></div>';
+    if (view === 'admin') content = renderAdmin();
+    else if (loading) content = '<div class="cab-state" role="status"><span class="cab-spinner" aria-hidden="true"></span><p>Загружаем класс…</p></div>';
     else if (!overview) content = '<div class="cab-state"><button type="button" class="cab-btn cab-btn--primary" data-act="retry-class">Загрузить класс ещё раз</button></div>';
     else if (view === 'class') content = renderClass(overview);
     else if (view === 'matrix') content = renderMatrix(overview);
     else if (view === 'student') content = renderStudent();
     else if (view === 'stuck') content = renderStuck();
     else if (view === 'org') content = renderOrg();
-    else if (view === 'admin') content = renderAdmin();
     else content = renderImprove();
 
     const tabs = [...tabsFor(), ...(view === 'student' ? [{ id: 'student' as View, label: student ? student.fullName : 'Ученик' }] : [])];
@@ -783,9 +910,9 @@ function render(): void {
     };
     root.innerHTML = renderCabinetFrame({
         staff: true, title: isAdmin() ? 'Кабинет администратора' : 'Кабинет учителя',
-        identity: [user?.fullName ?? '', user?.org?.name ?? ''],
+        identity: [user?.fullName ?? '', isAdmin() ? '' : user?.org?.name ?? ''],
         sections: tabs.map(item => ({ ...item, icon: sectionIcons[item.id] })), active: view,
-        scope: renderAdminScope(), busy: !overview, inert: Boolean(modal), body: preview + update + content
+        scope: renderAdminScope(), busy: !overview, inert: Boolean(modal), body: preview + update + scopeContext() + content
     }) + renderModal();
     if (getUser()?.viewAs) {
         const writeActions = ['toggle-all', 'toggle-row', 'add-open', 'rename-student', 'view-as', 'class-delete',
@@ -798,6 +925,9 @@ function render(): void {
     }
     const fresh = root.querySelector<HTMLElement>('.cabt-content');
     if (fresh) fresh.scrollTop = scroll;
+    if (view === 'admin' && (keep?.dataset.act === 'admin-team' || keep?.dataset.act === 'admin-open')) {
+        focusDirectoryControl(keep.dataset.act, keep.dataset.id);
+    }
     if (keepNav && !modal) focusCabinetNavigation(root);
     if (keepKey) {
         const again = root.querySelector<HTMLElement>(`[data-keep="${keepKey}"]`);
@@ -843,7 +973,7 @@ async function handleAction(node: HTMLElement): Promise<void> {
         case 'retry-section':
             notice = null;
             render();
-            if (view === 'student' && pendingStudent) await openStudent(pendingStudent.id, pendingStudent.track, pendingStudent.mission);
+            if (view === 'student' && pendingStudent) await openStudent(pendingStudent.id, pendingStudent.track, pendingStudent.mission, pendingStudent.group);
             if (view === 'stuck') await loadStuck();
             if (view === 'improve') await loadMetrics();
             if (view === 'org') await loadOrg();
@@ -855,10 +985,11 @@ async function handleAction(node: HTMLElement): Promise<void> {
             const next = node.dataset.view as View;
             notice = null;
             view = next;
+            if (next === 'admin' || next === 'improve') directoryOrigin = null;
             if (next === 'stuck') { await loadStuck(); return; }
             if (next === 'improve') { await loadMetrics(); return; }
-            if (next === 'org') { orgData = null; render(); await loadOrg(); return; }
-            if (next === 'admin') { adminOrgs = null; render(); await loadAdminOrgs(); return; }
+            if (next === 'org') { orgData = null; render(); if (getAdminOrg() !== '*') await loadOrg(); return; }
+            if (next === 'admin') { render(); await loadAdminOrgs(); return; }
             render();
             return;
         }
@@ -899,8 +1030,24 @@ async function handleAction(node: HTMLElement): Promise<void> {
             });
             return;
         }
+        case 'admin-team':
         case 'admin-open': {
-            await switchOrganization(id, true);
+            rememberDirectory(act, id);
+            const origin = directoryOrigin;
+            await switchOrganization(id, act === 'admin-team' ? 'org' : 'class');
+            if (act === 'admin-team' && view === 'org' && origin === directoryOrigin) root?.querySelector<HTMLElement>('#cabo-team-h')?.focus();
+            return;
+        }
+        case 'admin-directory-back': {
+            const origin = directoryOrigin;
+            if (!origin) return;
+            directoryOrigin = null;
+            notice = null;
+            view = 'admin';
+            render();
+            focusDirectoryControl(origin.action, origin.id);
+            const content = root?.querySelector<HTMLElement>('.cabt-content');
+            if (content) content.scrollTop = origin.scrollTop;
             return;
         }
         case 'admin-block': {
@@ -954,8 +1101,23 @@ async function handleAction(node: HTMLElement): Promise<void> {
         }
         case 'clear-selection': selected.clear(); bulkDestination = ''; render(); return;
         case 'reset-search': filter = { ...filter, search: '' }; render(); root?.querySelector<HTMLElement>('[data-filter="search"]')?.focus(); return;
-        case 'open-student': await openStudent(id, node.dataset.track as AccountTrack | undefined, node.dataset.mission); return;
-        case 'group-toggle': { const key = node.dataset.group!; groupOpen.set(key, node.getAttribute('aria-expanded') !== 'true'); render(); return; }
+        case 'open-student': {
+            if (view === 'class' || view === 'matrix' || view === 'stuck') {
+                const matrix = root?.querySelector<HTMLElement>('.cabt-matrixwrap');
+                studentOrigin = { view, opener: { ...node.dataset }, scrollTop: root?.querySelector('.cabt-content')?.scrollTop ?? 0,
+                    matrixLeft: matrix?.scrollLeft ?? 0, matrixTop: matrix?.scrollTop ?? 0 };
+            }
+            await openStudent(id, node.dataset.track as AccountTrack | undefined, node.dataset.mission, node.dataset.group);
+            return;
+        }
+        case 'student-back': returnToRegister(); return;
+        case 'group-toggle': {
+            const key = node.dataset.group!;
+            groupOpen.set(key, node.getAttribute('aria-expanded') !== 'true');
+            render();
+            focusChapter(key);
+            return;
+        }
         case 'matrix-track': matrixTrack = node.dataset.track as AccountTrack; render(); return;
         case 'stuck-track': stuckTrack = node.dataset.track as AccountTrack; await loadStuck(); return;
         case 'stuck-quest': {
@@ -963,17 +1125,47 @@ async function handleAction(node: HTMLElement): Promise<void> {
             const panel = root;
             const scope = scopeRevision;
             const request = ++stuckRequest;
-            await guard(async () => {
-                const result = await teacherApi.failures(stuckTrack, questId);
-                if (panel === root && scope === scopeRevision && request === stuckRequest && view === 'stuck') {
-                    stuckDetail = { questId, ...result };
-                    render();
-                }
-            });
+            const selected: StuckDetail = { questId };
+            stuckDetail = selected;
+            render();
+            const heading = root?.querySelector<HTMLElement>('[data-stuck-heading]');
+            heading?.focus({ preventScroll: true });
+            heading?.scrollIntoView({ block: 'nearest' });
+            try {
+                selected.data = await teacherApi.failures(stuckTrack, questId, filter.classId);
+            } catch (error) {
+                selected.error = (error as Error).message || 'Ошибка загрузки';
+            }
+            if (panel === root && scope === scopeRevision && request === stuckRequest && view === 'stuck') {
+                const focused = heading === document.activeElement;
+                render();
+                if (focused) root?.querySelector<HTMLElement>('[data-stuck-heading]')?.focus({ preventScroll: true });
+            }
             return;
         }
-        case 'student-track': studentTrack = node.dataset.track as AccountTrack; mission = null; missionAttempts = null; render(); return;
-        case 'mission': await openMission(node.dataset.track as AccountTrack, node.dataset.mission!); return;
+        case 'student-track':
+            studentTrack = node.dataset.track as AccountTrack;
+            mission = null;
+            render();
+            root?.querySelector<HTMLElement>('[data-act="student-track"][aria-selected="true"]')?.focus({ preventScroll: true });
+            return;
+        case 'mission': {
+            const track = node.dataset.track as AccountTrack;
+            const id = node.dataset.mission!;
+            const quest = questsFor(track).find(item => item.id === id);
+            if (quest) groupOpen.set(`${track}:${quest.groupId}`, true);
+            await openMission(track, id, node.hasAttribute('data-inspect-failure'));
+            return;
+        }
+        case 'retry-attempts': {
+            if (!mission?.error) return;
+            delete mission.error;
+            const list = root?.querySelector<HTMLElement>('[data-attempt-list]');
+            if (list) list.innerHTML = renderAttempts(mission);
+            root?.querySelector<HTMLElement>('[data-mission-review] h4')?.focus({ preventScroll: true });
+            await loadMissionAttempts(mission);
+            return;
+        }
         case 'metrics-days': metricsDays = Number(node.dataset.days); await loadMetrics(); return;
         case 'add-open': modal = { kind: 'add', mode: 'list' }; render(); return;
         case 'add-mode': if (modal?.kind === 'add') { modal = { kind: 'add', mode: node.dataset.mode as 'list' | 'one' }; render(); } return;
@@ -1207,7 +1399,13 @@ function onClick(event: Event): void {
 function onChange(event: Event): void {
     const node = event.target as HTMLElement;
     if (node instanceof HTMLSelectElement && node.dataset.act === 'admin-scope') {
-        void switchOrganization(node.value);
+        if (view === 'admin') {
+            rememberDirectory('admin-scope', node.value);
+            void switchOrganization(node.value, 'class');
+        } else {
+            directoryOrigin = null;
+            void switchOrganization(node.value);
+        }
         return;
     }
     if (node instanceof HTMLInputElement && node.dataset.act) { void handleAction(node); return; }
@@ -1268,6 +1466,10 @@ function onSubmit(event: Event): void {
 }
 
 export function closeTeacherPanel(): void {
+    directoryOrigin = null;
+    studentOrigin = null;
+    pendingStudent = null;
+    mission = null;
     stopWatchingAccount?.();
     stopWatchingAccount = null;
     release?.();
@@ -1309,10 +1511,6 @@ export async function openTeacherPanel(): Promise<void> {
     orgSearch = '';
     orgAccess = 'all';
     scopeRevision++;
-    const panel = root;
-    if (isAdmin()) void guard(async () => {
-        const orgs = await adminApi.orgs();
-        if (root === panel) { adminOrgs = orgs; render(); }
-    });
+    if (isAdmin()) void loadAdminOrgs();
     await loadClass();
 }

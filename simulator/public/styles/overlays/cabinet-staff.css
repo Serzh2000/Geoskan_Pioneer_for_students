@@ -6,7 +6,10 @@
 .cabt-roster-tools { display: grid; grid-template-columns: minmax(160px, 2fr) repeat(2, minmax(138px, 1fr)); gap: 12px; align-items: end; }
 .cabt-roster-tools .cabt-search { max-width: none; align-self: stretch; }
 .cabt-roster-tools .cab-input { width: 100%; min-width: 0; height: 40px; box-sizing: border-box; }
+.cabt-roster-tools .cab-picked-field > select.cab-input { height: 100%; }
+.cabt-roster-tools .cab-picked-field > [data-cab-picked] { min-height: 40px; }
 .cabt-roster-tools .cab-field { min-width: 0; }
+.cabt-roster-tools .cab-field:has(.cab-picked-field) { align-self: stretch; grid-template-rows: auto 1fr; }
 .cabt-roster-tools .cab-field > span { font-size: 13px; font-weight: 550; }
 .cabt-register-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 14px; margin: 14px 0 9px; color: var(--text-muted); font-size: 13px; font-variant-numeric: tabular-nums; }
 .cabt-sort-by { margin-left: auto; display: flex; align-items: center; gap: 6px; }
@@ -41,6 +44,50 @@
 .cabt-student__main { grid-column: 1; grid-row: 1; }
 .cabt-student__side { grid-column: 2; grid-row: 1; }
 .cabt-student__main .cab-seg, .cabt-toolbar .cab-seg { flex-wrap: wrap; }
+.cabt-student__head { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 12px; }
+.cabt-student-back { grid-column: 1 / -1; justify-self: start; display: inline-flex; align-items: center; gap: 6px; min-height: 34px; }
+.cabt-student-back svg { width: 16px; height: 16px; }
+.cabt-profile { border-block: 1px solid var(--border-color); }
+.cabt-profile > summary, .cabt-mark-details > summary, .cabt-earlier > summary { padding: 10px 2px; cursor: pointer; font-size: 14px; font-weight: 600; color: var(--text-strong); }
+.cabt-profile[open] .cab-block { margin: 0 0 8px; padding-inline: 6px; border: 0; background: transparent; box-shadow: none; }
+.cabt-all-awards > summary { cursor: pointer; padding: 5px 0; color: var(--text-muted); font-size: 13px; }
+.cabt-awards .cab-rank--compact { display: flex; align-items: center; gap: 10px; }
+.cabt-awards .cab-rank--compact > svg { flex: none; }
+.cabt-student .cabt-shero { gap: 10px; padding: 13px 15px; }
+.cabt-student .cabt-shero__chips { gap: 4px 10px; }
+.cabt-student .cabt-shero__chips li { padding: 0; border: 0; }
+.cabt-student .cabt-shero__chips b { font-size: 14px; }
+.cabt-student .cabt-sgroup { padding: 10px 13px; border-radius: 8px; }
+.cabt-student .cabt-sgroup .cab-group__badge { width: 30px; height: 30px; border-radius: 6px; }
+.cabt-student .cabt-sgroup .cab-group__badge svg { width: 17px; height: 17px; }
+.cabt-student .cabt-sgroup__bulk { margin: 0; padding-top: 6px; border-top: 1px solid var(--border-color); }
+.cabt-student .cabt-review { min-width: 0; border-color: var(--border-strong); border-radius: 9px; padding: 16px; gap: 14px; }
+.cabt-review > header { align-items: start; }
+.cabt-review-path { margin: 0 0 3px; color: var(--text-muted); font-size: 12px; }
+.cabt-student .cabt-review h4 { font-size: 18px; line-height: 1.3; }
+.cabt-review h5 { margin: 0 0 6px; font-size: 14px; }
+.cabt-review-history, .cabt-review .cab-attempts, .cabt-attempt { min-width: 0; }
+.cabt-review .cab-attempts { gap: 0; }
+.cabt-attempt, .cabt-mark-details { border-top: 1px solid var(--border-color); }
+.cabt-attempt { padding: 10px 0; }
+.cabt-attempt .cab-attempts__row { justify-content: space-between; }
+.cabt-attempt-result { font-size: 13px; }
+.cabt-attempt-result.is-failed { color: var(--cab-bad); }
+.cabt-attempt-result.is-ok { color: var(--cab-ok); }
+.cabt-attempt time { font-size: 12px; font-variant-numeric: tabular-nums; }
+.cabt-attempt-issues { margin: 6px 0 0; padding-inline-start: 18px; font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; }
+.cabt-attempt-code > summary { padding-block: 4px; }
+.cabt-attempt-code .cab-code-pre { margin-top: 4px; border-radius: 5px; }
+.cabt-attempt-error p { margin: 0 0 6px; overflow-wrap: anywhere; }
+.cabt-mark-details .cab-form { padding-block: 4px; }
+@container staff (max-width: 520px) {
+    .cabt-student__head { grid-template-columns: minmax(0, 1fr); }
+    .cabt-student__head > .cab-chip { justify-self: start; }
+    .cabt-student .cabt-review { padding: 12px; }
+    .cabt-student .cabt-sgroup__toggle { grid-template-columns: auto minmax(0, 1fr) auto; }
+    .cabt-student .cabt-sgroup__toggle .cab-group__meter { display: none; }
+    .cabt-student .cabt-tiles { grid-template-columns: minmax(0, 1fr); }
+}
 .cabo-identity { grid-column: 1 / -1; display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 8px 16px; padding-bottom: 12px; border-bottom: 1px solid var(--border-color); }
 .cabo-identity > p { margin: 0; order: -1; }
 .cabo-manage summary { color: var(--text-muted); cursor: pointer; padding: 5px 0; font-size: 13px; }
@@ -73,7 +120,17 @@
 .cabo-org-blocked { font-size: 13px; color: var(--cab-bad); font-weight: 600; }
 .cabo-org-members { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 8px; font-size: 14px; line-height: 1.5; }
 .cabo-org-members span { white-space: nowrap; }
-.cabo-org-members span + span::before { content: "·"; color: var(--text-muted); margin-right: 8px; }
+.cabo-org-members .cabo-org-team + span::before { content: "·"; color: var(--text-muted); margin-right: 8px; }
+.cabo-org-team {
+    border: 0; border-radius: 4px; background: transparent; color: var(--text-color); font: inherit;
+    min-height: 40px; padding: 3px 0; text-decoration: underline; text-underline-offset: 4px;
+    text-decoration-color: var(--border-color); cursor: pointer;
+}
+.cabo-org-team:hover, .cabo-org-team:focus-visible { text-decoration-color: currentColor; }
+.cabo-context { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 14px; overflow-wrap: anywhere; }
+.cabo-context .cab-link { padding: 3px 0; }
+.cabo-scope-name { font-size: 14px; font-weight: 600; color: var(--text-muted); }
+#cabo-team-h { width: fit-content; scroll-margin-top: 12px; }
 .cabo-org-members b { font-weight: 650; color: var(--text-strong); }
 .cabo-org-recent time { display: block; color: var(--text-color); }
 .cabo-org-journal, .cabo-org-menu summary {
