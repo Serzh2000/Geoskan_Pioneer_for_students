@@ -1,5 +1,46 @@
 /* The register follows the space left by the cabinet navigation, including on tablets. */
 .cabt-content { container: staff / inline-size; }
+.cabt-journal { min-width: 0; }
+.cabt-journal-tools { display: flex; gap: 12px 20px; align-items: end; flex-wrap: wrap; }
+.cabt-journal-tools .cab-field, .cabt-journal-tools .cabt-search { min-width: 0; max-width: 100%; }
+.cabt-journal-tools > label { flex: 0 1 240px; }
+.cabt-journal-tools .cabt-search { flex: 1 1 180px; max-width: 370px; }
+.cabt-journal-tools .cabt-search:has(button) { align-items: end; }
+.cabt-journal-tools .cab-seg { flex-wrap: wrap; }
+.cabt-journal-tools .cab-input { min-height: 40px; }
+.cabt-journal-layout { display: grid; margin-top: 20px; align-items: start; gap: 20px clamp(18px, 1.5vw, 50px); }
+.cabt-journal-sheet { min-width: 0; }
+.cabt-journal-key { display: flex; justify-content: space-between; flex-wrap: wrap; align-items: baseline; gap: 6px 14px; margin: 0 0 10px; font-size: 14px; color: var(--text-muted); }
+.cabt-journal-key .cabt-legend { flex-wrap: wrap; gap: 4px 12px; margin: 0; }
+.cabt-journal-key .cabt-legend span { display: inline-flex; align-items: center; gap: 4px; }
+.cabt-journal-key .cabt-key { margin: 0; }
+.cabt-journal .cabt-matrixwrap { max-height: 70vh; overflow: auto; overscroll-behavior: contain; }
+.cabt-journal .cabt-gm { min-width: calc(var(--chapters) * 98px + 160px); }
+.cabt-journal .cabt-gm thead th { position: sticky; top: 0; z-index: 3; }
+.cabt-journal .cabt-gm thead th:first-child { z-index: 4; }
+.cabt-journal .cabt-g-name { white-space: normal; overflow-wrap: anywhere; }
+.cabt-journal .cabt-g-label { display: block; font-size: clamp(13px, .57vw, 19px); min-height: 0; margin-bottom: 4px; }
+.cabt-journal .cabt-g-total { font-size: 12px; }
+.cabt-journal .cabt-g-cell { height: clamp(40px, 2.3vw, 64px); }
+.cabt-journal .cabt-g-cell button { display: flex; align-items: center; justify-content: center; gap: 5px; }
+.cabt-journal .cabt-g-cell svg { width: 15px; height: 15px; }
+.cabt-journal .cabt-g-cell.is-stuck svg { color: var(--cab-bad); }
+.cabt-journal-help { border-top: 2px solid var(--border-strong); padding-top: 10px; }
+.cabt-journal-help h4 { font-size: 18px; margin: 0; }
+.cabt-journal-help ul { list-style: none; padding: 0; margin: 8px 0 0; }
+.cabt-journal-help button { display: grid; gap: 4px; width: 100%; border: 0; border-bottom: 1px solid var(--border-color); background: transparent; text-align: left; font: inherit; color: var(--text-color); padding: 12px 4px; cursor: pointer; }
+.cabt-journal-help button:hover { background: var(--panel-bg-strong); }
+.cabt-journal-help small { color: var(--text-muted); }
+@container staff (min-width: 1460px) {
+    .cabt-journal-layout:has(.cabt-journal-help) { grid-template-columns: minmax(0,1fr) clamp(240px, 13%, 360px); }
+    .cabt-journal .cabt-g-name { width: clamp(180px, 9vw, 320px); font-size: clamp(14px, .6vw, 19px); }
+    .cabt-journal .cabt-g-cell button b { font-size: clamp(14px, .63vw, 20px); }
+}
+@container staff (max-width: 580px) {
+    .cabt-journal-tools { display: grid; grid-template-columns: minmax(0, 1fr); }
+    .cabt-journal-tools .cabt-search { max-width: 100%; }
+    .cabt-journal .cabt-matrixwrap { max-height: 60vh; }
+}
 .cabt-pagehead { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px 18px; margin: 0 0 20px; }
 .cabt-pagehead h3, .cabt-student__who h3 { margin: 0; color: var(--text-strong); font-size: 26px; line-height: 1.2; font-weight: 650; }
 .cabt-pagehead .cab-btn svg { flex: none; }
@@ -40,10 +81,30 @@
 .cabt-reports h4 { margin-top: 12px; }
 .cabt-shero { border: 1px solid var(--border-color); border-radius: 10px; background: var(--panel-bg); }
 .cabt-track-progress { width: 100%; max-width: 360px; height: 6px; margin: 6px 0; accent-color: var(--accent-color-strong); }
-.cabt-student__grid { grid-template-columns: minmax(0, 1fr) minmax(220px, 29%); }
-.cabt-student__main { grid-column: 1; grid-row: 1; }
-.cabt-student__side { grid-column: 2; grid-row: 1; }
-.cabt-student__main .cab-seg, .cabt-toolbar .cab-seg { flex-wrap: wrap; }
+.cabt-student-nav, .cabt-student__main .cab-seg, .cabt-toolbar .cab-seg { flex-wrap: wrap; }
+.cabt-student-nav { justify-self: start; min-width: 0; }
+.cabt-student-section[hidden] { display: none; }
+.cabt-student-settings { max-width: 640px; width: 100%; overflow-wrap: anywhere; }
+.cabt-student-history { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); align-items: start; }
+.cabt-student-history h4 { margin: 8px 0 0; font-size: 15px; color: var(--text-strong); }
+.cabt-student-recent { margin: 0; padding: 0; list-style: none; }
+.cabt-student-recent li { display: grid; gap: 4px; padding-block: 8px; border-bottom: 1px solid var(--border-color); font-size: 13px; overflow-wrap: anywhere; }
+.cabt-student-recent button { justify-self: start; text-align: left; }
+.cabt-student__who p, .cabt-study-focus p { overflow-wrap: anywhere; }
+.cabt-study-focus { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 16px; padding: 12px 16px; border: 1px solid var(--border-color); border-radius: 8px; }
+.cabt-study-focus.is-stuck { border-color: color-mix(in srgb, var(--cab-bad) 48%, var(--border-color)); }
+.cabt-study-focus strong { font-size: 15px; color: var(--text-strong); }
+.cabt-study-focus p { margin: 4px 0 0; }
+.cabt-study-empty { margin: 0; color: var(--text-muted); }
+.cabt-study-next { text-align: left; overflow-wrap: anywhere; min-height: 36px; }
+.cabt-chapters-title { margin: 8px 0 0; font-size: 16px; color: var(--text-strong); }
+.cabt-student .cabt-tiles { grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); }
+.cabt-student .cabt-sgroup__toggle { min-height: 40px; }
+.cabt-student .cab-group__titles strong { font-size: 15px; overflow-wrap: anywhere; }
+.cabt-chapter-actions > summary { width: fit-content; padding-block: 4px; cursor: pointer; color: var(--text-muted); font-size: 13px; }
+.cabt-profile + .cabt-profile { border-top: 0; }
+.cabt-profile-actions .cab-block { display: flex; flex-wrap: wrap; gap: 8px; }
+.cabt-profile-actions .cab-block p { flex: 0 0 100%; margin: 0; }
 .cabt-student__head { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 12px; }
 .cabt-student-back { grid-column: 1 / -1; justify-self: start; display: inline-flex; align-items: center; gap: 6px; min-height: 34px; }
 .cabt-student-back svg { width: 16px; height: 16px; }
@@ -54,9 +115,6 @@
 .cabt-awards .cab-rank--compact { display: flex; align-items: center; gap: 10px; }
 .cabt-awards .cab-rank--compact > svg { flex: none; }
 .cabt-student .cabt-shero { gap: 10px; padding: 13px 15px; }
-.cabt-student .cabt-shero__chips { gap: 4px 10px; }
-.cabt-student .cabt-shero__chips li { padding: 0; border: 0; }
-.cabt-student .cabt-shero__chips b { font-size: 14px; }
 .cabt-student .cabt-sgroup { padding: 10px 13px; border-radius: 8px; }
 .cabt-student .cabt-sgroup .cab-group__badge { width: 30px; height: 30px; border-radius: 6px; }
 .cabt-student .cabt-sgroup .cab-group__badge svg { width: 17px; height: 17px; }
@@ -88,12 +146,59 @@
     .cabt-student .cabt-sgroup__toggle .cab-group__meter { display: none; }
     .cabt-student .cabt-tiles { grid-template-columns: minmax(0, 1fr); }
 }
-.cabo-identity { grid-column: 1 / -1; display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 8px 16px; padding-bottom: 12px; border-bottom: 1px solid var(--border-color); }
-.cabo-identity > p { margin: 0; order: -1; }
-.cabo-manage summary { color: var(--text-muted); cursor: pointer; padding: 5px 0; font-size: 13px; }
-.cabo-manage summary:hover { color: var(--text-strong); }
-.cabo-manage summary:focus-visible { outline: 2px solid var(--accent-color); outline-offset: 2px; }
-.cabo-manage > div { display: grid; justify-items: start; gap: 5px; margin-top: 4px; }
+.cabo-workspace { width: 100%; min-width: 0; }
+.cabo-heading { align-items: start; overflow-wrap: anywhere; }
+.cabo-heading p { margin: 6px 0 0; }
+.cabo-heading .cabo-manage { width: max-content; max-width: 100%; }
+.cabo-heading .cabo-rename { display: grid; gap: 8px; width: min(280px, 100%); padding-bottom: 8px; }
+.cabo-heading .cabo-rename .cab-btn { justify-self: start; }
+.cabo-lesson { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px 24px; padding: 16px 20px; border-block: 1px solid var(--border-color); background: var(--panel-bg-strong); }
+.cabo-lesson h3 { margin: 0; font-size: 17px; color: var(--text-strong); }
+.cabo-lesson p { margin: 4px 0 0; }
+.cabo-lesson__actions { display: flex; align-items: end; flex-wrap: wrap; gap: 8px; min-width: 0; }
+.cabo-lesson__actions label { width: clamp(160px, 24vw, 320px); max-width: 100%; }
+.cabo-lesson__actions .cab-input { width: 100%; min-width: 0; min-height: 40px; }
+.cabo-lesson__actions .cab-btn { min-height: 40px; }
+.cabo-workspace__columns { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); align-items: start; margin-top: 24px; }
+.cabo-workspace .cabo-section { display: grid; align-content: start; gap: 12px; overflow-wrap: anywhere; }
+.cabo-workspace .cabo-section h3 { font-size: 19px; }
+.cabo-student-invites { padding-inline-end: clamp(16px, 3vw, 48px); }
+.cabo-team-section { padding-inline-start: clamp(16px, 3vw, 48px); border-inline-start: 1px solid var(--border-color); }
+.cabo-workspace .cabo-invites { gap: 0; }
+.cabo-workspace .cabo-invite { padding: 12px 0; border: 0; border-top: 1px solid var(--border-color); border-radius: 0; background: transparent; }
+.cabo-workspace .cabo-invite__meta .cab-muted { flex-basis: 140px; }
+.cabo-workspace .cabo-invite__meta .cab-link { border-color: transparent; padding-inline: 4px; }
+.cabo-workspace .cabo-invite__link .cab-btn { flex-shrink: 0; min-height: 40px; }
+.cabo-disclosure > summary { width: fit-content; min-height: 40px; padding: 10px 4px; box-sizing: border-box; cursor: pointer; color: var(--text-muted); font-size: 14px; }
+.cabo-disclosure > summary:hover { color: var(--text-strong); }
+.cabo-disclosure > summary:focus-visible { outline: 2px solid var(--accent-color); outline-offset: 2px; }
+.cabo-invite-create > summary { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border: 1px solid var(--border-color); border-radius: 8px; color: var(--accent-color-strong); }
+.cabo-invite-create > summary::-webkit-details-marker { display: none; }
+.cabo-invite-create > summary svg { flex: none; width: 16px; height: 16px; }
+.cabo-invite-create[open] > summary { margin-bottom: 12px; }
+.cabo-workspace .cabo-invite-form { max-width: 520px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); }
+.cabo-invite-form > p, .cabo-invite-form > button { grid-column: 1 / -1; }
+.cabo-invite-form > button { justify-self: start; }
+.cabo-invite-history ul { gap: 8px; }
+.cabo-workspace .cabo-teacher { border: 0; border-top: 1px solid var(--border-color); border-radius: 0; padding: 10px 0; }
+.cabo-workspace .cabo-teacher__who { flex-basis: 120px; }
+.cabo-workspace .cabo-team { gap: 0; }
+.cabo-teacher-actions > div { display: flex; flex-wrap: wrap; gap: 4px; }
+.cabo-teacher-actions[open] { flex-basis: 100%; }
+.cabo-colleague-invites { border-top: 1px solid var(--border-color); padding-top: 12px; display: grid; gap: 12px; }
+@container staff (max-width: 820px) {
+    .cabo-workspace__columns { grid-template-columns: minmax(0, 1fr); gap: 24px; }
+    .cabo-student-invites { padding-inline-end: 0; }
+    .cabo-team-section { padding: 20px 0 0; border-inline-start: 0; border-top: 1px solid var(--border-color); }
+}
+@container staff (max-width: 440px) {
+    .cabo-lesson { padding: 12px; }
+    .cabo-lesson__actions { width: 100%; }
+    .cabo-lesson__actions label { width: 100%; }
+    .cabo-lesson__actions .cab-btn { flex: 1 auto; justify-content: center; }
+    .cabo-workspace .cabo-invite__link { flex-wrap: wrap; }
+    .cabo-workspace .cabo-invite__link .cab-input { flex-basis: 100%; }
+}
 .cabo-directory .cabt-roster-tools { grid-template-columns: minmax(140px, 2fr) minmax(140px, 1fr); }
 .cabo-org-list {
     list-style: none;
@@ -148,14 +253,9 @@
 .cabo-org-menu > div { display: flex; flex-wrap: wrap; gap: 8px; border-top: 1px solid var(--border-color); padding-top: 12px; }
 .cabo-org-menu .cab-danger { color: var(--cab-bad); }
 .cabo-org-identity { grid-row: 1; grid-column: 1; }
-.cabo .cabo-section { border-radius: 10px; }
-.cabo .cabo-teacher { border: 0; border-top: 1px solid var(--border-color); border-radius: 0; padding: 10px 0; }
 .cabt-content .cabt-pulse { margin-top: 18px; }
 
 @container staff (max-width: 820px) {
-    .cabt-student__grid, .cabt-content .cabo { grid-template-columns: 1fr; }
-    .cabt-student__main, .cabt-student__side { grid-column: auto; grid-row: auto; }
-    .cabt-student__main { order: -1; }
 }
 @container staff (max-width: 650px) {
     .cabo-org-row {

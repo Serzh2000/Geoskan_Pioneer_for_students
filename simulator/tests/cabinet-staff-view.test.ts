@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, jest, test } from '@jest/globals';
 // @ts-expect-error The project uses jsdom in its browser-facing tests without @types/jsdom.
 import { JSDOM } from 'jsdom';
-import { adminApi, getAdminOrg, login, logout, orgApi, setAdminOrg, teacherApi, type AdminOrg, type AttemptRecord, type Overview, type OverviewStudent } from '../public/modules/learning/account.js';
+import { adminApi, getAdminOrg, login, logout, orgApi, setAdminOrg, teacherApi, type AdminOrg, type AttemptRecord, type OrgInvite, type Overview, type OverviewStudent } from '../public/modules/learning/account.js';
 import { closeTeacherPanel, openTeacherPanel } from '../public/modules/learning/teacher-panel.js';
 
 const classId = 'flight';
@@ -96,6 +96,76 @@ test('ячейка непроблемной главы раскрывает то
 
 const needsHelp = { ...boris, stuck: { track: 'blocks' as const, questId: 'bk-altitude', fails: 3, lastAt: 1 } };
 const failed: AttemptRecord = { at: 100000, track: 'blocks', questId: 'bk-altitude', solved: false, titles: ['Высота ниже задания', 'Посадка не выполнена', 'Нет завершения'], code: '<пример>' };
+
+test('панель помощи журнала учитывает курс, класс и поиск и возвращает к той же попытке', async () => {
+    await open('teacher', { ...ov, students: [anna, needsHelp, vera] });
+    mockStudent(needsHelp);
+    const attempts = jest.spyOn(teacherApi, 'studentAttempts').mockResolvedValue([failed]);
+    const source = '[data-act="matrix-help"][data-id="boris"]';
+    by('[data-view="matrix"]').click();
+    by('[data-act="matrix-track"][data-track="lua"]').click();
+    expect(by(source)).toBeNull();
+    by('[data-act="matrix-track"][data-track="blocks"]').click();
+    change('[data-filter="classId"]', 'none');
+    expect(by(source)).toBeNull();
+    change('[data-filter="classId"]', classId);
+    change('[data-filter="search"]', 'anna', 'input');
+    expect(by(source)).toBeNull();
+    change('[data-filter="search"]', 'boris', 'input');
+    expect(by(source).textContent).toContain('3 попытки подряд');
+    by(source).click();
+    await tick();
+    expect(attempts).toHaveBeenCalledWith('boris', 'blocks', 'bk-altitude');
+    by('[data-act="student-back"]').click();
+    expect(by<HTMLInputElement>('[data-filter="search"]').value).toBe('boris');
+    expect(document.activeElement).toBe(by(source));
+});
+
+test('новая карточка объясняет пустой прогресс и отделяет доступ от миссий', async () => {
+    await open('teacher');
+    mockStudent(anna);
+    by('[data-act="open-student"][data-id="anna"]').click();
+    await tick();
+    expect(by('#cabt-student-study').hidden).toBe(false);
+    expect(by('.cabt-study-empty').textContent).toContain('ещё не отправлял решения');
+    expect(by('.cabt-study-next').textContent).toContain('Первая миссия');
+    expect(by('#cabt-student-history').hidden).toBe(true);
+    expect(by('#cabt-student-account').hidden).toBe(true);
+    const account = by('[data-act="student-section"][data-section="account"]');
+    account.click();
+    expect(account.getAttribute('aria-pressed')).toBe('true');
+    expect(by('#cabt-student-study').hidden).toBe(true);
+    expect(by('#cabt-student-account').hidden).toBe(false);
+    expect(by<HTMLDetailsElement>('[data-student-settings]').open).toBe(true);
+    expect(by('[data-act="delete-student"]').closest('details')?.open).toBe(false);
+});
+
+test('карточка открывает недавнюю проверку правильного языка и сохраняет черновик при смене раздела', async () => {
+    await open('teacher');
+    mockStudent(anna);
+    const cabinet = await teacherApi.studentActivity(anna.id);
+    cabinet.recent.push(failed);
+    cabinet.stats.attempts = 1;
+    const attempts = jest.spyOn(teacherApi, 'studentAttempts').mockResolvedValue([failed]);
+    by('[data-act="open-student"][data-id="anna"]').click();
+    await tick();
+    expect(by('.cabt-study-focus').textContent).toContain('Последняя проверка');
+    expect(by('[data-act="student-track"][data-track="blocks"]').getAttribute('aria-selected')).toBe('true');
+    by('[data-act="student-track"][data-track="lua"]').click();
+    by('[data-act="student-section"][data-section="history"]').click();
+    by('.cabt-student-recent button').click();
+    await tick();
+    expect(attempts).toHaveBeenCalledWith('anna', 'blocks', failed.questId);
+    expect(by('#cabt-student-study').hidden).toBe(false);
+    expect(by('[data-act="student-track"][data-track="blocks"]').getAttribute('aria-selected')).toBe('true');
+    by<HTMLDetailsElement>('.cabt-mark-details').open = true;
+    const draft = by<HTMLTextAreaElement>('[data-form="mark"] textarea');
+    draft.value = 'Разобрать высоту';
+    by('[data-act="student-section"][data-section="account"]').click();
+    by('[data-act="student-section"][data-section="study"]').click();
+    expect(by('[data-form="mark"] textarea')).toBe(draft);
+    expect(draft.value).toBe('Разобрать высоту');
+});
 
 test('проблемная ячейка ведёт к коду попытки; ошибка и повтор не сбрасывают комментарий и раскрывают всю историю', async () => {
     await open('teacher', { ...ov, students: [needsHelp] });
@@ -270,6 +340,53 @@ test('администратор возвращается к найденной 
     expect(by('.cabt-content').scrollTop).toBe(70);
     expect(by<HTMLInputElement>('[data-filter="org-search"]').value).toBe(' константин   полет ');
     expect(by<HTMLSelectElement>('[data-filter="org-access"]').value).toBe('blocked');
+});
+
+test('учитель открывает журнал выбранного класса и видит рабочие ссылки перед историей', async () => {
+    const active: OrgInvite = { id: 'active', token: 'join-code', kind: 'student', createdAt: 1,
+        expiresAt: Date.UTC(2027, 0, 1), maxUses: 20, uses: 3, state: 'ok', createdBy: 'Преподаватель' };
+    jest.spyOn(orgApi, 'get').mockResolvedValue({
+        org: { ...orgs[0], canManageTeam: false, ownerId: 'other' }, teachers: [],
+        invites: [{ ...active, id: 'past', state: 'revoked' }, active, { ...active, id: 'colleague', kind: 'teacher' }],
+        counts: { teachers: 1, students: 3 }
+    });
+    await open('teacher');
+    change('[data-filter="search"]', 'vera', 'input');
+    by('[data-view="org"]').click();
+    await tick();
+    expect(by<HTMLInputElement>('.cabo-invite__link input').value).toBe('https://school.example/?join=join-code');
+    expect(by('[data-act="invite-copy"]').dataset.id).toBe('active');
+    expect(document.querySelectorAll('[data-act="invite-copy"]')).toHaveLength(1);
+    expect(by<HTMLDetailsElement>('.cabo-invite-history').open).toBe(false);
+    expect(by<HTMLDetailsElement>('.cabo-invite-create').open).toBe(false);
+    expect(by('[data-form="invite-create"][data-kind="teacher"]')).toBeNull();
+    expect(by('[data-form="org-rename"]')).toBeNull();
+    change('[data-org-class]', classId);
+    by('[data-act="org-class"][data-destination="matrix"]').click();
+    expect(by('[data-view="matrix"]').getAttribute('aria-selected')).toBe('true');
+    expect(by<HTMLSelectElement>('[data-filter="classId"]').value).toBe(classId);
+    expect(by<HTMLInputElement>('[data-filter="search"]').value).toBe('');
+});
+
+test('владелец создаёт ссылку с настройками и сразу переходит к её копированию', async () => {
+    jest.spyOn(orgApi, 'get').mockResolvedValue({
+        org: { ...orgs[0], canManageTeam: true, ownerId: 'me' }, teachers: [], invites: [],
+        counts: { teachers: 1, students: 3 }
+    });
+    const invite: OrgInvite = { id: 'new', token: 'new-code', kind: 'teacher', createdAt: 1,
+        expiresAt: Date.UTC(2027, 0, 1), maxUses: 2, uses: 0, state: 'ok', createdBy: 'Преподаватель' };
+    const create = jest.spyOn(orgApi, 'createInvite').mockResolvedValue(invite);
+    await open('teacher');
+    by('[data-view="org"]').click();
+    await tick();
+    const form = '[data-form="invite-create"][data-kind="teacher"]';
+    by<HTMLDetailsElement>('.cabo-colleague-invites .cabo-invite-create').open = true;
+    change(`${form} [name="days"]`, '7');
+    change(`${form} [name="maxUses"]`, '2', 'input');
+    by(`${form} button[type="submit"]`).click();
+    await tick();
+    expect(create).toHaveBeenCalledWith('teacher', { days: 7, maxUses: 2 });
+    expect(document.activeElement).toBe(by('[data-act="invite-copy"][data-id="new"]'));
 });
 
 test('выбранная организация, общий журнал и место создания аккаунтов согласованы с областью сервера', async () => {

@@ -423,8 +423,7 @@ async function check(page, width, theme) {
     await page.locator('.cabt-name[data-id="pupil"]').click();
     await page.locator('.cabt-student__who').waitFor();
     await fits('.cabt-student__who');
-    const settings = page.locator('[data-student-settings] > summary');
-    if (await settings.count()) await settings.press('Enter');
+    await page.locator('[data-act="student-section"][data-section="account"]').press('Enter');
     await fits('[data-form="account"]');
     await capture('teacher-student');
     if (width === 390 && process.env.CABINET_SCREENSHOT) await page.screenshot({ path: process.env.CABINET_SCREENSHOT });

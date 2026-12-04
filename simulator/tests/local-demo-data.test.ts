@@ -2,9 +2,11 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { jest } from '@jest/globals';
+import express from 'express';
+import request from 'supertest';
 import { questGroups } from '../public/modules/learning/quests.js';
 import { buildTrackQuests } from '../public/modules/learning/tracks.js';
-import { AccountStore, buildOverview } from '../server/accounts.js';
+import { AccountStore, buildOverview, registerAccountRoutes } from '../server/accounts.js';
 import { AttemptLog } from '../server/attempts.js';
 import { seedLocalDemo } from '../server/local-demo-data.js';
 
@@ -60,6 +62,23 @@ test('демоданные сохраняются на диск, доступн�
         const reply = store.messaging.inbox(ledStudent).threads[0];
         expect(reply.unread).toBe(1);
         expect(store.messaging.detail(reply.id, ledStudent).messages).toHaveLength(2);
+
+        const app = express();
+        app.use(express.json());
+        registerAccountRoutes(app, store, attempts, undefined, undefined, 'demo');
+        const studentSession = request.agent(app);
+        const signedIn = await studentSession.post('/api/auth/login').send({
+            login: 'demo.student02', password: 'Pioneer-demo-2026'
+        }).expect(200);
+        expect(signedIn.body.user).toMatchObject({ id: ledStudent.id, role: 'student' });
+        const cabinet = await studentSession.get('/api/me/cabinet').expect(200);
+        expect(cabinet.body.org.name).toBe('Кружок «Орбита»');
+        const history = await studentSession.get('/api/me/attempts?track=lua&questId=academy-011').expect(200);
+        expect(history.body.attempts).toHaveLength(4);
+        expect(history.body.attempts[0].code).toContain('leds:set');
+        const messages = await studentSession.get(`/api/messages/threads/${reply.id}`).expect(200);
+        expect(messages.body.messages).toHaveLength(2);
+        expect(messages.body.messages[1].text).toContain('Нумерация начинается с нуля');
 
         const student = store.studentsOf(teacher.orgId)[0];
         await store.updateUser(student, { note: 'Новая заметка', classId: null });

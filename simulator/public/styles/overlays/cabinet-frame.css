@@ -127,6 +127,11 @@
     scroll-padding-block: 20px;
 }
 .cab-frame-main > * { min-width: 0; }
+@media (min-width: 1051px) {
+    .cab-frame .cabt-content:is([data-cab-current="matrix"], [data-cab-current="org"], [data-cab-current="student"]) {
+        padding-inline: clamp(28px, 1.8vw, 68px);
+    }
+}
 .cab-frame .cab-btn--primary { background: var(--accent-color); border-color: transparent; color: #21180f; }
 .cab-frame .cab-btn--primary:hover { background: color-mix(in srgb, var(--accent-color) 86%, white); }
 .cab-frame :focus-visible { outline: 2px solid var(--accent-color-strong); outline-offset: 2px; }

@@ -9,7 +9,7 @@ const localDemoDirectory = fileURLToPath(new URL('../data/local-demo/', import.m
 async function runDemo() {
     const { startServer } = await import('../dist/server.js');
     const server = await startServer({ host, port, serveStaticUi: true, localDemoDirectory });
-    console.log(`Учитель: ${server.url}/?demo=teacher\nАдминистратор: ${server.url}/?demo=admin`);
+    console.log(`Ученик: ${server.url}/?demo=student\nУчитель: ${server.url}/?demo=teacher\nАдминистратор: ${server.url}/?demo=admin`);
     let stopping = false;
     async function stop() {
         if (stopping) return;

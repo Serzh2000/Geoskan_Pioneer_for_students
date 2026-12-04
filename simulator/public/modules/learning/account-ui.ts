@@ -15,8 +15,19 @@ let openTeacher: () => void = () => undefined;
 let openCabinet: () => void = () => undefined;
 let learnAsGuest: () => void = () => undefined;
 let afterLogin: ((user: AccountUser) => void) | undefined;
-type DemoRole = 'teacher' | 'admin';
-const demoRoles: DemoRole[] = ['teacher', 'admin'];
+const demoAccounts = {
+    student: { login: 'demo.student02', label: 'Войти как ученик', cabinet: 'кабинет ученика' },
+    teacher: { login: 'demo.teacher', label: 'Войти как учитель', cabinet: 'кабинет учителя' },
+    admin: { login: 'demo.admin', label: 'Войти как администратор', cabinet: 'кабинет администратора' }
+};
+type DemoRole = keyof typeof demoAccounts;
+const demoRoles = ['student', 'teacher', 'admin'] as const;
+
+function demoRoleFromUrl(url: URL): DemoRole | undefined {
+    const requested = url.searchParams.get('demo');
+    return demoRoles.find((role) => role === requested) ??
+        demoRoles.find((role) => url.pathname === `/demo=${role}`);
+}
 let demoPending = false;
 let demoError = '';
 
@@ -25,9 +36,8 @@ function demoActions(user: AccountUser | null): string {
     return `<section class="account-actions" aria-label="Локальное демо">
         <h3>Локальное демо</h3>
         ${demoRoles.map((role) => {
-            const current = user?.login === `demo.${role}` && user.role === role && !user.viewAs;
-            const label = role === 'teacher' ? 'Войти как учитель' : 'Войти как администратор';
-            const cabinet = role === 'teacher' ? 'кабинет учителя' : 'кабинет администратора';
+            const { login, label, cabinet } = demoAccounts[role];
+            const current = user?.login === login && user.role === role && !user.viewAs && !isSessionExpired();
             return `<button type="button" class="btn-secondary" data-demo-role="${role}"${demoPending ? ' disabled' : ''}>${current ? `Открыть ${cabinet}` : label}</button>`;
         }).join('')}
         ${demoPending ? '<p class="auth-note" role="status">Открываем демо…</p>' : ''}
@@ -42,18 +52,20 @@ async function enterDemo(role: DemoRole): Promise<void> {
     afterLogin = undefined;
     render();
     try {
-        const loginName = `demo.${role}`;
+        const loginName = demoAccounts[role].login;
         const current = getUser();
         if (current?.login !== loginName || current.role !== role || current.viewAs || isSessionExpired()) {
             const next = await login(loginName, 'Pioneer-demo-2026');
             if (next.role !== role) throw new Error('Сервер вернул другую роль.');
         }
-        if (new URLSearchParams(window.location.search).get('demo')) {
-            const url = new URL(window.location.href);
+        const url = new URL(window.location.href);
+        if (demoRoleFromUrl(url)) {
+            if (demoRoles.some((role) => url.pathname === `/demo=${role}`)) url.pathname = '/';
             url.searchParams.delete('demo');
             window.history.replaceState(window.history.state, '', url);
         }
-        openTeacher();
+        if (role === 'student') openCabinet();
+        else openTeacher();
     } catch (failure) {
         demoError = `Не удалось открыть демо. ${(failure as Error).message}`;
         showPanel();
@@ -65,8 +77,8 @@ async function enterDemo(role: DemoRole): Promise<void> {
 
 export async function initLocalDemoUi(): Promise<boolean> {
     if (!isLocalDemo()) return false;
-    const requested = new URLSearchParams(window.location.search).get('demo');
-    if (requested === 'teacher' || requested === 'admin') {
+    const requested = demoRoleFromUrl(new URL(window.location.href));
+    if (requested) {
         await enterDemo(requested);
         return true;
     }
@@ -244,8 +256,8 @@ function render(): void {
 
 function wire(): void {
     host.querySelectorAll<HTMLButtonElement>('[data-demo-role]').forEach((button) => button.addEventListener('click', () => {
-        const role = button.dataset.demoRole;
-        if (role === 'teacher' || role === 'admin') void enterDemo(role);
+        const role = demoRoles.find((candidate) => candidate === button.dataset.demoRole);
+        if (role) void enterDemo(role);
     }));
     host.querySelectorAll<HTMLElement>('[data-account-view]').forEach((button) => button.addEventListener('click', () => {
         const next = button.dataset.accountView;
