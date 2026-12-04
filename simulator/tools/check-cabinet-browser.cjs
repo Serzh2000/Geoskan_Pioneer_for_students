@@ -69,6 +69,8 @@ async function check(page, width, theme) {
     let user = learner;
     let adminScope;
     let teamScope;
+    let directoryGate;
+    let directoryRequests = 0;
     let adminOrganizations = orgs;
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
@@ -91,7 +93,7 @@ async function check(page, width, theme) {
         '/api/teacher/students/pupil': { student: { ...row, progress } },
         '/api/teacher/students/pupil/activity': cabinet
     };
-    await page.route('**/*', route => {
+    await page.route('**/*', async route => {
         const { origin: requestedOrigin, pathname } = new URL(route.request().url());
         if (requestedOrigin !== origin) return route.abort();
         if (pathname === '/__cabinet__') return route.fulfill({ contentType: 'text/html', body:
@@ -117,7 +119,11 @@ async function check(page, width, theme) {
                 counts: { students: org.students, teachers: org.teachers }
             } });
         }
-        if (pathname === '/api/admin/orgs') return route.fulfill({ json: { orgs: adminOrganizations } });
+        if (pathname === '/api/admin/orgs') {
+            directoryRequests++;
+            if (directoryGate) await directoryGate;
+            return route.fulfill({ json: { orgs: adminOrganizations } });
+        }
         if (pathname.startsWith('/api/')) return route.fulfill({ json: pathname === '/api/auth/me' ? { user } : api[pathname] || {} });
         return ['GET', 'HEAD'].includes(route.request().method()) ? route.continue() : route.abort();
     });
@@ -129,10 +135,24 @@ async function check(page, width, theme) {
         await openStudentCabinet({ openQuest(track, id) { window.openedCabinetQuest = [track, id]; } });
     });
     const fits = async selector => {
-        const element = page.locator(selector).first();
-        await element.waitFor({ state: 'visible' });
-        const box = await element.boundingBox();
-        assert.ok(box && box.x >= -1 && box.x + box.width <= width + 1, selector + ' overflows at ' + width + 'px');
+        // The directory refresh can replace a visible button. Resolve the current node and its bounds in the same frame.
+        const measure = ({ selector, diagnose }) => {
+            const node = document.querySelector(selector);
+            if (!node) return diagnose ? 'element absent' : false;
+            const rect = node.getBoundingClientRect();
+            const main = node.closest('.cab-frame-main')?.getBoundingClientRect();
+            const left = Math.max(0, main?.left ?? 0);
+            const right = Math.min(innerWidth, main?.right ?? innerWidth);
+            const busy = !!node.closest('[aria-busy="true"]');
+            if (diagnose) return { x: rect.x, right: rect.right, width: rect.width, height: rect.height, leftLimit: left, rightLimit: right, busy };
+            return !busy && rect.width > 0 && rect.height > 0 && rect.left >= left - 1 && rect.right <= right + 1;
+        };
+        try {
+            await page.waitForFunction(measure, { selector, diagnose: false }, { polling: 'raf', timeout: 5000 });
+        } catch (error) {
+            const state = await page.evaluate(measure, { selector, diagnose: true });
+            throw new Error(selector + ' failed layout at ' + width + 'px: ' + JSON.stringify(state), { cause: error });
+        }
     };
     const checkTheme = async () => {
         const colors = await page.locator('.cab-overlay').evaluate(overlay => {
@@ -189,6 +209,8 @@ async function check(page, width, theme) {
     };
     const checkAdmin = async () => {
         user = admin;
+        let completeDirectory;
+        if (width === 801) directoryGate = new Promise(resolve => { completeDirectory = resolve; });
         if (deep) {
             adminOrganizations = [orgs[0], { ...orgs[1], name: longOrganization, ownerName: 'Александра Константиновна Воронцова-Дашкова' }];
         }
@@ -199,8 +221,10 @@ async function check(page, width, theme) {
             await openTeacherPanel();
         });
         await section('admin', '[role="tab"][data-view="admin"]');
+        completeDirectory?.();
         await fits('[data-act="admin-open"][data-id="main"]');
         await fits('[data-act="admin-open"][data-id="club"]');
+        if (completeDirectory) assert.equal(directoryRequests, 1, 'Opening the directory must reuse the in-flight request');
         await page.locator(width <= 800 ? '[data-cab-section]:focus' : '[data-cab-target="admin"]:focus')
             .waitFor({ state: 'visible', timeout: 3000 });
         await checkTheme();

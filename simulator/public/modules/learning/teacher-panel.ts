@@ -140,6 +140,7 @@ let orgAccess = 'all';
 type DirectoryOrigin = { action: 'admin-open' | 'admin-team' | 'admin-scope'; id: string; scrollTop: number };
 let directoryOrigin: DirectoryOrigin | null = null;
 let directoryRequest = 0;
+let directoryLoad: Promise<void> | null = null;
 let scopeRevision = 0;
 let studentRequest = 0;
 let stuckRequest = 0;
@@ -172,13 +173,24 @@ async function loadOrg(): Promise<void> {
     });
 }
 
-async function loadAdminOrgs(): Promise<void> {
+function loadAdminOrgs(): Promise<void> {
+    if (directoryLoad) {
+        if (view === 'admin') render();
+        return directoryLoad;
+    }
     const panel = root;
     const request = ++directoryRequest;
-    await guard(async () => {
+    directoryLoad = guard(async () => {
         const result = await adminApi.orgs();
-        if (panel === root && request === directoryRequest) { adminOrgs = result; render(); }
+        if (panel === root && request === directoryRequest) adminOrgs = result;
+    }).finally(() => {
+        if (panel === root && request === directoryRequest) {
+            directoryLoad = null;
+            render();
+        }
     });
+    if (view === 'admin') render();
+    return directoryLoad;
 }
 
 /** Ссылка, которую учитель отправляет ученикам или коллегам: открывает сайт и показывает приглашение. */
@@ -941,7 +953,7 @@ function renderAdmin(): string {
         return terms.every(term => text.includes(term)) && (orgAccess === 'all' || org.blocked === (orgAccess === 'blocked'));
     });
     const rows = matches.map(organizationRow).join('');
-    return `<div class="cabo-directory">
+    return `<div class="cabo-directory" aria-busy="${Boolean(directoryLoad)}">
         <div class="cabt-pagehead"><h3>Организации</h3></div>
         <div class="cabt-roster-tools"><label class="cab-field"><span>Поиск</span><input type="search" class="cab-input" placeholder="Название или владелец" data-filter="org-search" data-keep="org-search" value="${esc(orgSearch)}"></label>
         <label class="cab-field"><span>Доступ</span><select class="cab-input" data-filter="org-access" data-keep="org-access">${[['all', 'Все организации'], ['active', 'Действующие'], ['blocked', 'Заблокированные']].map(([key, label]) => `<option value="${key}"${orgAccess === key ? ' selected' : ''}>${label}</option>`).join('')}</select></label></div>
@@ -1108,7 +1120,7 @@ async function handleAction(node: HTMLElement): Promise<void> {
             if (next === 'stuck') { await loadStuck(); return; }
             if (next === 'improve') { await loadMetrics(); return; }
             if (next === 'org') { orgData = null; render(); if (getAdminOrg() !== '*') await loadOrg(); return; }
-            if (next === 'admin') { render(); await loadAdminOrgs(); return; }
+            if (next === 'admin') { await loadAdminOrgs(); return; }
             render();
             return;
         }
@@ -1700,6 +1712,7 @@ export async function openTeacherPanel(): Promise<void> {
     bulkPending = false;
     orgData = null;
     adminOrgs = null;
+    directoryLoad = null;
     orgSearch = '';
     orgAccess = 'all';
     scopeRevision++;

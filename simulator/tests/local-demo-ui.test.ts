@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, jest, test } from '@jest/globals';
 import { JSDOM } from 'jsdom';
 import { getUser, restoreSession } from '../public/modules/learning/account.js';
 import { initAccountUi, initLocalDemoUi } from '../public/modules/learning/account-ui.js';
+import { setGuestDiagnosticsActive } from '../public/modules/learning/guest-diagnostics.js';
 import { initOnboardingTour } from '../public/modules/ui/onboarding-tour.js';
 
 let dom: InstanceType<typeof JSDOM>;
@@ -14,6 +15,19 @@ const openCabinet = jest.fn(() => getUser()?.login);
 const openPanel = jest.fn();
 const tick = () => new Promise<void>((resolve) => setImmediate(resolve));
 const demoButton = (role: string) => document.querySelector<HTMLButtonElement>(`[data-demo-role="${role}"]`);
+
+function mockDemoServer(session: object, login?: (credentials: { login: string; password: string }) => Response) {
+    const requests = jest.fn<typeof fetch>(async (url, options) => {
+        if (url === '/api/auth/me' && options?.method === 'GET') return Response.json(session);
+        if (url === '/api/auth/login' && options?.method === 'POST' && login) return login(JSON.parse(String(options.body)));
+        throw new Error(`Unexpected demo request: ${options?.method} ${url}`);
+    });
+    jest.spyOn(globalThis, 'fetch').mockImplementation((url, options) => {
+        if (url === '/api/guest-sessions' && options?.method === 'POST') return Promise.resolve(new Response(null, { status: 204 }));
+        return requests(url, options);
+    });
+    return requests;
+}
 
 beforeEach(() => {
     originalWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
@@ -28,6 +42,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+    setGuestDiagnosticsActive(false);
     jest.restoreAllMocks();
     jest.clearAllMocks();
     dom.window.close();
@@ -41,13 +56,14 @@ afterEach(() => {
 
 test.each(['/?demo=admin', '/?demo=student', '/demo=student'])('публичный сервер игнорирует ссылку %s', async (url) => {
     window.history.replaceState(null, '', url);
-    const requests = jest.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json({ user: null }));
+    const requests = mockDemoServer({ user: null });
     await restoreSession();
     const schedule = jest.spyOn(window, 'setTimeout');
     await initOnboardingTour(initLocalDemoUi());
     expect(demoButton('admin')).toBeNull();
     expect(demoButton('student')).toBeNull();
     expect(requests).toHaveBeenCalledTimes(1);
+    expect(requests).toHaveBeenCalledWith('/api/auth/me', expect.objectContaining({ method: 'GET' }));
     expect(openTeacher).not.toHaveBeenCalled();
     expect(openCabinet).not.toHaveBeenCalled();
     expect(schedule).toHaveBeenCalledWith(expect.any(Function), 900);
@@ -58,13 +74,9 @@ test.each([
     ['/demo=student?mode=free#editor', '/?mode=free#editor']
 ])('ссылка %s переключает администратора на демоученика', async (url, clean) => {
     window.history.replaceState(null, '', url);
-    const requests = jest.spyOn(globalThis, 'fetch')
-        .mockResolvedValueOnce(Response.json({
-            user: { id: 'admin', login: 'demo.admin', role: 'admin', fullName: 'Алексей Белов' }, localDemo: true
-        }))
-        .mockResolvedValueOnce(Response.json({
-            user: { id: 'student', login: 'demo.student02', role: 'student', fullName: 'Ученик' }
-        }));
+    const requests = mockDemoServer({
+        user: { id: 'admin', login: 'demo.admin', role: 'admin', fullName: 'Алексей Белов' }, localDemo: true
+    }, () => Response.json({ user: { id: 'student', login: 'demo.student02', role: 'student', fullName: 'Ученик' } }));
     await restoreSession();
     expect(demoButton('student')?.textContent).toBe('Войти как ученик');
     await expect(initLocalDemoUi()).resolves.toBe(true);
@@ -83,9 +95,7 @@ test.each([
 
 test('локальная ссылка открывает администратора, а кнопка переключает на учителя с обычным входом', async () => {
     window.history.replaceState(null, '', '/?mode=free&demo=admin');
-    const requests = jest.spyOn(globalThis, 'fetch').mockImplementation(async (url, options) => {
-        if (url === '/api/auth/me') return Response.json({ user: null, localDemo: true });
-        const data = JSON.parse(options?.body as string);
+    const requests = mockDemoServer({ user: null, localDemo: true }, data => {
         const role = data.login === 'demo.admin' ? 'admin' : 'teacher';
         return Response.json({ user: { id: role, login: data.login, role, fullName: role } });
     });
@@ -106,9 +116,10 @@ test('локальная ссылка открывает администрат�
 
 test('при ошибке входа видна возможность повторить попытку', async () => {
     window.history.replaceState(null, '', '/?demo=teacher');
-    jest.spyOn(globalThis, 'fetch')
-        .mockResolvedValueOnce(Response.json({ user: null, localDemo: true }))
-        .mockResolvedValueOnce(Response.json({ error: 'Вход временно недоступен.' }, { status: 503 }));
+    const login = jest.fn<() => Response>()
+        .mockReturnValueOnce(Response.json({ error: 'Вход временно недоступен.' }, { status: 503 }))
+        .mockReturnValueOnce(Response.json({ user: { id: 'teacher', login: 'demo.teacher', role: 'teacher', fullName: 'Учитель' } }));
+    const requests = mockDemoServer({ user: null, localDemo: true }, login);
     await restoreSession();
     await initLocalDemoUi();
     expect(openPanel).toHaveBeenCalledWith('account-panel');
@@ -116,4 +127,9 @@ test('при ошибке входа видна возможность повт�
     expect(document.querySelector('[role="alert"]')?.textContent).toContain('Вход временно недоступен.');
     expect(demoButton('teacher')?.disabled).toBe(false);
     expect(window.location.search).toBe('?demo=teacher');
+    expect(requests.mock.calls.map(([url]) => url)).toEqual(['/api/auth/me', '/api/auth/login']);
+    demoButton('teacher')?.click();
+    await tick();
+    expect(login).toHaveBeenCalledTimes(2);
+    expect(openTeacher).toHaveReturnedWith('teacher');
 });
