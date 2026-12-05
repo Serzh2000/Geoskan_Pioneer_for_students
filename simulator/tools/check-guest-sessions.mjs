@@ -2,12 +2,14 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
-import { access, mkdir } from 'node:fs/promises';
+import { access, mkdir, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
 import { chromium } from 'playwright-core';
 import { AccountStore, registerAccountRoutes } from '../dist/server/accounts.js';
+import { AttemptLog } from '../dist/server/attempts.js';
 import { GuestSessions, guestLessonPaths } from '../dist/server/guest-sessions.js';
 import { staticHeaders } from '../dist/server/static-compressed.js';
 
@@ -16,10 +18,12 @@ const capture = process.env.CABINET_SCREENSHOTS;
 await access(path.join(build, 'guest-lessons.js'));
 const accounts = new AccountStore(null, {}, { promoteLegacyTeacher: false });
 const pass = 'Pioneer-demo-2026';
-for (const [role, name, login] of [['admin', 'Демо-администратор', 'demo.admin'], ['admin', 'Автор', 'teacher'],
-    ['teacher', 'Демо-наставник', 'demo.teacher'], ['student', 'Учебный пилот', 'demo.student02']]) {
-    await accounts.createUser(role, name, login, pass, { consented: true });
-}
+await accounts.createUser('admin', 'Демо-администратор', 'demo.admin', pass, { consented: true });
+await accounts.createUser('admin', 'Автор', 'teacher', pass, { consented: true });
+// The administrator must leave the default organization to inspect this student's attempts.
+const { org } = await accounts.createTeacherWithOrg('Демо-наставник', 'demo.teacher', pass, 'Кружок «Орбита»', true);
+await accounts.createUser('student', 'Валентина Александровна Константинова', 'demo.student02', pass, { orgId: org.id, consented: true });
+await accounts.createUser('student', 'Мария Ветрова', 'visit.pilot', pass, { consented: false });
 const publishedLessons = guestLessonPaths(path.join(build, 'sitemap-lessons.xml'));
 const visits = new GuestSessions(null, undefined, publishedLessons);
 for (let i = 0; i < 26; i++) {
@@ -28,12 +32,112 @@ for (let i = 0; i < 26; i++) {
 }
 const app = express();
 app.use(express.json());
-registerAccountRoutes(app, accounts, undefined, undefined, undefined, 'demo', visits);
+app.get('/api/files', (_req, res) => res.json([])); // Built-in tutorials live in the client.
+const logFile = path.join(tmpdir(), `pioneer-analytics-${randomUUID()}.jsonl`);
+registerAccountRoutes(app, accounts, new AttemptLog(logFile), undefined, undefined, 'demo', visits);
 app.use(express.static(build, { setHeaders: (res, file) => staticHeaders(res, file, build) }));
 const server = app.listen(0, '127.0.0.1');
 await once(server, 'listening');
 const origin = 'http://127.0.0.1:' + server.address().port;
 const endpoint = origin + '/api/admin/guest-sessions';
+const analyticsUrl = origin + '/api/admin/analytics';
+
+async function checkAnalytics(report, pupil, shot) {
+    const student = accounts.findByLogin('demo.student02');
+    const sid = randomUUID(), proof = randomUUID();
+    const headers = { 'X-Pioneer-User': student.id };
+    const mission = { track: 'python', questId: 'academy-151' };
+    const code = ['import cv2', 'from pioneer_sdk import Camera', 'frame = Camera(view="bottom").get_cv_frame()',
+        'hsv = cv2.cvtColor(frame, cv2.COLOR_BGR2HSV)', 'mask = cv2.inRange(hsv, (0, 120, 70), (10, 255, 255))',
+        'print("Красных пикселей:", cv2.countNonZero(mask))'].join('\n');
+    const reasons = ['Есть ошибка запуска', 'Программа 20 секунд ничего не делает'];
+    for (const [index, title] of [...reasons, ''].entries()) {
+        const data = { ...mission, solved: !title, titles: title ? [title] : [], code, origin: index === 1 ? 'ref' : 'own' };
+        assert.ok((await pupil.request.post(origin + '/api/learning/attempt', { headers, data })).ok());
+    }
+    const start = Date.now() - 60_000;
+    assert.ok(visits.link({ sid, proof }, student.id, 'login', start, '192.0.2.99'));
+    const events = [{ seq: 1, name: 'quest_open', ...mission, at: start + 500 },
+        { seq: 2, name: 'program_run', track: 'python', at: start + 2500 },
+        { seq: 3, name: 'program_ready', track: 'python', detail: '27500', at: start + 30_000 },
+        { seq: 4, name: 'program_run', track: 'python', at: start + 50_000 },
+        { seq: 5, name: 'program_ready', track: 'python', detail: '250', at: start + 50_250 }];
+    assert.ok((await pupil.request.post(origin + '/api/user-sessions', { headers, data: {
+        sid, proof, entryPath: '/', activeSeconds: 60, sourceHost: 'school.example', events
+    } })).ok());
+    const panel = report.locator('#cabt-content');
+    const form = panel.locator('[data-form=analytics]');
+    const input = form.locator('[name=q]');
+    const action = name => panel.locator(`[data-act=analysis-${name}]`);
+    async function verifyWidth() {
+        const clipped = await panel.evaluate(root => [root, ...root.querySelectorAll('article, button, input, select, table, dd')]
+            .filter(el => {
+                const rect = el.getBoundingClientRect();
+                return rect.width && (rect.left < -1 || rect.right > window.innerWidth + 1 || el.scrollWidth > el.clientWidth + 1);
+            }).map(el => el.tagName + '.' + el.className + ' ' + el.textContent.trim().slice(0, 60)));
+        assert.deepEqual(clipped, [], `Analytics overflow at ${report.viewportSize().width}px`);
+    }
+    await report.setViewportSize({ width: 1579, height: 1013 });
+    await report.locator('[data-view=analytics]').click();
+    await panel.locator('.analysis-totals').waitFor();
+    await form.locator('[name=days]').selectOption('30');
+    for (const q of [student.fullName, student.login]) {
+        await input.fill(q);
+        const response = report.waitForResponse(res => res.url().startsWith(analyticsUrl + '?') && new URL(res.url()).searchParams.get('q') === q);
+        await form.locator('button[type=submit]').click();
+        const data = await (await response).json();
+        assert.deepEqual([data.days, data.visitDays], [30, 7]);
+        assert.deepEqual(data.matches.map(user => user.id), [student.id]);
+        assert.deepEqual(data.attempts, { total: 3, solved: 1, partial: 0, failed: 2, stalled: 1, launchErrors: 1, referenceFailed: 1 });
+        assert.equal(data.problems[0].solvedLater, true);
+        assert.deepEqual([data.visits.users, data.visits.guests, data.visits.activeSeconds], [1, 0, 60]);
+        assert.deepEqual([data.python.count, data.python.slowCount, data.python.p95Ms, data.slowStarts[0].sid], [2, 1, 27500, sid]);
+        assert.doesNotMatch(JSON.stringify(data), /from pioneer_sdk|proof|127\.0\.0\.1|192\.0\.2\.99/);
+        await action('attempt').waitFor();
+    }
+    const overview = await panel.innerText();
+    assert.ok(overview.includes(student.fullName) && overview.includes(org.name) && overview.includes('27,5'));
+    assert.deepEqual(await panel.locator('.analysis-totals dd').allTextContents(), ['3', '2', '1', '13,9 с']);
+    assert.match(await panel.locator('.analysis-problem').innerText(), /Красная маска[\s\S]*Позже пройдено/);
+    await verifyWidth();
+    await shot(report, 'admin-analytics');
+    async function back() {
+        await action('back').click();
+        await action('attempt').waitFor();
+        assert.equal(await input.inputValue(), student.login);
+        assert.equal(await form.locator('[name=days]').inputValue(), '30');
+        assert.equal(await panel.innerText(), overview);
+    }
+    await action('attempt').click();
+    for (const reason of reasons) await panel.getByText(reason, { exact: false }).first().waitFor();
+    assert.equal(await panel.locator('.cabt-attempt-code[open] pre').textContent(), code);
+    await shot(report, 'admin-analytics-attempts');
+    await back();
+    await panel.locator('.analysis-header [data-act=analysis-user]').click();
+    await panel.locator(`[data-act=guest-detail][data-id="${sid}"]`).waitFor();
+    assert.equal(await panel.locator('[data-act=guest-detail]').count(), 1);
+    await back();
+    await action('slow').click();
+    assert.equal(await panel.locator('[data-guest-heading]').innerText(), student.fullName);
+    assert.match(await panel.locator('.guest-report ol').innerText(), /27,5 с/);
+    await shot(report, 'admin-analytics-trace');
+    await back();
+    await report.setViewportSize({ width: 390, height: 844 });
+    await panel.evaluate(el => { el.scrollTop = 0; });
+    await verifyWidth();
+    await shot(report, 'admin-analytics-mobile');
+    await panel.locator('.analysis h4').first().evaluate(el => el.scrollIntoView({ block: 'start' }));
+    await shot(report, 'admin-analytics-diagnostics-mobile');
+    await action('slow').scrollIntoViewIfNeeded();
+    const scroll = await panel.evaluate(el => el.scrollTop);
+    await action('slow').click();
+    await panel.locator('[data-guest-heading]').waitFor();
+    await action('back').click();
+    await action('slow').waitFor();
+    assert.ok(Math.abs(await panel.evaluate(el => el.scrollTop) - scroll) < 2);
+    console.log('Admin analytics, name and login search, attempts, visits and Python slow start passed');
+}
+
 let browser;
 try {
     browser = await chromium.launch({ ...(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : { channel: 'chrome' }),
@@ -56,10 +160,15 @@ try {
     const pupil = await context('demo.student02');
     const staff = await context('demo.teacher');
     for (const outsider of [anonymous, pupil, staff]) {
-        for (const url of [endpoint, endpoint + '/' + visits.list()[0].id]) {
+        for (const url of [endpoint, endpoint + '/' + visits.list()[0].id, origin + '/api/admin/user-sessions', analyticsUrl]) {
             assert.ok([401, 403].includes((await outsider.request.get(url)).status()));
         }
     }
+    const staffPage = await staff.newPage();
+    await staffPage.goto(origin + '/?demo=teacher', { waitUntil: 'domcontentloaded' });
+    await staffPage.locator('#cabt-content').waitFor();
+    assert.equal(await staffPage.locator('[data-view=analytics]').count(), 0);
+    await staff.close();
     const page = await anonymous.newPage();
     let visitId;
     async function opening(kind, navigate) {
@@ -127,8 +236,68 @@ try {
     await shot(report, 'guest-session-detail');
     await report.locator('[data-act=guest-back]').click();
     assert.equal(await rows.count(), 25);
-    await admin.close();
     console.log('Admin sessions, pagination, error filter and visit details passed');
+
+    // A real login with an outstanding consent must retain the visit and move it exactly once.
+    const shared = await context();
+    const pilot = await shared.newPage();
+    pilot.setDefaultTimeout(60_000);
+    await pilot.addInitScript(() => localStorage.setItem('geoskan_sidebar_active_panel_v1', 'editor-panel'));
+    const first = pilot.waitForResponse(res => res.url() === origin + '/api/guest-sessions');
+    await pilot.goto(origin, { referer: 'https://school.example/' });
+    const pilotId = (await first).request().postDataJSON().sid;
+    await pilot.locator('#open-example-wizard').click();
+    const wizard = pilot.locator('#example-wizard');
+    await wizard.locator('#example-language').selectOption('lua');
+    await wizard.getByRole('searchbox').fill('@tutorial/barometer.lua');
+    await wizard.locator('.example-card').click();
+    await wizard.getByRole('button', { name: 'Открыть пример и сцену' }).click();
+    await wizard.waitFor({ state: 'hidden' });
+    await pilot.locator('#sidebar-account-btn').click();
+    const login = pilot.locator('.account-form');
+    await login.locator('[name=login]').fill('visit.pilot');
+    await login.locator('[name=password]').fill(pass);
+    await login.locator('button[type=submit]').click();
+    const consent = pilot.locator('.consent-gate');
+    await consent.waitFor();
+    assert.ok(visits.get(pilotId));
+    assert.equal(visits.get(pilotId, 'user'), undefined);
+    await consent.locator('[name=consentPd]').check();
+    await consent.locator('[name=acceptTerms]').check();
+    await consent.locator('button[type=submit]').click();
+    await consent.waitFor({ state: 'hidden' });
+    assert.equal(visits.get(pilotId), undefined);
+    assert.equal(visits.get(pilotId, 'user').authKind, 'login');
+    const stopped = pilot.waitForResponse(res => res.url() === origin + '/api/user-sessions' &&
+        res.request().postDataJSON()?.events.some(e => e.name === 'program_stop'));
+    await pilot.locator('#run-btn').click();
+    await pilot.locator('#stop-btn:enabled').click();
+    assert.ok((await stopped).ok());
+    const named = visits.get(pilotId, 'user');
+    assert.equal(named.device.viewport, '1380 × 920');
+    assert.match(named.device.browser, /Chrom/);
+    assert.ok(named.events.some(e => e.name === 'program_run'));
+    assert.ok(named.events.some(e => e.name === 'example_open' && e.detail === '@tutorial/barometer.lua'));
+    await shared.close();
+
+    await report.bringToFront();
+    await report.locator('[role=tab][data-view=user-sessions]').click();
+    await report.locator('[data-session-role]').selectOption('student');
+    await report.locator('[data-keep=session-search]').fill('ветрова');
+    await rows.first().waitFor();
+    assert.equal(await rows.count(), 1);
+    await shot(report, 'user-sessions');
+    await rows.first().click();
+    await report.locator('[data-auth-event]').waitFor();
+    assert.match(await report.locator('.guest-report ol').innerText(), /barometer\.lua[\s\S]+Вход в аккаунт[\s\S]+программ/i);
+    assert.match(await report.locator('.guest-report dl').innerText(), /1380 × 920/);
+    await shot(report, 'user-session-detail');
+    await report.setViewportSize({ width: 390, height: 844 });
+    assert.ok(await report.locator('.guest-report').evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+    await shot(report, 'user-session-mobile');
+    await checkAnalytics(report, pupil, shot);
+    await admin.close();
+    console.log('Guest to student after consent, browser details, example and run/stop confirmed in the admin journal');
 
     const inbox = await pupil.newPage();
     await inbox.goto(origin + '/?demo=student', { waitUntil: 'domcontentloaded' });
@@ -139,4 +308,4 @@ try {
     assert.ok(await inbox.locator('.inbox-conversation-head img').evaluate(async photo => { await photo.decode(); return photo.naturalWidth > 0; }));
     await shot(inbox, 'administrator-contact');
     console.log('Direct administrator contact and bundled portrait loaded');
-} finally { await browser?.close(); server.close(); }
+} finally { await browser?.close(); server.close(); await rm(logFile, { force: true }); }

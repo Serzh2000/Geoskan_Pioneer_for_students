@@ -1,11 +1,12 @@
-import { accessSource } from './guest-diagnostics.js';
-import type { AccountAccessEntry, GuestVisitDetail, GuestVisits } from './guest-session-report.js';
+import { accountRevision, announceAccountChange } from './guest-navigation.js';
+import type { AccountAccessEntry, SessionDetail, SessionList } from './guest-session-report.js';
 /**
  * Клиент аккаунтов: вход, регистрация, прогресс ученика и запросы кабинета учителя.
  * Сервер хранит учётные записи и зачёт миссий (server/accounts.ts); здесь только тонкая обёртка над fetch и
  * состояние «кто сейчас вошёл». Без входа всё работает как раньше: прогресс остаётся в браузере.
  */
-import { browserDeclinesMetrics, recordGuestMetric, setGuestDiagnosticsActive } from './guest-diagnostics.js';
+import { authVisitFields, browserDeclinesMetrics, cancelVisitAuth, confirmVisitAuth, finishNamedVisit,
+    recordGuestMetric, setDiagnosticsIdentity, stopDiagnostics } from './guest-diagnostics.js';
 
 /** Организация пользователя и его роль в ней (isOwner - владелец, управляет командой). */
 export type AccountOrg = { id: string; name: string; isOwner: boolean };
@@ -71,6 +72,8 @@ export class ApiError extends Error {
 }
 
 let user: AccountUser | null = null;
+let identityVersion = 0;
+let verifiedRevision: string | undefined;
 /** Организация, с которой работает админ: id, «*» (все сразу) или null (своя). Учителям не нужна: сервер знает их организацию. */
 let adminOrg: string | null = null;
 export const getAdminOrg = (): string | null => adminOrg;
@@ -89,10 +92,11 @@ export function onSessionExpired(listener: () => void): () => void {
 function markExpired(): void {
     if (!user || expired) return;
     expired = true;
+    stopDiagnostics();
     expiredListeners.forEach((listener) => listener());
 }
 
-async function call<T>(method: string, url: string, body?: unknown): Promise<T> {
+async function call<T>(method: string, url: string, body?: unknown, org = adminOrg): Promise<T> {
     const requester = user?.id;
     let response: Response;
     try {
@@ -101,7 +105,7 @@ async function call<T>(method: string, url: string, body?: unknown): Promise<T> 
         const headers: Record<string, string> = {};
         if (body !== undefined) headers['Content-Type'] = 'application/json';
         if (user && !url.startsWith('/api/auth/login') && !url.startsWith('/api/auth/register')) headers['X-Pioneer-User'] = user.id;
-        if (user?.role === 'admin' && adminOrg) headers['X-Pioneer-Org'] = adminOrg;
+        if (user?.role === 'admin' && org) headers['X-Pioneer-Org'] = org;
         response = await fetch(url, {
             method,
             credentials: 'same-origin',
@@ -132,12 +136,25 @@ export function onUserChange(listener: (user: AccountUser | null) => void): () =
     return () => listeners.delete(listener);
 }
 
-function setUser(next: AccountUser | null, confirmed = true): void {
+function setUser(next: AccountUser | null, confirmed = true, cookieChange = true): void {
     // Повторный вход после истёкшей сессии тоже событие: накопленные зачёты нужно отправить.
     const changed = next?.id !== user?.id || (expired && next !== null);
+    identityVersion++;
+    if (cookieChange) {
+        stopDiagnostics();
+        announceAccountChange();
+    }
+    const revision = accountRevision();
+    if (changed || (verifiedRevision !== undefined && verifiedRevision !== revision)) {
+        metricQueue.length = 0;
+        metricSid = '';
+        try { window.sessionStorage.removeItem('pioneer:metrics:sid'); } catch { /* unavailable */ }
+    }
+    verifiedRevision = revision;
     user = next;
     expired = false;
-    setGuestDiagnosticsActive(confirmed && !next);
+    if (confirmed) setDiagnosticsIdentity(next);
+    else stopDiagnostics();
     if (changed) listeners.forEach((listener) => listener(user));
 }
 
@@ -150,6 +167,7 @@ export function onProfileChange(listener: (user: AccountUser | null) => void): (
 /** Имя или флаг пароля изменились у того же пользователя: экраны обновляются, но обучение не перезапускается. */
 export function replaceUser(next: AccountUser): void {
     if (user?.id !== next.id) return;
+    if (next.viewAs || next.needsConsent) setDiagnosticsIdentity(next);
     user = next;
     profileListeners.forEach((listener) => listener(user));
 }
@@ -159,13 +177,17 @@ export const isLocalDemo = (): boolean => localDemo;
 
 /** Проверка сессии при запуске: сервера может не быть (локальная сборка) — тогда работаем как гость. */
 export async function restoreSession(): Promise<AccountUser | null> {
+    const version = identityVersion;
+    const revision = accountRevision();
     localDemo = false;
     try {
         const result = await call<{ user: AccountUser | null; localDemo?: boolean }>('GET', '/api/auth/me');
+        if (version !== identityVersion || revision !== accountRevision()) return user;
         localDemo = result.localDemo === true;
-        setUser(result.user ?? null);
+        setUser(result.user ?? null, result.user !== undefined, false);
     } catch {
-        setUser(null, false);
+        if (version !== identityVersion || revision !== accountRevision()) return user;
+        setUser(null, false, false);
     }
     trackEvent('session_start', { detail: user?.role ?? 'guest' });
     return user;
@@ -185,7 +207,7 @@ export async function checkSession(): Promise<void> {
     try {
         const result = await call<{ user: AccountUser | null }>('GET', '/api/auth/me');
         // Сессия закончилась или в этом браузере уже вошёл другой человек: входить нужно заново.
-        if (user === checkedUser && result.user?.id !== checkedUser.id) markExpired();
+        if (user === checkedUser && (result.user?.id !== checkedUser.id || Boolean(result.user?.viewAs) !== Boolean(user.viewAs))) markExpired();
     } catch {
         // Нет связи: решение отложено до следующей проверки.
     }
@@ -200,34 +222,38 @@ export function startKeepAlive(): void {
     window.addEventListener('focus', recheck);
 }
 
-export async function login(loginName: string, password: string): Promise<AccountUser> {
-    const result = await call<{ user: AccountUser }>('POST', '/api/auth/login', { login: loginName, password, ...accessSource() });
-    if (result.user.id !== user?.id) adminOrg = null;
-    lastAuthKind = 'login';
-    setUser(result.user);
-    return result.user;
+async function authenticate(kind: 'login' | 'register' | 'register-teacher' | 'consent', form: object): Promise<AccountUser> {
+    const consent = kind === 'consent';
+    const version = ++identityVersion;
+    const revision = accountRevision();
+    const fields = authVisitFields(consent ? user?.id : undefined);
+    try {
+        const result = await call<{ user: AccountUser; visitLinked?: boolean }>('POST', '/api/auth/' + kind, { ...form, ...fields });
+        if (version !== identityVersion || revision !== accountRevision() || (consent && result.user.id !== user?.id)) {
+            throw new ApiError(409, 'Изменился активный аккаунт. Обновите страницу.');
+        }
+        confirmVisitAuth(result.user, fields.visit, result.visitLinked === true, consent);
+        if (consent) {
+            setDiagnosticsIdentity(result.user);
+            replaceUser(result.user);
+        } else {
+            if (result.user.id !== user?.id) adminOrg = null;
+            lastAuthKind = kind === 'login' ? 'login' : 'register';
+            setUser(result.user, true, false);
+        }
+        return result.user;
+    } catch (error) {
+        if (version === identityVersion) cancelVisitAuth(fields.visit);
+        throw error;
+    }
 }
 
-export async function register(form: RegisterForm): Promise<AccountUser> {
-    const result = await call<{ user: AccountUser }>('POST', '/api/auth/register', { ...form, ...accessSource() });
-    lastAuthKind = 'register';
-    setUser(result.user);
-    return result.user;
-}
+export const login = (loginName: string, password: string) => authenticate('login', { login: loginName, password });
+export const register = (form: RegisterForm) => authenticate('register', form);
+export const registerTeacher = (form: TeacherRegisterForm) => authenticate('register-teacher', form);
 
 /** Принять политику и условия (для тех, кто пришёл раньше или при смене версии). */
-export async function acceptConsent(form: ConsentForm): Promise<AccountUser> {
-    const result = await call<{ user: AccountUser }>('POST', '/api/auth/consent', form);
-    replaceUser(result.user);
-    return result.user;
-}
-
-export async function registerTeacher(form: TeacherRegisterForm): Promise<AccountUser> {
-    const result = await call<{ user: AccountUser }>('POST', '/api/auth/register-teacher', { ...form, ...accessSource() });
-    lastAuthKind = 'register';
-    setUser(result.user);
-    return result.user;
-}
+export const acceptConsent = (form: ConsentForm) => authenticate('consent', form);
 
 /** Вопрос «не бот» для регистрации учителя: текст и подписанный токен. */
 export const fetchCaptcha = (): Promise<{ token: string; question: string }> => call('GET', '/api/auth/captcha');
@@ -257,9 +283,16 @@ export async function deleteMyAccount(confirm: string, password: string): Promis
 }
 
 export async function logout(): Promise<void> {
+    // Logging out of a shared view may restore the teacher cookie. Wait for identity confirmation in that case.
+    const wasViewing = Boolean(user?.viewAs);
+    const version = ++identityVersion;
+    const revision = accountRevision();
+    await finishNamedVisit();
+    if (version !== identityVersion || revision !== accountRevision()) return;
     const confirmed = await call('POST', '/api/auth/logout').then(() => true, () => false);
+    if (version !== identityVersion || revision !== accountRevision()) return;
     adminOrg = null;
-    setUser(null, confirmed);
+    setUser(null, confirmed && !wasViewing, confirmed);
 }
 
 /** Учитель открывает обучение и кабинет ученика его глазами, не зная пароля. Менять в этом режиме ничего нельзя. */
@@ -347,10 +380,22 @@ export const orgApi = {
 
 /** Администратор: все организации. */
 export const adminApi = {
+    analytics: (days: number, q: string, userId: string) => {
+        const params = new URLSearchParams({ days: String(days), q });
+        if (userId) params.set('userId', userId);
+        return call<import('../../../server/admin-analytics-types.js').AdminAnalytics>('GET', '/api/admin/analytics?' + params);
+    },
+    problemAttempts: async (problem: import('../../../server/admin-analytics-types.js').AnalyticsProblem) => {
+        const query = new URLSearchParams({ track: problem.track, questId: problem.questId });
+        return (await call<{ attempts: AttemptRecord[] }>('GET',
+            `/api/teacher/students/${encodeURIComponent(problem.user.id)}/attempts?${query}`, undefined, problem.user.orgId)).attempts;
+    },
     accessHistory: (loginName: string) => call<{ fullName: string; entries: AccountAccessEntry[] }>('GET',
         '/api/admin/access-history?login=' + encodeURIComponent(loginName)),
-    guestSessions: () => call<GuestVisits>('GET', '/api/admin/guest-sessions'),
-    guestSession: async (id: string) => (await call<{ session: GuestVisitDetail }>('GET', `/api/admin/guest-sessions/${encodeURIComponent(id)}`)).session,
+    guestSessions: () => call<SessionList>('GET', '/api/admin/guest-sessions'),
+    guestSession: async (id: string) => (await call<{ session: SessionDetail }>('GET', `/api/admin/guest-sessions/${encodeURIComponent(id)}`)).session,
+    userSessions: () => call<SessionList>('GET', '/api/admin/user-sessions'),
+    userSession: async (id: string) => (await call<{ session: SessionDetail }>('GET', `/api/admin/user-sessions/${encodeURIComponent(id)}`)).session,
     viewAsTeacher: async (id: string) => {
         const { user: next } = await call<{ user: AccountUser }>('POST', `/api/admin/teachers/${encodeURIComponent(id)}/view`);
         setUser(next);
@@ -389,6 +434,8 @@ function sessionTabId(): string {
 export function flushMetrics(useBeacon = false): void {
     window.clearTimeout(metricTimer);
     metricTimer = 0;
+    if (expired || user?.viewAs || user?.needsConsent || browserDeclinesMetrics()
+        || (verifiedRevision !== undefined && verifiedRevision !== accountRevision())) metricQueue.length = 0;
     if (!metricQueue.length) return;
     const body = JSON.stringify({ sid: sessionTabId(), events: metricQueue.splice(0, 30) });
     try {
@@ -398,8 +445,8 @@ export function flushMetrics(useBeacon = false): void {
 }
 
 export function trackEvent(name: string, extra: Omit<MetricPayload, 'name'> = {}): void {
-    if (user?.viewAs || browserDeclinesMetrics()) return;
-    if (!user) recordGuestMetric(name, extra);
+    if (expired || user?.viewAs || user?.needsConsent || browserDeclinesMetrics()) return;
+    recordGuestMetric(name, extra);
     metricQueue.push({ name, ...extra });
     if (metricQueue.length >= 20) flushMetrics();
     else if (!metricTimer) metricTimer = window.setTimeout(() => flushMetrics(), 4000);

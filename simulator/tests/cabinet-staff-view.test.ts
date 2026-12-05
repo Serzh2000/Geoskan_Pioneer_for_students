@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, expect, jest, test } from '@jest/globals';
 // @ts-expect-error The project uses jsdom in its browser-facing tests without @types/jsdom.
 import { JSDOM } from 'jsdom';
-import { adminApi, getAdminOrg, login, logout, orgApi, setAdminOrg, teacherApi, type AdminOrg, type AttemptRecord, type OrgInvite, type Overview, type OverviewStudent } from '../public/modules/learning/account.js';
+import { adminApi, getAdminOrg, getUser, login, logout, orgApi, setAdminOrg, teacherApi, type AdminOrg, type AttemptRecord, type OrgInvite, type Overview, type OverviewStudent } from '../public/modules/learning/account.js';
+import { accountAccessReport, sessionTimeline, type SessionDetail } from '../public/modules/learning/guest-session-report.js';
 import { closeTeacherPanel, openTeacherPanel } from '../public/modules/learning/teacher-panel.js';
 
 const classId = 'flight';
@@ -95,6 +96,109 @@ test('ячейка непроблемной главы раскрывает то
 });
 
 const needsHelp = { ...boris, stuck: { track: 'blocks' as const, questId: 'bk-altitude', fails: 3, lastAt: 1 } };
+
+const signedIn: SessionDetail = {
+    id: 'visit1', user: { id: anna.id, fullName: 'Анна Королёва', login: 'test.anna', role: 'student' },
+    startedAt: 1000, authAt: 4000, authKind: 'login', lastAt: 8000, activeSeconds: 4,
+    sourceHost: 'school.example', entryPath: '/uroki/lua/', ip: '192.0.2.2', region: 'Тестовый регион',
+    device: { os: 'Android 13', deviceType: 'Телефон', browser: 'Chrome 132', language: 'ru-RU', viewport: '390 × 844' },
+    eventCount: 6, errorCount: 0, events: [
+        { seq: 1, at: 1000, name: 'session_start' }, { seq: 2, at: 2000, name: 'page_open', detail: 'course' },
+        { seq: 3, at: 5000, name: 'example_open', detail: 'flight.lua' },
+        { seq: 4, at: 6000, name: 'program_run' }, { seq: 5, at: 7000, name: 'heartbeat' },
+        { seq: 6, at: 7200, name: 'program_ready', detail: '1200' },
+        { seq: 7, at: 8000, name: 'program_stop' }
+    ]
+};
+
+test('администратор находит сессии по роли, ФИО и логину, читает действия до и после входа', async () => {
+    await open('admin');
+    jest.spyOn(adminApi, 'userSessions').mockResolvedValue({ retentionDays: 7, sessions: [
+        signedIn,
+        { ...signedIn, id: 'visit2', user: { ...signedIn.user!, id: 'staff', role: 'teacher', login: 'test.teacher' } },
+        { ...signedIn, id: 'visit3', user: { id: 'admin', role: 'admin', login: 'test.admin', fullName: 'Алексей' } }
+    ] });
+    jest.spyOn(adminApi, 'userSession').mockResolvedValue(signedIn);
+    by('[data-view="user-sessions"]').click();
+    await tick();
+    const results = () => [...document.querySelectorAll('[data-act="guest-detail"]')].map(el => el.getAttribute('data-id'));
+    expect(results()).toHaveLength(3);
+    change('[data-session-role]', 'admin');
+    expect(results()).toEqual(['visit3']);
+    change('[data-session-role]', 'teacher');
+    expect(results()).toEqual(['visit2']);
+    change('[data-session-role]', '');
+    change('[data-keep="session-search"]', 'КОРОЛЕВА Анна', 'input');
+    expect(results()).toEqual(['visit1', 'visit2']);
+    change('[data-keep="session-search"]', 'test.anna', 'input');
+    expect(results()).toEqual(['visit1']);
+    by('[data-act="guest-detail"]').click();
+    await tick();
+    expect(adminApi.userSession).toHaveBeenCalledWith('visit1');
+    expect([...document.querySelectorAll('ol li strong')].map(el => el.textContent)).toEqual([
+        'Начало посещения', 'Открыта страница', 'Вход в аккаунт', 'Открыт пример', 'Запуск программы', 'Подготовка программы завершена', 'Остановка программы'
+    ]);
+    expect(by('ol').textContent).toContain('1,2 с');
+    expect(by('ol').textContent).toContain('flight.lua');
+    expect(by('[data-auth-event] time').getAttribute('datetime')).toBe(new Date(4000).toISOString());
+    for (const value of Object.values(signedIn.device!)) expect(by('dl').textContent).toContain(value);
+    by('[data-act="guest-back"]').click();
+    expect(results()).toEqual(['visit1']);
+    expect(document.activeElement).toBe(by('[data-act="guest-detail"]'));
+});
+
+test('из карточки открывается журнал по ID даже при смене логина, с возвратом к тому же ученику', async () => {
+    await open('admin');
+    mockStudent(anna);
+    jest.spyOn(adminApi, 'userSessions').mockResolvedValue({ retentionDays: 7, sessions: [
+        signedIn, { ...signedIn, id: 'other', user: { ...signedIn.user!, id: 'different', login: anna.login } }
+    ] });
+    by('[data-act="open-student"][data-id="anna"]').click();
+    await tick();
+    by('[data-act="student-sessions"]').click();
+    await tick();
+    expect(by('[data-act="admin-scope"]')).toBeNull();
+    expect(by('[data-id="visit1"]')).toBeTruthy();
+    expect(by('[data-id="other"]')).toBeNull();
+    by('[data-act="session-student-back"]').click();
+    expect(by('[data-student-name]').textContent).toBe(anna.fullName);
+    expect(document.activeElement).toBe(by('[data-act="student-sessions"]'));
+});
+
+test.each(['teacher', 'admin'] as const)('учитель и просмотр от чужого имени не получают журнал (%s)', async role => {
+    await open(role);
+    if (role === 'admin') {
+        getUser()!.viewAs = { teacherName: 'Наставник' };
+        await openTeacherPanel();
+    }
+    mockStudent(anna);
+    by('[data-act="open-student"][data-id="anna"]').click();
+    await tick();
+    expect(by('[data-act="student-sessions"], [data-view="sessions"], [data-view="user-sessions"], [data-view="access"]')).toBeNull();
+    const request = jest.spyOn(adminApi, 'userSessions');
+    const fake = document.createElement('button');
+    fake.dataset.act = 'tab';
+    fake.dataset.view = 'user-sessions';
+    by('.cabt-content').append(fake);
+    fake.click();
+    expect(request).not.toHaveBeenCalled();
+});
+
+test('старые записи без времени входа, регистрация и сведения об устройстве отображаются безопасно', () => {
+    const device = { ...signedIn.device!, browser: '<img src=x>', os: 'Windows 11' };
+    const noLogin = sessionTimeline({ ...signedIn, authAt: undefined, device: undefined });
+    expect(noLogin).toContain('Вход в этой сессии не зафиксирован');
+    expect(noLogin).not.toContain('data-auth-event');
+    const register = sessionTimeline({ ...signedIn, authKind: 'register', device });
+    expect(register).toContain('<strong>Регистрация</strong>');
+    const history = accountAccessReport('anna', 'Анна', [{ ...signedIn, at: 4000, kind: 'login', device }], '', false);
+    for (const markup of [history, register]) {
+        expect(markup).toContain('Windows 11');
+        expect(markup).toContain('390 × 844');
+        expect(markup).toContain('&lt;img src=x&gt;');
+        expect(markup).not.toContain('<img src=x>');
+    }
+});
 const failed: AttemptRecord = { at: 100000, track: 'blocks', questId: 'bk-altitude', solved: false, titles: ['Высота ниже задания', 'Посадка не выполнена', 'Нет завершения'], code: '<пример>' };
 
 test('панель помощи журнала учитывает курс, класс и поиск и возвращает к той же попытке', async () => {

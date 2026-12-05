@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, jest, test } from '@jest/globals';
 import { JSDOM } from 'jsdom';
 import { getUser, restoreSession } from '../public/modules/learning/account.js';
 import { initAccountUi, initLocalDemoUi } from '../public/modules/learning/account-ui.js';
-import { setGuestDiagnosticsActive } from '../public/modules/learning/guest-diagnostics.js';
+import { stopDiagnostics } from '../public/modules/learning/guest-diagnostics.js';
 import { initOnboardingTour } from '../public/modules/ui/onboarding-tour.js';
 
 let dom: InstanceType<typeof JSDOM>;
@@ -23,7 +23,9 @@ function mockDemoServer(session: object, login?: (credentials: { login: string; 
         throw new Error(`Unexpected demo request: ${options?.method} ${url}`);
     });
     jest.spyOn(globalThis, 'fetch').mockImplementation((url, options) => {
-        if (url === '/api/guest-sessions' && options?.method === 'POST') return Promise.resolve(new Response(null, { status: 204 }));
+        if ((url === '/api/guest-sessions' || url === '/api/user-sessions') && options?.method === 'POST') {
+            return Promise.resolve(new Response(null, { status: 204 }));
+        }
         return requests(url, options);
     });
     return requests;
@@ -42,7 +44,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-    setGuestDiagnosticsActive(false);
+    stopDiagnostics();
     jest.restoreAllMocks();
     jest.clearAllMocks();
     dom.window.close();
@@ -84,7 +86,7 @@ test.each([
     expect(openTeacher).not.toHaveBeenCalled();
     expect(window.location.href).toBe('http://localhost' + clean);
     expect(requests).toHaveBeenLastCalledWith('/api/auth/login', expect.objectContaining({
-        method: 'POST', body: JSON.stringify({ login: 'demo.student02', password: 'Pioneer-demo-2026' })
+        method: 'POST', body: JSON.stringify({ login: 'demo.student02', password: 'Pioneer-demo-2026', viewport: { width: 1024, height: 768 } })
     }));
     expect(demoButton('student')?.textContent).toBe('Открыть кабинет ученика');
     demoButton('student')?.click();
@@ -110,7 +112,7 @@ test('локальная ссылка открывает администрат�
     await tick();
     expect(openTeacher).toHaveNthReturnedWith(2, 'teacher');
     expect(requests).toHaveBeenLastCalledWith('/api/auth/login', expect.objectContaining({
-        method: 'POST', body: JSON.stringify({ login: 'demo.teacher', password: 'Pioneer-demo-2026' })
+        method: 'POST', body: JSON.stringify({ login: 'demo.teacher', password: 'Pioneer-demo-2026', viewport: { width: 1024, height: 768 } })
     }));
 });
 

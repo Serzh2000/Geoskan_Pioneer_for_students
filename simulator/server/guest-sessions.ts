@@ -1,7 +1,10 @@
 import { loadGuestRegionLookup } from './guest-region.js';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { clientAddress, sourceHost } from './access-metadata.js';
+import type { ClientDevice } from './client-device.js';
+import { isPublishedExample } from './example-catalog.js';
 import { METRIC_EVENTS, parseCheck } from './metrics.js';
 import { SEO_TRACKS, SITE, coursePath } from './seo-pages.js';
 
@@ -9,8 +12,9 @@ export const GUEST_RETENTION_DAYS = 7;
 const TTL = GUEST_RETENTION_DAYS * 86_400_000;
 const MAX_SESSIONS = 1000;
 const MAX_EVENTS = 200;
+const IDLE_TIMEOUT = 30 * 60_000;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-const names = new Set<string>([...METRIC_EVENTS, 'heartbeat', 'error', 'page_open']);
+const names = new Set<string>([...METRIC_EVENTS, 'heartbeat', 'error', 'page_open', 'example_open', 'program_run', 'program_ready', 'program_stop']);
 const tracks = new Set<string>(SEO_TRACKS.map(track => track.track));
 const pages = new Set(['/', '/privacy/', '/uroki/', ...SEO_TRACKS.map(track => coursePath(track.slug))]);
 const errorKinds = new Set(['runtime', 'script', 'network', 'resource', 'unknown']);
@@ -18,9 +22,14 @@ const features = new Set(['editor-panel', 'telemetry-panel', 'drones-panel', 'dr
     'gamepad-panel', 'settings-panel', 'account-panel', 'examples', 'autopilot']);
 
 type GuestEvent = { seq: number; at: number; name: string; track?: string; questId?: string; detail?: string };
-type GuestSession = {
+type VisitSession = {
     id: string; startedAt: number; lastAt: number; activeSeconds: number; sourceHost: string | null;
     entryPath: string | null; ip: string | null; region: string | null; eventCount: number; errorCount: number; events: GuestEvent[];
+    device?: ClientDevice;
+    proofHash?: string;
+    userId?: string;
+    authAt?: number;
+    authKind?: 'login' | 'register';
 };
 
 /** Use the same published sitemap as the server, never accept arbitrary path segments from the client. */
@@ -54,6 +63,10 @@ function parseEvent(raw: unknown, start: number, now: number): GuestEvent | null
     if (e.track && tracks.has(e.track)) result.track = e.track;
     if (typeof e.questId === 'string' && /^[a-z0-9][a-z0-9_-]{0,63}$/.test(e.questId)) result.questId = e.questId;
     const detail = e.detail;
+    if (e.name === 'program_ready') {
+        if (typeof detail !== 'string' || !/^\d{1,7}$/.test(detail) || Number(detail) >= 1_800_000) return null;
+        return { ...result, detail: String(Number(detail)) };
+    }
     if (e.name === 'error') result.detail = detail && errorKinds.has(detail) ? detail : 'unknown';
     else if (typeof detail === 'string' && (
         (e.name === 'quest_check' && !!parseCheck(detail)) ||
@@ -61,20 +74,34 @@ function parseEvent(raw: unknown, start: number, now: number): GuestEvent | null
         (e.name === 'predict' && ['right', 'wrong'].includes(detail)) ||
         (e.name === 'mode_enter' && ['free', 'learning'].includes(detail)) ||
         (e.name === 'page_open' && ['simulator', 'lessons', 'course', 'lesson'].includes(detail)) ||
+        (e.name === 'example_open' && isPublishedExample(detail)) ||
         (e.name === 'feature_use' && features.has(detail)) ||
         (e.name === 'hint_open' && /^l\d{1,2}$/.test(detail))
     )) result.detail = detail;
     return result;
 }
 
-type Batch = { sid?: unknown; activeSeconds?: unknown; entryPath?: unknown; sourceHost?: unknown; events?: unknown };
-export function validGuestBatch(batch: Batch | null): batch is Batch & { sid: string; events: unknown[] } {
-    return !!batch && typeof batch.sid === 'string' && UUID.test(batch.sid) && Array.isArray(batch.events) && batch.events.length <= 30;
+type Visit = { sid: string; proof?: string; entryPath?: unknown; sourceHost?: unknown };
+type Batch = Visit & { activeSeconds?: unknown; events: unknown[] };
+type Audience = 'guest' | 'user';
+const audienceOf = (session: VisitSession): Audience => session.userId ? 'user' : 'guest';
+
+/** The visible sid alone can never be used to claim a visit. Legacy journals have no digest. */
+export function visitProof(visit: Partial<Visit> | null | undefined): string | undefined {
+    if (typeof visit?.sid !== 'string' || !UUID.test(visit.sid) ||
+        typeof visit.proof !== 'string' || !UUID.test(visit.proof) ||
+        visit.sid.toLowerCase() === visit.proof.toLowerCase()) return undefined;
+    return createHash('sha256').update(visit.sid.toLowerCase() + ':' + visit.proof.toLowerCase()).digest('hex');
+}
+
+export function validGuestBatch(batch: Partial<Batch> | null): batch is Batch {
+    return !!batch && typeof batch.sid === 'string' && UUID.test(batch.sid) &&
+        (batch.proof === undefined || !!visitProof(batch)) && Array.isArray(batch.events) && batch.events.length <= 30;
 }
 
 /** Bounded journals are independent of account and anonymous metrics storage. Each batch replaces one small file atomically. */
 export class GuestSessions {
-    private readonly data = new Map<string, GuestSession>();
+    private readonly data = new Map<string, VisitSession>();
     private readonly pendingRemoval = new Set<string>();
     private timer?: NodeJS.Timeout;
 
@@ -95,8 +122,11 @@ export class GuestSessions {
                     this.removeFile(file);
                     continue;
                 }
-                const session = JSON.parse(fs.readFileSync(path.join(directory, file), 'utf8')) as GuestSession;
-                if (session?.id !== file.slice(0, -5) || !Number.isFinite(session.startedAt) || !Array.isArray(session.events) ||
+                const session = JSON.parse(fs.readFileSync(path.join(directory, file), 'utf8')) as VisitSession;
+                if (session?.id !== file.slice(0, -5) || !Number.isFinite(session.startedAt) || !Number.isFinite(session.lastAt) ||
+                    (session.proofHash !== undefined && !/^[a-f0-9]{64}$/.test(session.proofHash)) ||
+                    (session.userId !== undefined && (!session.proofHash || typeof session.userId !== 'string' || !session.userId)) ||
+                    !Array.isArray(session.events) ||
                     !session.events.every(event => Number.isSafeInteger(event?.seq)) ||
                     (!session.events.length && session.eventCount > 0)) throw new Error('Некорректный гостевой сеанс');
                 this.data.set(session.id, session);
@@ -124,13 +154,18 @@ export class GuestSessions {
         for (const file of this.pendingRemoval) this.removeFile(file);
         let delay = TTL;
         const oldestFirst = [...this.data.values()].sort((a, b) => a.startedAt - b.startedAt);
+        // A burst of anonymous traffic must not evict the account journal.
+        const count = { user: 0, guest: 0 };
+        for (const session of oldestFirst) count[audienceOf(session)]++;
         for (const session of oldestFirst) {
-            if (session.startedAt + TTL <= now || this.data.size > MAX_SESSIONS) {
+            const audience = audienceOf(session);
+            if (session.startedAt + TTL <= now || count[audience] > MAX_SESSIONS) {
+                count[audience]--;
                 this.data.delete(session.id);
                 this.removeFile(session.id + '.json');
             } else {
-                delay = Math.min(TTL, session.startedAt + TTL - now);
-                break;
+                delay = Math.min(delay, session.startedAt + TTL - now);
+                if (count.user <= MAX_SESSIONS && count.guest <= MAX_SESSIONS) break;
             }
         }
         if (this.directory && (this.data.size || this.pendingRemoval.size)) {
@@ -138,20 +173,49 @@ export class GuestSessions {
         }
     }
 
-    record(batch: Batch & { sid: string; events: unknown[] }, address: string | undefined) {
-        if (!validGuestBatch(batch)) return 0;
-        const now = Date.now();
-        this.prune(now);
-        const id = batch.sid.toLowerCase();
-        const previous = this.data.get(id);
-        const session: GuestSession = previous ? { ...previous } : {
-            id, startedAt: now, lastAt: now, activeSeconds: 0, ip: null, region: null,
-            sourceHost: sourceHost(batch.sourceHost), entryPath: entryPath(batch.entryPath, this.lessons),
+    private create(visit: Visit, at: number, address?: string, device?: ClientDevice): VisitSession {
+        const ip = clientAddress(address);
+        return {
+            id: visit.sid.toLowerCase(), proofHash: visitProof(visit), startedAt: at, lastAt: at, activeSeconds: 0,
+            ip, region: ip ? this.lookupRegion(ip) : null, device,
+            sourceHost: sourceHost(visit.sourceHost), entryPath: entryPath(visit.entryPath, this.lessons),
             eventCount: 0, errorCount: 0, events: []
         };
+    }
+
+    /** Only a successful sign-in may take a proven guest journal into an account. */
+    link(visit: Visit, userId: string, authKind: 'login' | 'register', authAt: number, address?: string, device?: ClientDevice) {
+        const proof = visitProof(visit);
+        if (!proof) return false;
+        const now = Date.now();
+        if (now - authAt > IDLE_TIMEOUT) return false;
+        this.prune(now);
+        const previous = this.data.get(visit.sid.toLowerCase());
+        if (previous && (previous.userId || previous.proofHash !== proof || now - previous.lastAt > IDLE_TIMEOUT)) return false;
+        // Login can beat the first batch to the server. Reserve the sid even without events.
+        const session = previous ?? this.create(visit, authAt, address, device);
+        this.save({ ...session, userId, authAt, authKind, startedAt: Math.min(session.startedAt, authAt), lastAt: now });
+        return true;
+    }
+
+    record(batch: Batch, address?: string, device?: ClientDevice, userId?: string) {
+        if (!validGuestBatch(batch) || (userId && !batch.proof)) return null;
+        const now = Date.now();
+        this.prune(now);
+        const previous = this.data.get(batch.sid.toLowerCase());
+        if (previous && (previous.userId !== userId || previous.proofHash !== visitProof(batch) ||
+            (previous.proofHash && now - previous.lastAt > IDLE_TIMEOUT))) return null;
+        const session = previous ? { ...previous } : this.create(batch, now, address, device);
+        session.userId = userId;
+        if (session.authAt && !session.eventCount) {
+            session.sourceHost ??= sourceHost(batch.sourceHost);
+            session.entryPath ??= entryPath(batch.entryPath, this.lessons);
+        }
+        session.device ??= device;
+        if (session.device && device?.viewport) session.device = { ...session.device, viewport: device.viewport };
         const ip = clientAddress(address);
-        if (ip) {
-            if (ip !== session.ip || !session.region) session.region = this.lookupRegion(ip);
+        if (ip && ip !== session.ip && !session.authAt) {
+            session.region = this.lookupRegion(ip);
             session.ip = ip;
         }
         session.lastAt = now;
@@ -171,27 +235,61 @@ export class GuestSessions {
         }
         session.eventCount += accepted;
         session.events = [...retained.values()].sort((a, b) => a.seq - b.seq).slice(-MAX_EVENTS);
+        this.save(session);
+        return accepted;
+    }
+
+    private save(session: VisitSession) {
+        const id = session.id;
         if (this.directory) {
             fs.mkdirSync(this.directory, { recursive: true, mode: 0o700 });
             const file = path.join(this.directory, id + '.json');
-            fs.writeFileSync(file + '.tmp', JSON.stringify(session), { mode: 0o600 });
-            fs.renameSync(file + '.tmp', file);
+            try {
+                fs.writeFileSync(file + '.tmp', JSON.stringify(session), { mode: 0o600 });
+                fs.renameSync(file + '.tmp', file);
+            } catch (error) {
+                this.removeFile(id + '.json.tmp');
+                this.prune();
+                throw error;
+            }
             this.pendingRemoval.delete(id + '.json');
             this.pendingRemoval.delete(id + '.json.tmp');
         }
         this.data.set(id, session);
-        this.prune(now);
-        return accepted;
+        this.prune();
     }
 
-    list() {
+    removeUsers(deleted: ReadonlySet<string>) {
+        for (const { id, userId } of this.data.values()) {
+            if (userId && deleted.has(userId)) {
+                this.data.delete(id);
+                this.removeFile(id + '.json');
+                this.removeFile(id + '.json.tmp');
+            }
+        }
         this.prune();
-        return [...this.data.values()].sort((a, b) => b.lastAt - a.lastAt)
-            .map(({ events: _events, ...summary }) => summary);
     }
 
-    get(id: string) {
+    list(audience: Audience = 'guest') {
         this.prune();
-        return this.data.get(id.toLowerCase());
+        return [...this.data.values()].filter(session => audienceOf(session) === audience)
+            .sort((a, b) => b.lastAt - a.lastAt)
+            .map(({ proofHash: _proof, events: _events, ...summary }) => summary);
+    }
+
+    /** Single pass for analytics: avoid pruning and sorting the journal once per detail. */
+    *analyticsVisits() {
+        this.prune();
+        for (const { id, userId, startedAt, activeSeconds, sourceHost, device, errorCount, events } of this.data.values()) {
+            yield { id, userId, startedAt, activeSeconds, sourceHost, browser: device?.browser, errorCount, events };
+        }
+    }
+
+    get(id: string, audience: Audience = 'guest') {
+        this.prune();
+        const found = this.data.get(id.toLowerCase());
+        if (!found || audienceOf(found) !== audience) return undefined;
+        const { proofHash: _proof, ...session } = found;
+        return session;
     }
 }

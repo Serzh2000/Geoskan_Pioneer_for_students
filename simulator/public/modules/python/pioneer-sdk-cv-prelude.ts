@@ -19,10 +19,10 @@ def _numpy_or_none():
     # доступности — попробовать импорт по факту, а не полагаться на флаг.
     global _np_module, _np_checked
     if not _np_checked:
-        _np_checked = True
         try:
             import numpy
             _np_module = numpy
+            _np_checked = True
         except Exception:
             _np_module = None
     return _np_module

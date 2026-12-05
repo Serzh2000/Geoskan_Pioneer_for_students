@@ -44,6 +44,15 @@ function run(scenario: string): any {
     }
 }
 
+pythonTest('cv2 recovers when NumPy becomes available after an earlier camera call', () => {
+    expect(run(`
+sys.modules['numpy'] = None
+assert _numpy_or_none() is None
+sys.modules['numpy'] = np
+out(cv2.countNonZero(np.array([[0, 255]], dtype=np.uint8)))
+`)).toBe(1);
+});
+
 imageTest('writes a real PNG and decodes its BGR pixels from a file and a buffer', () => {
     const got = run(`
 frame = np.array([[[0, 40, 255], [128, 200, 30]]], dtype=np.uint8)

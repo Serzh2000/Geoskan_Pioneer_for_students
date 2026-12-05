@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { hasBundledPyodide, runBundledPyodide } from './helpers/bundled-pyodide.js';
 import { findPython } from './helpers/python-sdk-harness.js';
 import { PIONEER_CV_PRELUDE } from '../public/modules/python/pioneer-sdk-cv-prelude.js';
+import { getVisionColorAcademyPractices } from '../public/modules/ui/mission-guide/academy/practices/vision-color.js';
 
 const python = findPython();
 const withPython = python || hasBundledPyodide ? test : test.skip;
@@ -72,6 +73,36 @@ withPython('cv2 loads Pillow once when Pyodide reports the canonical package nam
     await prepareBrowserPythonProgram('import cv2\ncv2.imread("photo.png")');
     await prepareBrowserPythonProgram('import cv2\ncv2.imwrite("result.png", frame)');
     expect(loadPackage).toHaveBeenCalledTimes(1);
+});
+
+withPython('lesson 151 and an immediate check share the same wheel and require no image codec', async () => {
+    const lesson = getVisionColorAcademyPractices().find(item => item.academy?.number === 151)!;
+    const source = lesson.solutionCode!;
+    let finish!: () => void;
+    loadPackage.mockImplementationOnce(() => new Promise<void>(resolve => {
+        finish = () => { loadedPackages.numpy = 'local'; resolve(); };
+    }));
+    const preload = prepareBrowserPythonProgram(source);
+    const check = prepareBrowserPythonProgram(source + '\n# edited');
+    await new Promise(resolve => setImmediate(resolve));
+    expect(loadPackage.mock.calls).toEqual([[['numpy']]]);
+    finish();
+    await Promise.all([preload, check]);
+    await prepareBrowserPythonProgram(source);
+    expect(loadPackage).toHaveBeenCalledTimes(1);
+    await prepareBrowserPythonProgram(source + '\ncv2.imwrite("frame.png", frame)');
+    expect(loadPackage).toHaveBeenLastCalledWith(['pillow']);
+});
+
+withPython.each([
+    'from cv2 import imdecode as read',
+    'from cv2 import *',
+    'import cv2 as cv\nwrite = getattr(cv, "im" + "write")',
+    'import cv2 as cv\nfrom operator import attrgetter as getter\nwrite = getter("imwrite")(cv)',
+    'import cv2 as c\nwrite = c.__dict__["imwrite"]'
+])('file access still prepares Pillow for %s', async code => {
+    await prepareBrowserPythonProgram(code);
+    expect(loadPackage.mock.calls).toEqual([[['numpy', 'pillow']]]);
 });
 
 (hasBundledPyodide ? test : test.skip)('оба проекта Bricks готовят пакеты и записывают четыре JPEG в чистую галерею Pyodide', async () => {

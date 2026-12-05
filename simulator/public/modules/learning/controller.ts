@@ -37,7 +37,8 @@ import { applyLearningDrone, ensureMini2Drone } from './mini2-drone.js';
 import { assignLuaNeighbourPrograms, startNeighbourPrograms, syncSwarmNeighbours } from './swarm-scene.js';
 import { CHOICE_BY_ID, choiceForTrack, loadStoredChoice, saveStoredChoice, type Choice } from './track-choice.js';
 import { showTrackPicker, type PickerProgress } from './track-picker.js';
-import { ensurePyodide, isPyodideReady } from '../python/pyodide-loader.js';
+import { ensurePyodide } from '../python/pyodide-loader.js';
+import { prepareBrowserPythonProgram } from '../python/prepare-program.js';
 import { missingBricksBlocks } from '../ui/mission-guide/mini2/bricks-missions.js';
 import {
     clampStep, codeOrigin, completeQuest, countDone, currentQuest, emptyProgress, INTRO_STEP, lastStepIndex,
@@ -372,12 +373,17 @@ function noteQuestLeft(): void {
 /** Выбран Python или Bricks: рантайм Python грузится заранее, пока ученик читает миссию, а не при первой проверке. */
 const usesPythonRuntime = (): boolean => choice.language === 'python-sdk1' || choice.language === 'python-sdk2' || choice.track === 'bricks';
 
-function warmPythonRuntime(): void {
-    if (usesPythonRuntime() && !isPyodideReady()) void ensurePyodide().catch((error) => console.error('[learning] python runtime', error));
+function warmPythonRuntime(quest: Quest): void {
+    if (!usesPythonRuntime()) return;
+    const reference = quest.lesson?.solutionCode;
+    // Inspect the bundled lesson, without running it. Run will also inspect the student's actual program.
+    const preparation = reference && /\b(?:cv2|numpy|Camera|get_cv_frame)\b/.test(reference)
+        ? prepareBrowserPythonProgram(reference, true) : ensurePyodide();
+    void preparation.catch(error => console.warn('[learning] Подготовка Python будет повторена при запуске', error));
 }
 
 async function openQuest(quest: Quest): Promise<void> {
-    warmPythonRuntime();
+    warmPythonRuntime(quest);
     noteQuestLeft();
     trackEvent('quest_open', { track, questId: quest.id });
     questOpenedAt = Date.now();
@@ -846,12 +852,18 @@ async function runFlightCheck(quest: Quest): Promise<void> {
     feedback = null;
     renderHud();
     // Длинные маршруты идут минуты: счётчик секунд показывает, что проверка не зависла.
-    const startedAt = Date.now();
+    let preparing = usesPythonRuntime();
+    let phaseStarted = performance.now();
+    const showPhase = () => {
+        if (!checking || token !== checkToken) return;
+        const button = el.hud.querySelector<HTMLButtonElement>('[data-quest-check]');
+        const seconds = Math.floor((performance.now() - phaseStarted) / 1000);
+        if (button) button.textContent = (preparing ? 'Готовим Python и библиотеки…' : 'Проверяем полёт…') + (seconds ? ` ${seconds} с` : '');
+    };
+    showPhase();
     const timer = window.setInterval(() => {
         if (!checking || token !== checkToken) { window.clearInterval(timer); return; }
-        const button = el.hud.querySelector<HTMLButtonElement>('[data-quest-check]');
-        const seconds = Math.round((Date.now() - startedAt) / 1000);
-        if (button && seconds >= 5) button.textContent = usesPythonRuntime() && !isPyodideReady() ? `Загружаем Python, первый запуск до минуты… ${seconds} с` : `Проверяем полёт… ${seconds} с`;
+        showPhase();
     }, 1000);
     const academy = quest.lesson?.academy;
     const mini2 = quest.sdk2 ?? quest.bricks;
@@ -863,6 +875,9 @@ async function runFlightCheck(quest: Quest): Promise<void> {
         const trialKey = `${currentDroneId}:${track}:${quest.id}`;
         if ([54, 107].includes(academy?.number || 0) && repeatedExperiments.get(trialKey) !== code) experimentTrials.delete(trialKey);
         await restartAndRunSimulation();
+        preparing = false;
+        phaseStarted = performance.now();
+        showPhase();
         const waitMs = mini2 ? mini2.waitMs : academy ? academy.waitMs ?? (academy.number === 4 ? 1800 : 1200) : quest.spec!.expect.waitMs;
         const result = await runTextLessonCheck(quest.id, {
             waitMs, language, capture, doneMessage: mini2?.doneMessage ?? academy?.doneMessage, isCurrent: () => token === checkToken,

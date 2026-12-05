@@ -23,9 +23,15 @@ import {
 } from './teacher-report.js';
 import { activityLine, progressStrip, shownTracks } from './teacher-roster.js';
 
-import { accountAccessReport, type AccountAccessEntry, guestSummary, guestTimeline, GUEST_PAGE_SIZE, type GuestVisits, type GuestVisitDetail } from './guest-session-report.js';
+import {
+    accountAccessReport, filterSessions, sessionReport, sessionTimeline, SESSION_PAGE_SIZE,
+    type AccountAccessEntry, type SessionDetail, type SessionFilters, type SessionList
+} from './guest-session-report.js';
 
-type View = 'access' | 'sessions' | 'class' | 'matrix' | 'student' | 'stuck' | 'improve' | 'org' | 'admin';
+import { analysisBack, analysisMission, analysisPanel } from './admin-analytics.js';
+import type { AdminAnalytics, AnalyticsProblem } from '../../../server/admin-analytics-types.js';
+
+type View = 'analytics' | 'access' | 'sessions' | 'user-sessions' | 'class' | 'matrix' | 'student' | 'stuck' | 'improve' | 'org' | 'admin';
 type Modal =
     | { kind: 'add'; mode: 'list' | 'one' }
     | { kind: 'credentials'; title: string; rows: BulkCredentials[]; skipped: { line: string; reason: string }[]; refreshError?: string }
@@ -82,13 +88,13 @@ let studentOrigin: StudentOrigin | null = null;
 
 let metrics: MetricsSummary | null | undefined;
 let metricsDays = 30;
-let visits: GuestVisits | null = null;
-let visit: GuestVisitDetail | null = null;
+let visits: SessionList | null = null;
+let visit: SessionDetail | null = null;
 let visitRequest = 0;
 let visitLoading = false;
 let visitError = '';
 let visitPage = 0;
-let visitsWithErrors = false;
+let visitFilter: SessionFilters = { users: false };
 let visitId = '';
 let accessLogin = '';
 let accessName = '';
@@ -96,11 +102,81 @@ let accessRows: AccountAccessEntry[] | undefined;
 let accessError = '';
 let accessBusy = false;
 
+const isSessionView = (target: View) => target === 'sessions' || target === 'user-sessions';
+const canInspectSessions = () => isAdmin() && !getUser()?.viewAs;
+const globalReport = (target: View) => target === 'analytics' || target === 'access' || isSessionView(target);
+const newAnalysis = () => ({ days: 7, query: '', userId: '', data: null as AdminAnalytics | null, error: '',
+    detail: null as { problem: AnalyticsProblem; review: MissionReview } | null, scroll: 0, expanded: [] as boolean[] });
+let analysis = newAnalysis();
+
+async function loadAnalysis(days: number, query: string, userId = '') {
+    if (!canInspectSessions() || view !== 'analytics') return;
+    const current = analysis = { ...newAnalysis(), days, query, userId };
+    render();
+    try { current.data = await adminApi.analytics(days, query, userId); }
+    catch (error) { current.error = (error as Error).message; }
+    if (analysis === current && view === 'analytics' && canInspectSessions()) render();
+}
+
+function renderAnalysis(): string {
+    const { days, query, data, error, detail } = analysis;
+    if (!detail) return analysisPanel(days, query, data, error, titleOf);
+    const { problem, review } = detail;
+    return `${analysisBack}<section class="analysis-review">
+        <h3>${esc(problem.user.fullName)} · ${analysisMission(problem, titleOf)}</h3>
+        <p class="cab-muted">${esc(problem.user.login)} · ${esc(problem.user.orgName)} · Последние попытки за всё время</p>
+        ${renderAttempts(review)}</section>`;
+}
+
+async function loadAnalysisAttempts(problem: AnalyticsProblem) {
+    const review: MissionReview = { track: problem.track as AccountTrack, id: problem.questId, attempts: null, inspectFailure: true };
+    analysis.detail = { problem, review };
+    render();
+    root?.querySelector<HTMLElement>('[data-act="analysis-back"]')?.focus();
+    try { review.attempts = await adminApi.problemAttempts(problem); }
+    catch (error) { review.error = (error as Error).message; }
+    if (view === 'analytics' && canInspectSessions() && analysis.detail?.review === review) render();
+}
+
+async function analysisAction(node: HTMLElement) {
+    if (!canInspectSessions()) return;
+    const { act, id, index } = node.dataset;
+    const { data, days, scroll, expanded } = analysis;
+    if (act === 'analysis-back') {
+        visitRequest++;
+        view = 'analytics';
+        analysis.detail = null;
+        visitFilter = { users: false };
+        render();
+        root?.querySelectorAll('.analysis details').forEach((el, i) => el.toggleAttribute('open', expanded[i]));
+        const panel = root?.querySelector<HTMLElement>('.cabt-content');
+        if (panel) { panel.focus(); panel.scrollTop = scroll; }
+        return;
+    }
+    if (view !== 'analytics') return;
+    if (act === 'analysis-clear') { await loadAnalysis(days, ''); return; }
+    if (!data) return;
+    const person = data.matches.find(u => u.id === id) ?? data.problems.find(p => p.user.id === id)?.user;
+    if (act === 'analysis-person' && person) { await loadAnalysis(days, person.login, person.id); return; }
+    analysis.scroll = root?.querySelector('.cabt-content')?.scrollTop ?? 0;
+    analysis.expanded = Array.from(root?.querySelectorAll('.analysis details') ?? []).map(el => el.hasAttribute('open'));
+    const problem = data.problems[Number(index)];
+    if (act === 'analysis-attempt' && problem) { await loadAnalysisAttempts(problem); return; }
+    const slow = act === 'analysis-slow' ? data.slowStarts[Number(index)] : undefined;
+    if (!slow && !(act === 'analysis-user' && person)) return;
+    const owner = slow?.user ?? person;
+    view = owner ? 'user-sessions' : 'sessions';
+    visitFilter = { users: Boolean(owner), student: owner, fromAnalysis: true };
+    visits = null;
+    await loadVisits(slow?.sid);
+}
+
 async function loadVisits(id = ''): Promise<void> {
-    if (!isAdmin() || getUser()?.viewAs || view !== 'sessions') return;
+    if (!canInspectSessions() || !isSessionView(view)) return;
+    const target = view;
     const panel = root;
     const request = ++visitRequest;
-    const current = () => request === visitRequest && panel === root && view === 'sessions' && isAdmin() && !getUser()?.viewAs;
+    const current = () => request === visitRequest && panel === root && view === target && canInspectSessions();
     visitId = id;
     visitLoading = true;
     visitError = '';
@@ -108,10 +184,10 @@ async function loadVisits(id = ''): Promise<void> {
     render();
     try {
         if (id) {
-            const detail = await adminApi.guestSession(id);
+            const detail = await (target === 'user-sessions' ? adminApi.userSession(id) : adminApi.guestSession(id));
             if (current()) visit = detail;
         } else {
-            const list = await adminApi.guestSessions();
+            const list = await (target === 'user-sessions' ? adminApi.userSessions() : adminApi.guestSessions());
             if (current()) { visits = list; visitPage = 0; }
         }
     } catch (error) {
@@ -126,10 +202,12 @@ async function loadVisits(id = ''): Promise<void> {
 }
 
 function renderVisits(): string {
-    if (visitLoading) return '<div class="cab-state" role="status">Загружаем гостевые сессии…</div>';
-    if (visitError) return `<div class="cab-state" role="alert"><p>${esc(visitError)}</p><button class="cab-btn" data-act="guest-refresh">Повторить</button>${visitId ? '<button class="cab-link" data-act="guest-back">К списку</button>' : ''}</div>`;
-    if (visit) return guestTimeline(visit);
-    return visits ? guestSummary(visits, visitPage, visitsWithErrors) : '';
+    if (visitLoading) return '<div class="cab-state" role="status">Загружаем сессии…</div>';
+    if (visitError) return `<div class="cab-state" role="alert"><p>${esc(visitError)}</p><button class="cab-btn" data-act="guest-refresh">Повторить</button>
+        ${visitId ? '<button class="cab-link" data-act="guest-back">К списку</button>' : ''}
+        ${visitFilter.student && !visitFilter.fromAnalysis ? '<button class="cab-link" data-act="session-student-back">К карточке ученика</button>' : ''}</div>`;
+    if (visit) return sessionTimeline(visit, titleOf);
+    return visits ? sessionReport(visits, visitPage, visitFilter) : '';
 }
 
 /** Организация учителя (команда, ссылки) и, для админа, список всех организаций. */
@@ -550,6 +628,7 @@ function renderAttempts(review: MissionReview): string {
     const renderAttempt = (attempt: AttemptRecord) => `<li class="cabt-attempt">
         <div class="cab-attempts__row"><strong class="cabt-attempt-result ${attempt.solved ? 'is-ok' : attempt.partial ? '' : 'is-failed'}">${attempt.solved ? 'Миссия зачтена' : attempt.partial ? 'Промежуточный опыт' : 'Проверка не пройдена'}</strong>
         <time class="cab-muted" datetime="${new Date(attempt.at).toISOString()}">${fmtDateTime(attempt.at)}</time></div>
+        ${attempt.origin ? `<small class="cab-muted">${({ ref: 'Готовое решение', starter: 'Стартовый код', own: 'Код ученика', none: 'Пустая программа' })[attempt.origin] ?? ''}</small>` : ''}
         ${attempt.titles.length ? `<ul class="cabt-attempt-issues">${attempt.titles.map(title => `<li>${esc(title)}</li>`).join('')}</ul>` : ''}
         ${attempt.code ? `<details class="cabt-attempt-code"${attempt === failed ? ' open' : ''}><summary>Код попытки</summary><pre class="cab-code-pre">${esc(attempt.code)}</pre></details>` : '<small class="cab-muted">Код этой попытки не записан.</small>'}
     </li>`;
@@ -643,6 +722,7 @@ function renderStudent(): string {
             <div class="cabt-student__who"><span class="cab-avatar" aria-hidden="true">${esc(initials(s.fullName))}</span>
                 <div><h3 data-student-name tabindex="-1">${esc(s.fullName)}</h3><p class="cab-muted">${esc(s.login)} · ${s.classId ? esc(className(s.classId)) : 'Без класса'} · ${seen ? `активность ${esc(ago(seen))}` : 'входов ещё не было'}</p></div></div>
             <span class="cab-chip cab-chip--${status === 'stuck' ? 'danger' : status === 'away' ? 'warn' : status === 'today' ? 'ok' : 'plain'}">${STATUS_LABELS[status]}</span>
+            ${canInspectSessions() ? '<button type="button" class="cab-btn cab-btn--ghost cab-btn--sm" data-act="student-sessions">Сессии ученика</button>' : ''}
         </header>
         <div class="cab-seg cabt-student-nav" role="group" aria-label="Карточка ученика">
             ${(Object.entries(STUDENT_SECTIONS) as [StudentSection, string][]).map(([section, label]) =>
@@ -834,7 +914,15 @@ const TABS: Array<{ id: View; label: string }> = [
     { id: 'org', label: 'Команда и ссылки' }
 ];
 /** Вкладки: у админа ещё «Организации» (все, кого он видит). */
-const tabsFor = (): Array<{ id: View; label: string }> => (isAdmin() ? [...TABS, { id: 'admin', label: 'Организации' }, ...(!getUser()?.viewAs ? [{ id: 'sessions' as View, label: 'Анонимные сессии' }, { id: 'access' as View, label: 'Входы в аккаунт' }] : [])] : TABS);
+function tabsFor(): Array<{ id: View; label: string }> {
+    if (!isAdmin()) return TABS;
+    const tabs: Array<{ id: View; label: string }> = [...TABS, { id: 'admin', label: 'Организации' }];
+    if (canInspectSessions()) tabs.push(
+        { id: 'analytics', label: 'Аналитика' },
+        { id: 'sessions', label: 'Анонимные сессии' }, { id: 'user-sessions', label: 'Сессии пользователей' }, { id: 'access', label: 'Входы в аккаунт' }
+    );
+    return tabs;
+}
 
 const INVITE_STATE: Record<OrgInvite['state'], string> = { ok: 'Действует', expired: 'Срок вышел', revoked: 'Отозвана', 'used-up': 'Использована' };
 
@@ -975,7 +1063,7 @@ function selectedOrganization(): { id: string; name: string } | undefined {
 }
 
 function renderAdminScope(): string {
-    if (!isAdmin() || !adminOrgs || view === 'access' || view === 'sessions') return '';
+    if (!isAdmin() || !adminOrgs || globalReport(view)) return '';
     const selected = selectedOrganization();
     const options = [`<option value="*"${selected?.id === '*' ? ' selected' : ''}>Все организации</option>`, ...adminOrgs.map((org) => `<option value="${esc(org.id)}"${selected?.id === org.id ? ' selected' : ''}>${esc(org.name)}</option>`)].join('');
     const picker = cabinetPicker(`<select class="cab-input cab-input--sm" data-keep="admin-scope" data-act="admin-scope" aria-label="Организация">${options}</select>`, selected?.name ?? 'Все организации');
@@ -984,7 +1072,7 @@ function renderAdminScope(): string {
 
 function scopeContext(): string {
     const org = isAdmin() && selectedOrganization();
-    if (!org || view === 'access' || view === 'sessions' || view === 'admin' || view === 'improve') return '';
+    if (!org || globalReport(view) || view === 'admin' || view === 'improve') return '';
     const back = directoryOrigin ? '<button type="button" class="cab-link" data-act="admin-directory-back">К списку организаций</button>' : '';
     if (view === 'org') return back ? `<nav class="cabo-context" aria-label="Организации">${back}</nav>` : '';
     return `<div class="cabo-context">${back}<span class="cabo-scope-name">${esc(org.name)}</span></div>`;
@@ -1012,8 +1100,9 @@ function render(): void {
     const keepNav = keep?.matches('[data-cab-section], [data-cab-target]');
 
     let content: string;
-    if (view === 'access') content = isAdmin() && !getUser()?.viewAs ? accountAccessReport(accessLogin, accessName, accessRows, accessError, accessBusy) : '';
-    else if (view === 'sessions') content = isAdmin() && !getUser()?.viewAs ? renderVisits() : '';
+    if (view === 'access') content = canInspectSessions() ? accountAccessReport(accessLogin, accessName, accessRows, accessError, accessBusy) : '';
+    else if (view === 'analytics') content = canInspectSessions() ? renderAnalysis() : '';
+    else if (isSessionView(view)) content = canInspectSessions() ? (visitFilter.fromAnalysis ? analysisBack : '') + renderVisits() : '';
     else if (view === 'admin') content = renderAdmin();
     else if (loading) content = '<div class="cab-state" role="status"><span class="cab-spinner" aria-hidden="true"></span><p>Загружаем класс…</p></div>';
     else if (!overview) content = '<div class="cab-state"><button type="button" class="cab-btn cab-btn--primary" data-act="retry-class">Загрузить класс ещё раз</button></div>';
@@ -1029,8 +1118,8 @@ function render(): void {
     const preview = user?.viewAs ? `<div class="cab-notice cabt-notice" role="status"><span>Кабинет учителя · ${esc(user.fullName)} · только просмотр</span><button type="button" class="cab-link" data-act="exit-view">Вернуться к себе</button></div>` : '';
     const update = notice ? `<div class="cab-notice cab-notice--${notice.kind} cabt-notice" role="${notice.kind === 'error' ? 'alert' : 'status'}"><span>${esc(notice.text)}</span><button type="button" class="cab-link" data-act="dismiss">Скрыть</button></div>` : '';
     const sectionIcons: Record<View, string> = {
-        class: ICON.users, matrix: ICON.grid, stuck: ICON.alert, improve: ICON.chart,
-        access: ICON.user, sessions: ICON.chart, org: ICON.user, admin: ICON.list, student: ICON.user
+        class: ICON.users, matrix: ICON.grid, stuck: ICON.alert, improve: ICON.chart, analytics: ICON.chart,
+        access: ICON.user, sessions: ICON.chart, 'user-sessions': ICON.users, org: ICON.user, admin: ICON.list, student: ICON.user
     };
     root.innerHTML = renderCabinetFrame({
         staff: true, title: isAdmin() ? 'Кабинет администратора' : 'Кабинет учителя',
@@ -1092,6 +1181,7 @@ function printCredentials(rows: BulkCredentials[]): void {
 async function handleAction(node: HTMLElement): Promise<void> {
     const act = node.dataset.act!;
     const id = node.dataset.id ?? '';
+    if (act.startsWith('analysis-')) { await analysisAction(node); return; }
     switch (act) {
         case 'close': closeTeacherPanel(); return;
         case 'retry-section':
@@ -1107,14 +1197,17 @@ async function handleAction(node: HTMLElement): Promise<void> {
         case 'dismiss': notice = null; render(); return;
         case 'tab': {
             const next = node.dataset.view as View;
-            if ((next === 'sessions' || next === 'access') && (!isAdmin() || getUser()?.viewAs)) return;
+            if (globalReport(next) && !canInspectSessions()) return;
             visitRequest++;
             accessBusy = false; accessError = ''; accessName = ''; accessRows = undefined; accessLogin = '';
             notice = null;
             view = next;
+            if (next === 'analytics') { directoryOrigin = null; await loadAnalysis(analysis.days, analysis.query, analysis.userId); return; }
             if (next === 'admin' || next === 'improve') directoryOrigin = null;
-            if (next === 'sessions') {
-                directoryOrigin = null; visitsWithErrors = false;
+            if (isSessionView(next)) {
+                directoryOrigin = null;
+                visits = null;
+                visitFilter = { users: next === 'user-sessions' };
                 await loadVisits(); return;
             }
             if (next === 'stuck') { await loadStuck(); return; }
@@ -1124,19 +1217,41 @@ async function handleAction(node: HTMLElement): Promise<void> {
             render();
             return;
         }
+        case 'student-sessions':
+            if (view !== 'student' || !student || !canInspectSessions()) return;
+            view = 'user-sessions';
+            notice = null;
+            visits = null;
+            visitFilter = { users: true, student };
+            await loadVisits();
+            return;
+        case 'session-all':
+            visitFilter = { users: true };
+            visitPage = 0;
+            render();
+            root?.querySelector<HTMLInputElement>('[data-keep="session-search"]')?.focus();
+            return;
+        case 'session-student-back':
+            if (!student || visitFilter.student?.id !== student.id || !canInspectSessions()) return;
+            visitRequest++;
+            view = 'student';
+            render();
+            root?.querySelector<HTMLButtonElement>('[data-act="student-sessions"]')?.focus();
+            return;
         case 'guest-detail': await loadVisits(id); return;
         case 'guest-refresh': await loadVisits(visitId); return;
         case 'guest-back': {
+            if (!visits) { await loadVisits(); return; }
             const previous = visitId;
             visitRequest++; visitLoading = false; visitError = ''; visit = null; visitId = ''; render();
             [...(root?.querySelectorAll<HTMLElement>('[data-act="guest-detail"]') ?? [])].find(button => button.dataset.id === previous)?.focus();
             return;
         }
-        case 'guest-errors': visitsWithErrors = (node as HTMLInputElement).checked; visitPage = 0; render(); return;
+        case 'guest-errors': visitFilter.errorsOnly = (node as HTMLInputElement).checked; visitPage = 0; render(); return;
         case 'guest-prev': visitPage = Math.max(0, visitPage - 1); render(); return;
         case 'guest-next': {
-            const total = visits?.sessions.filter(v => !visitsWithErrors || v.errorCount > 0).length ?? 0;
-            if ((visitPage + 1) * GUEST_PAGE_SIZE < total) visitPage++;
+            const total = visits && filterSessions(visits.sessions, visitFilter).length;
+            if (total && (visitPage + 1) * SESSION_PAGE_SIZE < total) visitPage++;
             render(); return;
         }
         case 'org-class': {
@@ -1335,6 +1450,7 @@ async function handleAction(node: HTMLElement): Promise<void> {
             return;
         }
         case 'retry-attempts': {
+            if (view === 'analytics' && canInspectSessions() && analysis.detail) { await loadAnalysisAttempts(analysis.detail.problem); return; }
             if (!mission?.error) return;
             delete mission.error;
             const list = root?.querySelector<HTMLElement>('[data-attempt-list]');
@@ -1497,12 +1613,17 @@ async function handleAction(node: HTMLElement): Promise<void> {
 async function handleSubmit(form: HTMLFormElement, submitter: HTMLElement | null): Promise<void> {
     const values = formValues(form);
     switch (form.dataset.form) {
+        case 'analytics': {
+            const q = values.q.trim();
+            await loadAnalysis(Number(values.days), q, q === analysis.query ? analysis.userId : '');
+            return;
+        }
         case 'access-history': {
-            if (!isAdmin() || getUser()?.viewAs || view !== 'access') return;
+            if (!canInspectSessions() || view !== 'access') return;
             const query = values.login.trim();
             if (!query) return;
             const panel = root, request = ++visitRequest;
-            const current = () => panel === root && request === visitRequest && view === 'access' && isAdmin() && !getUser()?.viewAs;
+            const current = () => panel === root && request === visitRequest && view === 'access' && canInspectSessions();
             accessLogin = query; accessName = ''; accessRows = undefined; accessError = ''; accessBusy = true; render();
             try {
                 const { fullName, entries } = await adminApi.accessHistory(query);
@@ -1612,7 +1733,11 @@ function onChange(event: Event): void {
     }
     if (node instanceof HTMLInputElement && node.dataset.act) { void handleAction(node); return; }
     if (!(node instanceof HTMLSelectElement)) return;
-    if (node.hasAttribute('data-report-class') && modal?.kind === 'report') {
+    if (node.hasAttribute('data-session-role')) {
+        visitFilter.role = node.value;
+        visitPage = 0;
+        render();
+    } else if (node.hasAttribute('data-report-class') && modal?.kind === 'report') {
         modal.classId = node.value;
         render();
     } else if (node.hasAttribute('data-bulk-class')) {
@@ -1639,6 +1764,12 @@ function onChange(event: Event): void {
 
 function onInput(event: Event): void {
     const node = event.target as HTMLInputElement;
+    if (node.dataset.keep === 'session-search') {
+        visitFilter.search = node.value;
+        visitPage = 0;
+        render();
+        return;
+    }
     if (node.dataset.filter === 'org-search') {
         orgSearch = node.value;
         render();
@@ -1668,8 +1799,10 @@ function onSubmit(event: Event): void {
 }
 
 export function closeTeacherPanel(): void {
+    analysis = newAnalysis();
     accessLogin = ''; accessName = ''; accessRows = undefined; accessError = ''; accessBusy = false;
     visitRequest++; visits = null; visit = null; visitId = ''; visitError = '';
+    visitFilter = { users: false };
     directoryOrigin = null;
     studentOrigin = null;
     pendingStudent = null;

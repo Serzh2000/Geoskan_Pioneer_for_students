@@ -12,7 +12,7 @@ import { finishScriptRun, scriptRunToken } from './modules/core/script-runs.js';
  * Main browser entry point for the simulator.
  * Wires together the 3D scene, editor, UI controls, and script runtimes.
  */
-import { initEditor, getEditorValue, layoutEditor } from './modules/editor/index.js';
+import { initEditor, getEditorValue, isBlocklyEditorEnabled, layoutEditor } from './modules/editor/index.js';
 import { openLibraryScenario } from './modules/app/open-library-scenario.js';
 import { openLibraryExample } from './modules/app/open-library-example.js';
 import { initUI, type UICallbacks } from './modules/ui/index.js';
@@ -21,6 +21,7 @@ import { log } from './modules/shared/logging/logger.js';
 import { resetScriptExecutionNoticeState, showScenarioValidationNotice, showScriptFailureNotice, validateScenarioBeforeLaunch, wireMissionNotices } from './modules/app/script-execution-notice.js';
 import { configureSimulationControls, restartAndRunSimulation } from './modules/app/simulation-controls.js';
 import { getAppMode } from './modules/learning/mode.js';
+import { recordSimulatorAction, timePythonPreparation } from './modules/learning/guest-diagnostics.js';
 import { initScriptLanguageSelector } from './modules/app/language-selector.js';
 import { initThemeToggle } from './modules/app/theme-toggle.js';
 import { registerGlobalErrorHandler } from './modules/app/global-error.js';
@@ -133,6 +134,14 @@ async function init() {
 async function startSimulation() {
     resetScriptExecutionNoticeState();
     (window as any).clearEditorProblemHighlight?.();
+    const selected = drones[currentDroneId];
+    let prepared: (() => void) | undefined;
+    if (selected) {
+        const track = isBlocklyEditorEnabled() ? (selected.model === 'pioneer-mini2' ? 'bricks' : 'blocks')
+            : currentScriptLanguage === 'python' && droneSdk(selected) === 'pioneer_sdk2' ? 'sdk2' : currentScriptLanguage;
+        recordSimulatorAction('program_run', track);
+        if (currentScriptLanguage === 'python') prepared = timePythonPreparation(track);
+    }
     
     // Run all drones
     let anyAttempted = false;
@@ -170,6 +179,7 @@ async function startSimulation() {
 
         try {
             if (!await runPythonScript(id, code)) return;
+            prepared?.();
             // On the real Pioneer, Python runs on the ESP32 module - plug it in.
             setDroneEsp32Attached(id, true);
             startVehicleSession(); startWorldSession();
@@ -234,6 +244,7 @@ async function startSimulation() {
 }
 
 function stopSimulation() {
+    if (Object.values(drones).some(drone => drone.running || drone.pendingLuaBoot)) recordSimulatorAction('program_stop');
     stopVehicleSession(); stopWorldSession();
     setDroneEsp32Attached(null, false);
     for (const id in drones) {

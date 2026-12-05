@@ -43,17 +43,40 @@ const DEFAULT_WAIT_MS = 2500;
 export const ACADEMY_STALL_MS = 20000;
 const STALL_MOVE_M = 0.2;   // висение слегка гуляет; настоящий полёт за 20 секунд уходит много дальше
 
-export function stalledRunDiagnostic(seconds: number) {
+const stages: Record<string, string> = {
+    IDLE: 'На земле', PREFLIGHT: 'Подготовка к взлёту', TAKEOFF_PROCESS: 'Взлёт',
+    FLYING_MOVING: 'Полёт к точке', FLYING_HOVER: 'Удержание позиции', LANDING_PROCESS: 'Посадка'
+};
+export function stalledRunDiagnostic(seconds: number, snapshot?: { fsmState: string; pos: { z: number } }) {
+    const stage = snapshot && stages[snapshot.fsmState];
+    const altitude = snapshot?.pos.z;
+    const where = stage && Number.isFinite(altitude)
+        ? ` · ${stage}, ${altitude!.toLocaleString('ru-RU', { maximumFractionDigits: 2 })} м` : '';
     return {
         kind: 'error' as const,
-        title: `Программа ${seconds} секунд ничего не делает`,
-        reason: 'Дрон стоит на месте, а программа ничего не выводит и не отправляет команд: похоже, она ждёт события или состояния, которое так и не наступило.',
-        fix: 'Проверьте, что вписали вместо ___: та ли это команда, которую просит задание? Например, если дрон должен сесть, а продолжает висеть, программа будет ждать посадки бесконечно.'
+        title: `Нет прогресса ${seconds} с${where}`,
+        reason: 'Проверка не обнаружила движения дрона, новых команд или сообщений программы. Возможно, она ждёт события, которое ещё не наступило.',
+        fix: 'Сверьте состояние дрона с условием ожидания. Если зависло готовое решение, повторите проверку в открытой вкладке. При повторном сбое передайте учителю этап полёта и высоту из сообщения.'
     };
 }
 
 function wait(ms: number): Promise<void> {
     return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+/** Only compare inactivity between sufficiently close observations. Chrome can
+ * suspend the whole tab; the wall clock keeps ticking while Python and physics
+ * both stop. Keep the separate per-lesson deadline bounded by wall time. */
+export function inactivityClock(start: number): (timestamp: number) => number {
+    let previous = start;
+    let observedMs = 0;
+    return timestamp => {
+        const gap = timestamp - previous;
+        // Normal polling is 100 ms, and throttled background timers can take 1 s.
+        if (gap > 0 && gap <= 2000) observedMs += gap;
+        previous = timestamp;
+        return observedMs;
+    };
 }
 
 export async function runTextLessonCheck(
@@ -63,7 +86,7 @@ export async function runTextLessonCheck(
     const timelineHolder: { samples: DroneSample[]; stalledMs?: number } = { samples: [] };
     let evaluation = await evaluateTextLesson(topicId, options, timelineHolder);
     if (timelineHolder.stalledMs) {
-        const diagnostic = stalledRunDiagnostic(Math.round(timelineHolder.stalledMs / 1000));
+        const diagnostic = stalledRunDiagnostic(Math.round(timelineHolder.stalledMs / 1000), timelineHolder.samples.at(-1)?.snapshot);
         evaluation = { ...evaluation, solved: false, diagnostics: [diagnostic, ...evaluation.diagnostics.filter((item) => item.kind !== 'success')] };
     }
     const timeline = buildFlightTimeline(timelineHolder.samples);
@@ -85,7 +108,8 @@ async function evaluateTextLesson(
     // Застревание следим только в уроках Академии и только после первого действия программы: до него может идти загрузка Python.
     const watchStall = Boolean(options?.activity && options.capture);
     let progress = 0;
-    let calmSince = performance.now();
+    const observationTime = inactivityClock(startedAt);
+    let calmSince = 0;
     let calmPos: { x: number; y: number; z: number } | null = null;
     let calmStatus = '';
     do {
@@ -95,7 +119,7 @@ async function evaluateTextLesson(
         if (current && /ОШИБКА|CRASHED|DISARMED_FALL/.test(current.status || '')) break;
         if (options?.capture && options.doneMessage && hasLearningMessage(options.capture.droneId, options.capture.token, options.doneMessage)) break;
         if (watchStall && current) {
-            const now = performance.now();
+            const now = observationTime(performance.now());
             const count = learningProgressCount(options!.capture!.droneId, options!.capture!.token);
             const status = `${current.status || ''}|${current.fsmState}`;
             const moved = !calmPos || Math.hypot(current.pos.x - calmPos.x, current.pos.y - calmPos.y, current.pos.z - calmPos.z) > STALL_MOVE_M;

@@ -2,7 +2,7 @@
  * Панель «Аккаунт» в левой рельсе: вход и регистрация формой прямо в панели, профиль со сменой пароля и выходом,
  * вход в кабинет учителя. Когда вход истёк (два часа без действий), панель открывается сама и просит войти снова.
  */
-import { consentCheckboxes } from './consent-gate.js';
+import { consentCheckboxes, visitNotice } from './consent-gate.js';
 import { changePassword, deleteMyAccount, exitStudentView, fetchCaptcha, getUser, isLocalDemo, isSessionExpired, isStaffUser, login, logout, onProfileChange, onSessionExpired, onUserChange, register, registerTeacher, type AccountUser, type InviteInfo } from './account.js';
 
 const esc = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -131,7 +131,7 @@ function field(name: string, label: string, type = 'text', autocomplete = 'off',
 }
 
 const FORMS: Record<View, () => string> = {
-    login: () => field('login', 'Логин', 'text', 'username', '', lastLogin) + field('password', 'Пароль', 'password', 'current-password'),
+    login: () => field('login', 'Логин', 'text', 'username', '', lastLogin) + field('password', 'Пароль', 'password', 'current-password') + visitNotice,
     register: () => registerAsSwitch() + inviteBanner() + nameField()
         + field('login', 'Логин', 'text', 'username', 'Латинские буквы, цифры, точка, дефис, подчёркивание; от 3 символов')
         + field('loginRepeat', 'Логин ещё раз')

@@ -6,8 +6,10 @@ import { acceptConsent, getUser, logout, onUserChange, type AccountUser } from '
 
 let open = false;
 
+export const visitNotice = '<p class="auth-note">После входа и принятия политики администратор видит в истории аккаунта действия за текущий визит в этой вкладке, включая действия до входа, IP и сведения о браузере. Срок хранения в журнале — до 7 суток. <a href="/privacy/#visits" target="_blank" rel="noopener">Какие данные сохраняются</a></p>';
+
 export function consentCheckboxes(staff: boolean): string {
-    return `<label class="auth-check"><input type="checkbox" name="consentPd"> <span>Даю согласие на обработку моих данных на условиях <a href="/privacy/" target="_blank" rel="noopener">Политики</a></span></label>
+    return `${visitNotice}<label class="auth-check"><input type="checkbox" name="consentPd"> <span>Даю согласие на обработку моих данных на условиях <a href="/privacy/" target="_blank" rel="noopener">Политики</a></span></label>
         <label class="auth-check"><input type="checkbox" name="acceptTerms"> <span>Принимаю <a href="/privacy/#terms" target="_blank" rel="noopener">Условия использования</a></span></label>
         ${staff ? '<label class="auth-check"><input type="checkbox" name="confirmConsents"> <span>Подтверждаю, что имею право вносить данные учеников: у меня есть согласие их родителей или школы</span></label>' : ''}`;
 }

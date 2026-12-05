@@ -15,7 +15,7 @@ import { isAutopilotSourceWritable, registerAutopilotSourceRoutes } from './serv
 import { registerExternalPythonBridgeRoutes } from './server/external-python-bridge.js';
 import { registerMavlinkBridgeRoutes, stopAllMavlinkBridges } from './server/mavlink-bridge.js';
 import { precompressedStatic, staticHeaders } from './server/static-compressed.js';
-import { isBoardOnlyExample } from './server/example-catalog.js';
+import { isBoardOnlyExample, rememberPublishedExamples } from './server/example-catalog.js';
 import { readExampleFile } from './server/example-files.js';
 import { requireLocalAccess } from './server/local-access.js';
 
@@ -327,6 +327,7 @@ async function configureApp(app: express.Express, options: StartServerOptions, p
                 }
             }
             allFiles.sort((a, b) => a.localeCompare(b));
+            rememberPublishedExamples(lang, seen);
             res.set('Cache-Control', 'private, max-age=60').json(allFiles);
         } catch (error) {
             console.error('Glob error:', error);

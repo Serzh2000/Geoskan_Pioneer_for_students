@@ -2,6 +2,7 @@ import { getAutopilotRuntimeConfig, setLibraryExampleAutopilot } from '../autopi
 import type { DroneModelId, ExamplesSet } from '../core/drone-models.js';
 import { currentDroneId, drones, resetState } from '../core/state.js';
 import { beginMapSelection, prepareKudrovo } from '../environment/kudrovo/loader.js';
+import { recordSimulatorAction } from '../learning/guest-diagnostics.js';
 import { describeExample } from '../ui/controls/example-metadata.js';
 import type { UICallbacks } from '../ui/index.js';
 import { stageSceneReplacement } from '../ui/scene-manager/scene-io.js';
@@ -58,4 +59,5 @@ export async function openLibraryScenario(callbacks: UICallbacks, path: string, 
             }
         };
     });
+    recordSimulatorAction('example_open', set, path);
 }

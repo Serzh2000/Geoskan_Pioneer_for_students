@@ -2,11 +2,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { clientAddress, sourceHost } from './access-metadata.js';
 import { loadGuestRegionLookup } from './guest-region.js';
+import type { ClientDevice } from './client-device.js';
 
 export const ACCESS_RETENTION_MS = 7 * 86_400_000;
 const MAX_ENTRIES = 5_000;
 type Entry = { userId: string; at: number; ip: string | null; region: string | null;
-    sourceHost: string | null; kind: 'login' | 'register' };
+    sourceHost: string | null; kind: 'login' | 'register'; device?: ClientDevice };
 
 /** A short journal of successful account accesses, keyed by the permanent account ID. */
 export class AccessHistory {
@@ -63,9 +64,9 @@ export class AccessHistory {
         }
     }
 
-    add(userId: string, kind: Entry['kind'], address: string | undefined, referrer: unknown) {
+    add(userId: string, kind: Entry['kind'], address: string | undefined, referrer: unknown, device?: ClientDevice, at = Date.now()) {
         const ip = clientAddress(address);
-        this.entries.push({ userId, at: Date.now(), kind, ip, region: ip ? this.lookupRegion(ip) : null, sourceHost: sourceHost(referrer) });
+        this.entries.push({ userId, at, kind, ip, region: ip ? this.lookupRegion(ip) : null, sourceHost: sourceHost(referrer), device });
         this.retain(true);
     }
 

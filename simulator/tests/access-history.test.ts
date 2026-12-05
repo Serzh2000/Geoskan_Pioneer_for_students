@@ -43,8 +43,8 @@ test('администратор видит реальные успешные в
     const history = await fetchHistory('PUPIL').expect(200).expect('Cache-Control', 'no-store');
     expect(history.body.fullName).toBe('Ученик');
     expect(history.body.entries).toEqual([
-        { at: expect.any(Number), kind: 'login', ip: '127.0.0.1', region: null, sourceHost: null },
-        { at: expect.any(Number), kind: 'register', ip: '127.0.0.1', region: null, sourceHost: 'example.edu' }
+        { at: expect.any(Number), kind: 'login', ip: '127.0.0.1', region: null, sourceHost: null, device: expect.any(Object) },
+        { at: expect.any(Number), kind: 'register', ip: '127.0.0.1', region: null, sourceHost: 'example.edu', device: expect.any(Object) }
     ]);
     await admin.patch('/api/teacher/students/' + id).send({ login: 'renamed' }).expect(200);
     await fetchHistory('pupil').expect(404);

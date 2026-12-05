@@ -80,6 +80,7 @@ jobs:
           trap 'kill "$server_pid" 2>/dev/null || true' EXIT
           curl --silent --fail --retry 15 --retry-connrefused --retry-delay 1 "$SIMULATOR_URL" --output /dev/null
           node tools/check-mediapipe-ui.cjs
+          node tools/check-python-camera-lesson.cjs
           node tools/check-editor-workspace.cjs
           node tools/check-library-scenes.cjs
           node tools/check-autopilot-wizard.cjs --exchange
