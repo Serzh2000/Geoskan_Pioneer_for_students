@@ -1,9 +1,10 @@
 /**
- * Личный кабинет ученика: следующая миссия выбранного курса, прогресс по курсам, история проверок и
+ * Личный кабинет ученика: следующая миссия выбранного курса, прогресс по курсам, история проверок с
  * комментариями учителя, достижения и профиль. Данные приходят одним запросом (/api/me/cabinet); код попыток — по требованию.
+ * Учитель и администратор видят здесь своё обучение («Моё обучение»): те же миссии, история и достижения, без чужих комментариев.
  */
 import {
-    ACCOUNT_TRACKS, ApiError, cabinetApi, changePassword, exitStudentView, getUser, isSessionExpired, logout, onSessionExpired, onUserChange, replaceUser, trackEvent,
+    ACCOUNT_TRACKS, ApiError, cabinetApi, changePassword, exitStudentView, getUser, isSessionExpired, isStaffUser, logout, onSessionExpired, onUserChange, replaceUser, trackEvent,
     type AccountTrack, type AttemptRecord, type CabinetData
 } from './account.js';
 import { bindCabinetNavigation, focusCabinetNavigation, renderCabinetFrame } from './cabinet-frame.js';
@@ -265,12 +266,13 @@ function renderAwards(cab: CabinetData): string {
 
 function renderProfile(cab: CabinetData): string {
     const user = cab.user;
+    const staff = isStaffUser(user);
     return `<header class="student-heading"><h2>Профиль</h2></header>
     <div class="student-profile"><section aria-labelledby="cab-name-h">
-        <h3 id="cab-name-h">Данные ученика</h3>
+        <h3 id="cab-name-h">${staff ? 'Данные аккаунта' : 'Данные ученика'}</h3>
         <dl class="student-account"><dt>Логин</dt><dd>${esc(user.login)}</dd>${cab.classGroup ? `<dt>Класс</dt><dd>${esc(cab.classGroup.name)}</dd>` : ''}</dl>
         <form class="cab-form" data-cab-name novalidate>
-            <label class="cab-field"><span>Фамилия и имя в журнале учителя</span><input class="cab-input" name="fullName" value="${esc(user.fullName)}" required autocomplete="name"></label>
+            <label class="cab-field"><span>${staff ? 'Имя и фамилия' : 'Фамилия и имя в журнале учителя'}</span><input class="cab-input" name="fullName" value="${esc(user.fullName)}" required autocomplete="name"></label>
             ${renderNotice('name')}
             <button type="submit" class="cab-btn">Сохранить имя</button>
         </form>
@@ -285,7 +287,9 @@ function renderProfile(cab: CabinetData): string {
         </form>
     </section></div>
     <details class="student-disclosure"><summary>Что сохраняется в кабинете</summary>
-        <p>Пока вы вошли в аккаунт, код ваших попыток и результаты проверок сохраняются в журнале учителя. Без входа попытки в журнал не попадают.</p>
+        <p>${staff
+            ? 'Пока вы вошли в аккаунт, код ваших проверок и их результаты хранятся в этом аккаунте: их видите вы и администратор сервиса. В журнал учеников они не попадают.'
+            : 'Пока вы вошли в аккаунт, код ваших попыток и результаты проверок сохраняются в журнале учителя. Без входа попытки в журнал не попадают.'}</p>
         <p>Анонимная статистика для улучшения уроков учитывает, какие миссии открывали, сколько времени они заняли и открывали ли готовое решение. Имён и кода в ней нет.</p>
         <p>Сеанс действует два часа после последнего действия. Пройденные миссии остаются в аккаунте и после выхода.</p>
     </details>
@@ -311,11 +315,12 @@ function render(): void {
     else body = renderProfile(cab);
 
     const name = cab?.user.fullName ?? user?.fullName ?? '';
+    const staff = isStaffUser(user);
     const identity = [name, cab?.classGroup ? `Класс ${cab.classGroup.name}` : user?.org?.name ?? ''];
-    const preview = user?.viewAs ? `<div class="cab-notice" role="status"><span>Кабинет ученика · ${esc(name)} · только просмотр</span><button type="button" class="cab-link" data-cab-exit-view>Вернуться к себе</button></div>` : '';
-    const passwordNotice = cab?.user.mustChangePassword && !user?.viewAs ? `<div class="cab-notice cab-notice--warn" role="status">${ICON.key}<span>Учитель выдал вам временный пароль. Придумайте свой в разделе «Профиль».</span><button type="button" class="cab-link" data-cab-tab="profile">Сменить</button></div>` : '';
+    const preview = user?.viewAs ? `<div class="cab-notice" role="status"><span>${staff ? 'Кабинет учителя' : 'Кабинет ученика'} · ${esc(name)} · только просмотр</span><button type="button" class="cab-link" data-cab-exit-view>Вернуться к себе</button></div>` : '';
+    const passwordNotice = cab?.user.mustChangePassword && !user?.viewAs ? `<div class="cab-notice cab-notice--warn" role="status">${ICON.key}<span>${staff ? 'Администратор выдал вам временный пароль.' : 'Учитель выдал вам временный пароль.'} Придумайте свой в разделе «Профиль».</span><button type="button" class="cab-link" data-cab-tab="profile">Сменить</button></div>` : '';
     root.innerHTML = renderCabinetFrame({
-        title: 'Кабинет ученика', identity, sections: TABS, active: tab, body: preview + passwordNotice + body
+        title: staff ? 'Моё обучение' : 'Кабинет ученика', identity, sections: TABS, active: tab, body: preview + passwordNotice + body
     });
     wire();
     if (user?.viewAs) root.querySelectorAll<HTMLInputElement>('form input, form button').forEach(control => { control.disabled = true; });
@@ -370,11 +375,10 @@ function wire(): void {
     });
     on('[data-cab-retry]', () => { void load(); });
     on('[data-cab-login]', () => {
+        // После нового входа кабинет открывается снова — и ученику, и учителю в «Моё обучение».
         const resume = hooks;
         closeStudentCabinet();
-        openAccountPanel('login', (user) => {
-            if (user.role === 'student') void openStudentCabinet(resume);
-        });
+        openAccountPanel('login', () => { void openStudentCabinet(resume); });
     });
     on('[data-cab-tab]', (node) => {
         const next = node.dataset.cabTab as Tab;

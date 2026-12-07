@@ -1,5 +1,7 @@
 import { esc, fmtDateTime, fmtDuration, ICON, TRACK_LABELS } from './cabinet-kit.js';
 import type { AccountUser } from './account.js';
+import { BLOCK_REASON_LABELS, failReasonLabel } from './check-reasons.js';
+import { scriptErrorLabel } from '../shared/notice-messages/error-labels.js';
 
 type Device = {
     browser: string | null; os: string | null; deviceType: string | null; language: string | null; viewport?: string;
@@ -11,7 +13,8 @@ export type SessionSummary = {
     entryPath: string | null; ip: string | null; region: string | null; eventCount: number; errorCount: number;
     device?: Device; user?: SessionUser; authAt?: number; authKind?: 'login' | 'register';
 };
-type SessionStep = { seq: number; at: number; name: string; track?: string; questId?: string; detail?: string };
+/** template — обезличенный шаблон сообщения ошибки программы: только для ошибок без объяснения. */
+type SessionStep = { seq: number; at: number; name: string; track?: string; questId?: string; detail?: string; template?: string };
 export type SessionDetail = SessionSummary & { events: SessionStep[] };
 export type SessionList = { sessions: SessionSummary[]; retentionDays: number };
 export type SessionFilters = {
@@ -27,12 +30,25 @@ const labels: Record<string, string> = {
     predict: 'Ответ на вопрос', quest_check: 'Проверка программы', quest_done: 'Миссия пройдена', quest_leave: 'Выход из миссии',
     map_open: 'Открыта карта заданий', track_switch: 'Смена языка', cabinet_open: 'Открыт кабинет', feature_use: 'Открыт раздел',
     program_run: 'Запуск программы', program_ready: 'Подготовка программы завершена', program_stop: 'Остановка программы', example_open: 'Открыт пример',
+    app_ready: 'Страница готова', quest_blocked: 'Проверка не запустилась', quest_fail: 'Проверка не прошла: причина', script_error: 'Ошибка программы',
     runtime: 'Исполнение программы', script: 'Скрипт', resource: 'Загрузка ресурса', network: 'Соединение', unknown: 'Причина неизвестна',
     learning: 'Обучение', free: 'Свободный полёт', right: 'Верно', wrong: 'Неверно',
     'editor-panel': 'Код', 'telemetry-panel': 'Полёт', 'drones-panel': 'Рой', 'drone-link-panel': 'Дрон',
     'manager-panel': 'Сцена', 'gamepad-panel': 'Пульт', 'settings-panel': 'Настройки', 'account-panel': 'Аккаунт',
     examples: 'Примеры', autopilot: 'Параметры автопилота'
 };
+/** Категория ошибки: текст ошибки остаётся в браузере, в журнал идёт только эта метка. */
+const ERROR_CATEGORY_LABELS: Record<string, string> = {
+    python: 'Python', lua: 'Lua', webgl: 'WebGL и графика', chunk: 'загрузка части страницы', memory: 'нехватка памяти', timeout: 'тайм-аут',
+    network: 'сеть', auth: 'вход и доступ', blockly: 'Blockly', monaco: 'редактор кода', type: 'TypeError', reference: 'ReferenceError',
+    syntax: 'SyntaxError', range: 'RangeError', runtime: 'выполнение', script: 'файл сценария', stylesheet: 'стили', image: 'изображение',
+    media: 'видео и звук', iframe: 'встроенная страница', other: 'другое'
+};
+/** «runtime.webgl» → «Исполнение программы · WebGL и графика». */
+export function errorKindLabel(detail: string): string {
+    const [kind, category] = detail.split('.');
+    return [labels[kind!], category ? ERROR_CATEGORY_LABELS[category!] ?? category : ''].filter(Boolean).join(' · ') || detail;
+}
 const geoSource = '<p class="guest-report__source">Регион сети приблизителен. <a href="https://db-ip.com/" target="_blank" rel="noopener noreferrer">IP Geolocation by DB-IP</a></p>';
 export const SESSION_PAGE_SIZE = 25;
 const roles = { admin: 'Администратор', teacher: 'Учитель', student: 'Ученик' };
@@ -127,9 +143,13 @@ function sessionEvents(v: SessionDetail, titleOf?: MissionTitle): string {
         const check = e.name === 'quest_check' ? ({ pass: 'Пройдена', partial: 'Частично', fail: 'Не пройдена' }[e.detail?.split('.')[0] ?? '']) : undefined;
         const track = e.track as keyof typeof TRACK_LABELS;
         const mission = titleOf && TRACK_LABELS[track] && e.questId ? titleOf(track, e.questId) : e.questId;
-        const time = e.name === 'program_ready' && e.detail ? `${(Number(e.detail) / 1000).toLocaleString('ru-RU')} с` : undefined;
-        const details = [TRACK_LABELS[track] ?? e.track, mission, time ?? check ?? labels[e.detail ?? ''] ?? e.detail].filter(Boolean).join(' · ');
-        return { at: e.at, name: labels[e.name] ?? e.name, details, auth: false };
+        const time = (e.name === 'program_ready' || e.name === 'app_ready') && e.detail ? `${(Number(e.detail) / 1000).toLocaleString('ru-RU')} с` : undefined;
+        const named = e.name === 'error' ? errorKindLabel(e.detail ?? '') : e.name === 'quest_fail' ? failReasonLabel(e.detail ?? '')
+            : e.name === 'script_error' ? scriptErrorLabel(e.detail ?? '', false)
+            : e.name === 'quest_blocked' ? BLOCK_REASON_LABELS[e.detail ?? ''] ?? e.detail : undefined;
+        const details = [TRACK_LABELS[track] ?? e.track, mission, time ?? check ?? named ?? labels[e.detail ?? ''] ?? e.detail].filter(Boolean).join(' · ');
+        // Язык уже назван строкой выше; шаблон показывают только ошибки, для которых в словаре нет объяснения.
+        return { at: e.at, name: labels[e.name] ?? e.name, details: details + (e.name === 'script_error' && e.template ? ` · шаблон: ${e.template}` : ''), auth: false };
     });
     if (v.user && v.authAt != null) {
         const at = v.authAt;

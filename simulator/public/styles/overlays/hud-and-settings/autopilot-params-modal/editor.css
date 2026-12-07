@@ -7,26 +7,8 @@
     min-height: 0;
 }
 
-.autopilot-wizard__toolbar {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 8px;
-    flex: 0 0 auto;
-    padding: 12px 24px;
-    border-top: 1px solid var(--ap-line);
-    background: var(--ap-surface);
-}
-
-.autopilot-wizard__toolbar > div { flex: 1 1 12rem; }
-.autopilot-wizard__toolbar > div p { margin: 4px 0 0; color: var(--ap-muted); font-size: 13px; }
 .autopilot-param__scope { display: block; color: var(--ap-muted); font-size: 12px; line-height: 1.45; }
 .autopilot-editor [hidden] { display: none; }
-
-@media (max-width: 560px) {
-    .autopilot-wizard__toolbar { padding: 8px 14px; }
-    .autopilot-wizard__toolbar > .autopilot-action-btn { flex: 1 1 auto; }
-}
 
 .autopilot-editor__nav {
     min-height: 0;

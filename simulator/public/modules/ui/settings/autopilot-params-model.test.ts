@@ -1,6 +1,5 @@
 import { jest } from '@jest/globals';
 import { TEACHING_MAX_ALTITUDE_M } from '../../autopilot/parameter-schema.js';
-import { renderAutopilotParamsHome } from './autopilot-params-ui/home-markup.js';
 import type { AutopilotAuditSource } from './autopilot-params-model/types.js';
 
 async function importFreshModel() {
@@ -38,7 +37,9 @@ describe('autopilot-params-model', () => {
                 const state = model.loadAutopilotTemplateFromText('Flight_com_maxAltitude=50', 'archive.properties', true);
                 expect(state.values).toMatchObject({ [key]: expected, Copter_pos_vMax: 1.7 });
                 expect(runtime.getAutopilotRuntimeConfig().mission.maxAltitude).toBe(expected);
-                const home = renderAutopilotParamsHome({
+                // Экран раздела берёт те же данные модели, что и этот тест: модуль импортируется заново вместе с моделью.
+                const { renderSimHome } = await import('./autopilot-params-ui/sim-markup.js');
+                const home = renderSimHome({
                     state, summary: model.getAutopilotValidationSummary(), changedCount: 0, fileInputId: 'test',
                     flash: null, isDroneBusy: false, isLoadingSource: false, isSavingSource: false, isSourceDirty: false, sourceWritable: false
                 });

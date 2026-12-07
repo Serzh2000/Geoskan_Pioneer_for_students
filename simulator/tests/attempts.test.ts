@@ -59,3 +59,43 @@ test('плохие номера миссий отклоняются, длинн�
     expect(read).toHaveLength(1);
     expect(read[0].code.length).toBe(MAX_CODE_LENGTH);
 });
+
+test('пояснения замечаний хранятся рядом с заголовками и обрезаются', async () => {
+    const { pupil, dir } = await makeApp();
+    const sent = await pupil.post('/api/learning/attempt').send({ track: 'python', questId: 'academy-003', solved: false,
+        titles: ['Одна подготовка пока не подтверждена'], reasons: ['Принято подготовок: 0; запросов: 1; состояние: IDLE', 'x'.repeat(500)], code: 'print(1)' });
+    expect(sent.status).toBe(200);
+    const log = new AttemptLog(path.join(dir, 'attempts.jsonl'));
+    expect(log.read()[0].reasons).toEqual(['Принято подготовок: 0; запросов: 1; состояние: IDLE', 'x'.repeat(240)]);
+    // Без пояснений поля нет — как у записей до обновления.
+    await pupil.post('/api/learning/attempt').send({ track: 'python', questId: 'academy-003', solved: true, titles: [], code: 'print(1)' });
+    expect(log.read()[1]).not.toHaveProperty('reasons');
+});
+
+test('ошибка программы хранится с проверкой: объяснённая — записью словаря, без объяснения — обезличенным шаблоном', async () => {
+    const { pupil, teacher, dir } = await makeApp();
+    const post = (failure: unknown) => pupil.post('/api/learning/attempt')
+        .send({ track: 'lua', questId: 'academy-001', solved: false, titles: ['Есть ошибка запуска'], code: 'leds:on()', failure });
+    expect((await post({ language: 'lua', kind: 'syntax', id: 'lua.syntax.missingEquals', line: 1, message: "[string \"...\"]:1: '=' expected near '='", template: null })).status).toBe(200);
+    await post({ language: 'python', kind: 'runtime', id: null, line: 'строка', message: 'TypeError: led_blink() takes 0 positional arguments but 1 was given',
+        template: 'TypeError: *() takes # positional arguments but # was given' });
+    // Неизвестная серверу запись словаря — ошибка без объяснения; шаблон с чужим текстом не сохраняется.
+    await post({ language: 'python', kind: 'runtime', id: 'py.runtime.madeUp', line: 3, message: "ValueError: invalid literal for int() with base 10: 'Тайна'",
+        template: "ValueError: invalid literal for int() with base #: 'Тайна'" });
+    // Кривой объект — поля failure нет, как у записей до обновления; дробный номер строки не считается номером.
+    await post({ language: 'basic', kind: 'syntax', message: 'x' });
+    await post('ошибка');
+    await post({ language: 'python', kind: 'syntax', id: 'py.syntax.expectedColon', line: 1.5, message: "expected ':'" });
+    const failures = new AttemptLog(path.join(dir, 'attempts.jsonl')).read().map((attempt) => attempt.failure);
+    expect(failures).toEqual([
+        { language: 'lua', kind: 'syntax', id: 'lua.syntax.missingEquals', line: 1, message: "[string \"...\"]:1: '=' expected near '='" },
+        { language: 'python', kind: 'runtime', id: null, line: null, message: 'TypeError: led_blink() takes 0 positional arguments but 1 was given',
+            template: 'TypeError: *() takes # positional arguments but # was given' },
+        { language: 'python', kind: 'runtime', id: null, line: 3, message: "ValueError: invalid literal for int() with base 10: 'Тайна'" },
+        undefined, undefined,
+        { language: 'python', kind: 'syntax', id: 'py.syntax.expectedColon', line: null, message: "expected ':'" }
+    ]);
+    // Учитель видит ошибку рядом с кодом попытки.
+    expect((await teacher.get('/api/teacher/attempts/academy-001?track=lua')).body.failures[0])
+        .toMatchObject({ code: 'leds:on()', failure: { id: 'py.syntax.expectedColon', message: "expected ':'" } });
+});

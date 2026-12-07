@@ -61,7 +61,7 @@ describe('мастер настройки', () => {
     });
 });
 
-test('кнопка настроек открывает все группы, мастер сохраняет изменения только после подтверждения', async () => {
+test('окно открывается с выбора цели; быстрая настройка применяется после просмотра изменений, а параметр — при уходе из поля', async () => {
     const dom = new JSDOM('<button id="open-autopilot-params-btn">Мастер</button>', { url: 'http://localhost/' });
     const globals = { window: dom.window, document: dom.window.document, localStorage: dom.window.localStorage };
     const originals = Object.entries(globals).map(([key, value]) => {
@@ -74,52 +74,68 @@ test('кнопка настроек открывает все группы, ма
     }));
     const node = <T extends HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
     const click = (selector: string) => node<HTMLButtonElement>(selector).click();
+    const heading = () => node('[data-view-heading]').textContent;
     try {
         initAutopilotParamsUI();
         click('#open-autopilot-params-btn');
-        expect(node('[data-view-heading]').textContent).toContain('Мастер настройки автопилота');
-        expect(document.querySelectorAll('.autopilot-nav__section').length).toBeGreaterThan(1);
+        expect(heading()).toContain('Настройки симулятора');
+        expect(document.querySelector('[data-action=open-editor]')).not.toBeNull();
+        expect(document.querySelector('[data-action=drone-read]')).toBeNull();
         await new Promise<void>((resolve) => setImmediate(resolve));
         const before = getAutopilotSettingsState().values;
+        // Быстрая настройка правит профиль, а не заменяет: имя профиля остаётся прежним.
+        const nameBefore = getAutopilotSettingsState().sourceFileName;
         click('[data-action=open-wizard]');
-        click('[data-wizard-option=high]');
-        click('[data-action=wizard-editor]');
-        const input = node<HTMLInputElement>('#autopilot-param-Copter_man_velScale');
-        input.value = '1.25';
-        input.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+        expect(heading()).toContain('Тип связи');
+        expect(node<HTMLButtonElement>('[data-action=wizard-next]').disabled).toBe(true);
+        click('[data-wizard-option=wifi]');
+        click('[data-action=wizard-next]');
+        click('[data-action=wizard-skip]');
+        click('[data-wizard-option=middle]');
         expect(getAutopilotSettingsState().values).toEqual(before);
-        click('[data-action=wizard-preview]');
-        expect(node('.autopilot-preview__table').textContent).toContain('1.25');
+        click('[data-action=wizard-next]');
+        click('[data-action=wizard-skip]');
+        expect(node('.autopilot-preview__table').textContent).toContain('Copter_man_velScale');
         expect(document.querySelector('[data-action=preview-apply-drone]')).toBeNull();
+        // Назад из просмотра возвращает к шагу с сохранённым выбором.
         click('[data-action=preview-cancel]');
-        expect(node<HTMLInputElement>('#autopilot-param-Copter_man_velScale').value).toBe('1.25');
-        click('[data-action=open-wizard]');
-        expect(node('[data-wizard-option=high]').getAttribute('aria-pressed')).toBe('true');
-        click('[data-action=wizard-editor]');
-        click('[data-action=wizard-preview]');
+        expect(heading()).toContain('Режим газа');
+        click('[data-action=wizard-prev]');
+        expect(node('[data-wizard-option=middle]').getAttribute('aria-pressed')).toBe('true');
+        click('[data-action=wizard-next]');
+        click('[data-action=wizard-skip]');
         expect(getAutopilotSettingsState().values).toEqual(before);
         click('[data-action=preview-apply-sim]');
-        expect(getAutopilotSettingsState().values.Copter_man_velScale).toBe(1.25);
-        expect(node('[data-view-heading]').textContent).toBe('Профиль сохранён');
+        expect(getAutopilotSettingsState().values.Copter_man_velScale).toBe(1);
+        expect(getAutopilotSettingsState().sourceFileName).toBe(nameBefore);
+        expect(heading()).toBe('Профиль симулятора обновлён');
         expect(node('.autopilot-home__lead').textContent).toContain('Перезапустите программу');
         const field = () => node<HTMLInputElement>('#autopilot-param-Copter_man_velScale');
-        const editSpeed = (value: string) => {
+        const editSpeed = (value: string, commit: boolean) => {
             field().value = value;
             field().dispatchEvent(new dom.window.Event('input', { bubbles: true }));
+            if (commit) field().dispatchEvent(new dom.window.Event('change', { bubbles: true }));
         };
-        click('[data-action=wizard-editor]');
-        editSpeed('1.5');
+        click('[data-action=open-editor]');
+        editSpeed('1.5', false);
+        expect(getAutopilotSettingsState().values.Copter_man_velScale).toBe(1);
+        click('#autopilot-params-close');
+        expect(getAutopilotSettingsState().values.Copter_man_velScale).toBe(1.5);
+        click('#open-autopilot-params-btn');
+        click('[data-action=open-editor]');
+        expect(field().value).toBe('1.5');
+        editSpeed('', true);
+        expect(getAutopilotSettingsState().values.Copter_man_velScale).toBe(1.5);
+        expect(field().getAttribute('aria-invalid')).toBe('true');
         click('#autopilot-params-close');
         click('#open-autopilot-params-btn');
-        expect(field().value).toBe('1.25');
-        expect(node<HTMLButtonElement>('[data-action=wizard-preview]').disabled).toBe(true);
-        editSpeed('1.5');
-        click('#autopilot-tab-profile');
+        click('[data-action=open-editor]');
+        expect(field().value).toBe('1.5');
+        click('#autopilot-tab-sim');
         jest.spyOn(dom.window, 'confirm').mockReturnValue(true);
         click('[data-action=reset]');
-        click('#autopilot-tab-editor');
+        click('[data-action=open-editor]');
         expect(field().value).toBe('0.5');
-        expect(node<HTMLButtonElement>('[data-action=wizard-preview]').disabled).toBe(true);
         expect(fetch).toHaveBeenCalledTimes(1);
     } finally {
         fetch.mockRestore();

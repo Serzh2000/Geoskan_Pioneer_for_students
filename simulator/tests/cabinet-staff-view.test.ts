@@ -3,7 +3,9 @@ import { afterEach, beforeEach, expect, jest, test } from '@jest/globals';
 import { JSDOM } from 'jsdom';
 import { adminApi, getAdminOrg, getUser, login, logout, orgApi, setAdminOrg, teacherApi, type AdminOrg, type AttemptRecord, type OrgInvite, type Overview, type OverviewStudent } from '../public/modules/learning/account.js';
 import { accountAccessReport, sessionTimeline, type SessionDetail } from '../public/modules/learning/guest-session-report.js';
+import { analysisPanel } from '../public/modules/learning/admin-analytics.js';
 import { closeTeacherPanel, openTeacherPanel } from '../public/modules/learning/teacher-panel.js';
+import type { AdminAnalytics } from '../server/admin-analytics-types.js';
 
 const classId = 'flight';
 function pupil(id: string, fullName: string, group: string | null): OverviewStudent {
@@ -198,6 +200,51 @@ test('старые записи без времени входа, регистр
         expect(markup).toContain('&lt;img src=x&gt;');
         expect(markup).not.toContain('<img src=x>');
     }
+});
+
+test('ошибка программы в журнале действий названа по-русски, а шаблон показан только у ошибки без объяснения', () => {
+    const html = sessionTimeline({ ...signedIn, events: [
+        { seq: 1, at: 1000, name: 'script_error', track: 'lua', questId: 'academy-003', detail: 'lua.syntax.missingEnd' },
+        { seq: 2, at: 2000, name: 'script_error', track: 'python', detail: 'py.runtime.other.importerror', template: 'ImportError: cannot import * from *' },
+        { seq: 3, at: 3000, name: 'script_error', track: 'python', detail: 'py.runtime.other.importerror', template: '<script>secret</script>' }
+    ] });
+    expect(html).toContain('<strong>Ошибка программы</strong><small>Lua · academy-003 · Не хватает end</small>');
+    expect(html).toContain('<strong>Ошибка программы</strong><small>Python · остановка без объяснения (ImportError) · шаблон: ImportError: cannot import * from *</small>');
+    // Сервер такой шаблон не пропускает; на случай старого журнала текст показывается как текст.
+    expect(html).not.toContain('<script>');
+});
+
+test('аналитика подписывает ошибки программ по-русски, а без объяснения показывает обезличенный шаблон', () => {
+    const pupil = { id: 'anna', login: 'test.anna', fullName: 'Анна Королёва', role: 'student' as const, orgId: 'main', orgName: 'Основная' };
+    const data: AdminAnalytics = {
+        days: 7, visitDays: 7, matchCount: 0, matches: [],
+        attempts: { total: 2, solved: 0, partial: 0, failed: 2, stalled: 0, launchErrors: 2, referenceFailed: 0 },
+        visits: { guests: 0, users: 0, activeSeconds: 0, errors: 0, browsers: [], sources: [], errorKinds: [], loadMs: null },
+        python: { count: 0, medianMs: null, p95Ms: null, slowCount: 0, slowThresholdMs: 10_000 },
+        crawlers: 0, problemCount: 1, slowStarts: [],
+        problems: [{ user: pupil, track: 'python', questId: 'academy-003', lastAt: 5000, solvedLater: false, failed: 2, stalled: 0,
+            launchErrors: 2, referenceFailed: 0, scriptErrors: [{ label: 'py.runtime.nameError', count: 1 }, { label: 'ImportError: cannot import * from *', count: 1 }] }],
+        scriptErrors: {
+            journal: [{ label: 'lua.syntax.missingName', count: 12 }, { label: 'py.runtime.other.importerror', count: 2 }],
+            checkLog: [{ label: 'py.runtime.nameError', count: 1 }, { label: 'ImportError: cannot import * from *', count: 1 }],
+            unexplained: [{ label: 'ImportError: cannot import * from *', journal: 2, checkLog: 1 }]
+        }
+    };
+    const html = analysisPanel(7, '', data, '', () => 'Красная маска');
+    const text = html.replace(/\s+/g, ' ');
+    expect(text).toContain('<h4>Ошибки в программах</h4>');
+    expect(text).toContain('<span>Lua — Не хватает имени</span>');
+    expect(text).toContain('<span>Python — Имя не найдено</span>');
+    expect(text).toContain('<span>Python — остановка без объяснения (ImportError)</span>');
+    expect(text).toContain('<h4>Без объяснения · 3</h4> <p>Словарь не узнаёт эти сообщения: ученик видит только технический текст. Имена и числа заменены знаками.</p>');
+    expect(text).toContain('<code>ImportError: cannot import * from *</code></span> <small class="cab-muted">журнал 2 · проверки 1</small> <strong>3</strong>');
+    expect(text).toContain('Ошибка программы: Python — Имя не найдено · 1');
+    // В строке ученика — самая частая его ошибка; без записи в словаре показывается шаблон сообщения.
+    const unexplainedFirst = { ...data, problems: [{ ...data.problems[0], scriptErrors: [...data.problems[0].scriptErrors].reverse() }] };
+    expect(analysisPanel(7, '', unexplainedFirst, '', () => 'Красная маска')).toContain('Ошибка без объяснения: ImportError: cannot import * from * · 1');
+    // У сервера прошлой версии такого блока нет.
+    const legacy = { ...data, scriptErrors: undefined } as unknown as AdminAnalytics;
+    expect(analysisPanel(7, '', legacy, '', () => '')).not.toContain('Ошибки в программах');
 });
 const failed: AttemptRecord = { at: 100000, track: 'blocks', questId: 'bk-altitude', solved: false, titles: ['Высота ниже задания', 'Посадка не выполнена', 'Нет завершения'], code: '<пример>' };
 

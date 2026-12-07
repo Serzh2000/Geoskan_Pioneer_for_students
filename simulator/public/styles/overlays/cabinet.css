@@ -284,6 +284,7 @@ th[aria-sort='ascending'] .cabt-sort, th[aria-sort='descending'] .cabt-sort { co
 .cabt-detail > header h4 { margin: 0; font-size: 15px; }
 .cabt-stucklist { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
 .cabt-failure { display: grid; gap: 4px; margin-top: 6px; }
+.cabt-failure__error { font-weight: 600; }
 
 /* Что улучшить */
 .cabt-worst { list-style: none; margin: 0; padding: 0; display: grid; }

@@ -3,8 +3,9 @@
  * Файл оставляет только orchestration-логику и публичный API.
  */
 import { log } from '../shared/logging/logger.js';
-import { recordGuestError } from '../learning/guest-diagnostics.js';
-import type { ScriptLanguage } from '../core/state.js';
+import { recordGuestError } from '../learning/guest-errors.js';
+import { recordScriptFailure } from '../learning/script-errors.js';
+import type { DroneState, ScriptLanguage } from '../core/state.js';
 import { onMissionNotices } from '../core/mission-notices.js';
 import {
     renderEarlyRouteHtml,
@@ -22,7 +23,7 @@ import {
     simultaneousCommandsNotice
 } from '../shared/notice-messages/catalog.js';
 import type { NoticeAction } from '../shared/notice-messages/types.js';
-import { createScriptFailureError, normalizeScriptFailureError } from './script-execution-notice/error.js';
+import { createScriptFailureError, normalizeScriptFailureError, scriptSourceLine } from './script-execution-notice/error.js';
 import { humanizeScriptFailure } from './script-execution-notice/humanize.js';
 import { collectLuaBlockingIssues, collectLuaIssues, detectLuaEarlyRouteIssue } from './script-execution-notice/lua-validation.js';
 import { collectPythonIssues } from './script-execution-notice/python-validation.js';
@@ -63,13 +64,19 @@ function stripInlineCode(text: string): string {
 export function showScriptFailureNotice(
     language: ScriptLanguage,
     error: unknown,
-    fallbackKind: ScriptFailureKind = 'runtime'
+    fallbackKind: ScriptFailureKind = 'runtime',
+    drone?: DroneState
 ) {
-    recordGuestError('script');
     const resolved = normalizeScriptFailureError(error, fallbackKind);
     const kind = resolved.scriptFailureKind || fallbackKind;
+    // Категория — род ошибки программы: опечатка в коде (syntax) или остановка во время выполнения (runtime).
+    recordGuestError('script', { name: kind === 'syntax' ? 'SyntaxError' : 'RuntimeError' });
     const line = typeof resolved.scriptFailureLine === 'number' ? resolved.scriptFailureLine : null;
-    const humanized = humanizeScriptFailure(language, kind, resolved.message, line);
+    // Строка программы, на которую указывает ошибка: по ней словарь понимает, что именно не так при общем «invalid syntax».
+    const source = resolved.scriptFailureSource ?? scriptSourceLine(drone, language, resolved) ?? null;
+    const humanized = humanizeScriptFailure(language, kind, resolved.message, { line, source });
+    // В журналы — категория (какой записи словаря хватило) вместо текста ошибки.
+    recordScriptFailure(language, kind, humanized.id ?? null, line, resolved.message);
     const knownLine = line ?? humanized.line ?? null;
     const title = humanized.title || (kind === 'syntax' ? 'В коде опечатка' : 'Программа остановилась');
     const message = humanized.summary;

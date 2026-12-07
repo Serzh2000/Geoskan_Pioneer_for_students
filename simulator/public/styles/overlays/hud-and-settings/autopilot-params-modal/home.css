@@ -1,4 +1,7 @@
-/* Профиль, его действия и экран выбора источника. */
+/*
+ * Экраны разделов «Симулятор» и «Настоящий дрон», шаг быстрой настройки и готовый результат.
+ * Карточки действий объясняют цель, поэтому главные из них крупные, а редкие действия вынесены тихими ссылками вниз.
+ */
 
 .autopilot-home {
     flex: 1 1 auto;
@@ -13,41 +16,38 @@
 .autopilot-home__heading { margin: 10px 0 0; color: var(--ap-text); font-size: 21px; font-weight: 700; letter-spacing: -.02em; }
 .autopilot-home__group { margin: 10px 0 -2px; color: var(--ap-muted); font-size: 12px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
 .autopilot-home__lead { margin: -4px 0 4px; color: var(--ap-muted); font-size: 14px; line-height: 1.5; }
+.autopilot-home__status { margin: -6px 0 4px; color: var(--ap-text); font-size: 13.5px; line-height: 1.5; }
+.autopilot-home__status strong { font-weight: 700; }
 .autopilot-home__progress { padding: 10px 14px; border-radius: 10px; background: var(--ap-soft); color: var(--ap-muted); font-size: 13px; }
 .autopilot-home__progress[hidden] { display: none; }
 
-.autopilot-home__three { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+/* Две главные карточки раздела — рядом на широком экране, друг под другом на телефоне. */
+.autopilot-home__primary { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
 .autopilot-home__grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.autopilot-home__actions { display: flex; flex-wrap: wrap; gap: 10px; }
 
 .autopilot-profile__label { color: var(--ap-muted); font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
-.autopilot-exchange { padding: clamp(16px, 2vw, 32px); }
-.autopilot-exchange__header { border-bottom: 1px solid var(--ap-line); padding-bottom: 16px; margin-bottom: 22px; }
-.autopilot-exchange h3 { margin: 0; font-size: clamp(20px, 2vw, 29px); line-height: 1.2; overflow-wrap: anywhere; }
-.autopilot-exchange h4 { margin: 0 0 8px; font-size: 17px; }
-.autopilot-exchange p { margin: 5px 0 0; color: var(--ap-muted); font-size: 13px; }
-.autopilot-exchange__layout { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: clamp(18px, 3vw, 48px); align-items: start; }
-.autopilot-exchange__comparison { grid-area: 1 / 1; }
-.autopilot-exchange__actions { grid-column: 2; display: grid; gap: 22px; }
-.autopilot-exchange__comparison h4 span { margin-inline-start: 4px; font-size: 14px; font-variant-numeric: tabular-nums; color: var(--ap-muted); }
-.autopilot-exchange__scroll { overflow: auto; max-height: 48vh; margin: 12px 0 6px; }
-.autopilot-exchange table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 14px; }
-.autopilot-exchange td, .autopilot-exchange th { border-bottom: 1px solid var(--ap-line); padding: 10px 8px; text-align: start; overflow-wrap: anywhere; }
-.autopilot-exchange thead th { position: sticky; top: 0; background: var(--ap-soft); font-size: 12px; }
-.autopilot-exchange td { font-variant-numeric: tabular-nums; }
-.autopilot-exchange tbody th { width: 56%; font-weight: 500; }
-.autopilot-exchange tbody button { display: grid; gap: 3px; background: transparent; color: var(--ap-text); border: 0; font: inherit; padding: 2px 0; text-align: start; cursor: pointer; }
-.autopilot-exchange tbody button:hover strong, .autopilot-exchange tbody button:hover code { color: var(--ap-accent-text); text-decoration: underline; }
-.autopilot-exchange code { color: var(--ap-muted); font: 12px var(--ap-mono); overflow-wrap: anywhere; }
-.autopilot-exchange .autopilot-exchange__empty { margin: 15px 0; padding-block: 16px; border-block: 1px solid var(--ap-line); }
-@media (min-width: 901px) {
-    .autopilot-params-modal:has(.autopilot-exchange) { height: fit-content; max-height: min(100%, 920px); }
-}
-@media (max-width: 720px) {
-    .autopilot-exchange__layout { display: flex; flex-direction: column; }
-    .autopilot-exchange__layout > * { width: 100%; }
-    .autopilot-exchange__scroll { max-height: none; }
-    .autopilot-exchange td, .autopilot-exchange th { padding-inline: 4px; }
-}
+
+/* Свернутые пояснения: отличия от исходного профиля и порядок записи на дрон. */
+.autopilot-home__note { color: var(--ap-text); font-size: 14px; line-height: 1.5; }
+.autopilot-home__note[hidden] { display: none; }
+.autopilot-home__note > summary { width: fit-content; min-height: 36px; padding-block: 8px; color: var(--ap-accent-text); font-weight: 650; cursor: pointer; }
+.autopilot-home__note > summary:hover { text-decoration: underline; }
+.autopilot-home__note > summary:focus-visible { outline: 2px solid var(--ap-accent); outline-offset: 2px; border-radius: 4px; }
+.autopilot-home__note > p { margin: 8px 0 0; color: var(--ap-muted); font-size: 13px; }
+.autopilot-home__note ol { margin: 6px 0 0; padding-inline-start: 22px; color: var(--ap-muted); font-size: 13.5px; }
+.autopilot-home__note li + li { margin-top: 6px; }
+
+.autopilot-compare__scroll { overflow: auto; max-height: 48vh; margin: 12px 0 6px; }
+.autopilot-compare { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 14px; }
+.autopilot-compare td, .autopilot-compare th { border-bottom: 1px solid var(--ap-line); padding: 10px 8px; text-align: start; overflow-wrap: anywhere; }
+.autopilot-compare thead th { position: sticky; top: 0; background: var(--ap-soft); color: var(--ap-muted); font-size: 12px; }
+.autopilot-compare td { font-variant-numeric: tabular-nums; }
+.autopilot-compare tbody th { width: 48%; font-weight: 500; }
+.autopilot-compare code { color: var(--ap-muted); font: 12px var(--ap-mono); overflow-wrap: anywhere; }
+.autopilot-compare td button { padding: 2px 0; border: 0; background: transparent; color: var(--ap-accent-text); font: inherit; text-align: start; cursor: pointer; }
+.autopilot-compare td button:hover { text-decoration: underline; }
+.autopilot-compare__empty { margin: 15px 0; padding-block: 16px; border-block: 1px solid var(--ap-line); }
 
 /* Карточка действия. */
 .autopilot-card {
@@ -76,30 +76,6 @@
 .autopilot-card__chips { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
 .autopilot-card__chips span { padding: 2px 8px; border: 1px solid var(--ap-line); border-radius: 999px; background: var(--ap-soft); color: var(--ap-text); font-size: 11.5px; }
 
-.autopilot-profile-actions { border-top: 1px solid var(--ap-line); }
-.autopilot-profile-actions .autopilot-card {
-    align-items: center;
-    min-height: 58px;
-    gap: 12px;
-    padding: 9px 10px;
-    border: 0;
-    border-bottom: 1px solid var(--ap-line);
-    border-radius: 0;
-    background: var(--ap-surface);
-    transition: background-color .12s ease;
-}
-.autopilot-profile-actions .autopilot-card:hover:not(:disabled) {
-    background: var(--ap-soft);
-    box-shadow: none;
-    transform: none;
-}
-.autopilot-profile-actions .autopilot-card:focus-visible { outline-offset: -2px; }
-.autopilot-profile-actions .autopilot-card__icon { width: 34px; height: 34px; border-radius: 7px; }
-.autopilot-profile-actions .autopilot-card__icon svg { width: 18px; height: 18px; }
-.autopilot-profile-actions .autopilot-card__body { flex: 1; gap: 2px; }
-.autopilot-profile-actions .autopilot-card__title { font-size: 14px; }
-.autopilot-profile-actions .autopilot-card__text { font-size: 12.5px; }
-
 .autopilot-card--big { flex-direction: column; gap: 16px; padding: 26px 24px; }
 .autopilot-card--big .autopilot-card__icon { width: 62px; height: 62px; border-radius: 16px; }
 .autopilot-card--big .autopilot-card__title { font-size: 19px; }
@@ -108,25 +84,28 @@
 /* Остальное: тихие ссылки под главными карточками. */
 .autopilot-home__links { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 22px; margin-top: 8px; padding-top: 14px; border-top: 1px solid var(--ap-line); }
 .autopilot-link { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 2px; border: 0; background: transparent; color: var(--ap-muted); font: inherit; font-size: 13.5px; font-weight: 600; cursor: pointer; }
-.autopilot-link:hover { color: var(--ap-accent-text); text-decoration: underline; }
-.autopilot-link--danger:hover { color: var(--ap-danger); }
+.autopilot-link:hover:not(:disabled) { color: var(--ap-accent-text); text-decoration: underline; }
+.autopilot-link--danger:hover:not(:disabled) { color: var(--ap-danger); }
+.autopilot-link:disabled { opacity: .5; cursor: not-allowed; }
+.autopilot-home__offset { margin-left: auto; color: var(--ap-muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+
+/* Быстрая настройка: номер и перечень шагов, вопрос и варианты. */
+.autopilot-wizard__step { margin: 10px 0 -8px; color: var(--ap-accent-text); font-size: 12px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
+.autopilot-wizard__trail { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 0; padding: 0; list-style: none; color: var(--ap-muted); font-size: 13px; }
+.autopilot-wizard__trail li.is-done button { padding: 2px 0; border: 0; background: transparent; color: var(--ap-accent-text); font: inherit; cursor: pointer; }
+.autopilot-wizard__trail li.is-done button:hover { text-decoration: underline; }
+.autopilot-wizard__trail li.is-current { color: var(--ap-text); font-weight: 700; }
+.autopilot-wizard__options { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 10px; }
+.autopilot-wizard__option.is-selected { border-color: var(--ap-accent); background: var(--ap-soft); box-shadow: inset 0 0 0 1px var(--ap-accent); }
+.autopilot-wizard__bar { position: sticky; bottom: -40px; z-index: 2; display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 10px 12px; margin: 6px -24px -40px; padding: 14px 24px 20px; border-top: 1px solid var(--ap-line); background: var(--ap-bg); box-shadow: 0 -12px 14px -12px rgba(0, 0, 0, .35); }
+.autopilot-wizard__summary { flex: 1 1 12rem; color: var(--ap-muted); font-size: 13.5px; overflow-wrap: anywhere; }
+.autopilot-card__badge { margin-left: 8px; padding: 2px 8px; border-radius: 999px; background: var(--ap-accent-strong); color: #fff; font-size: 11px; font-weight: 700; }
 
 @media (max-width: 900px) {
     .autopilot-home { padding: 16px 14px 28px; }
-    .autopilot-home__three, .autopilot-home__grid { grid-template-columns: 1fr; }
+    .autopilot-home__primary, .autopilot-home__grid { grid-template-columns: 1fr; }
     .autopilot-card--big { flex-direction: row; padding: 18px; }
     .autopilot-card--big .autopilot-card__icon { width: 48px; height: 48px; }
-}
-
-/* Мастер настройки: по варианту на шаг. */
-.autopilot-wizard__group { margin: 0; padding: 0; border: 0; min-width: 0; }
-.autopilot-wizard__group > legend { padding: 0; margin-bottom: 8px; }
-.autopilot-wizard__options { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 10px; }
-.autopilot-wizard__option.is-selected { border-color: var(--ap-accent); background: var(--ap-soft); box-shadow: inset 0 0 0 1px var(--ap-accent); }
-.autopilot-wizard__bar { position: sticky; bottom: -40px; z-index: 2; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px 16px; margin: 6px -24px -40px; padding: 14px 24px 20px; border-top: 1px solid var(--ap-line); background: var(--ap-bg); box-shadow: 0 -12px 14px -12px rgba(0, 0, 0, .35); }
-.autopilot-wizard__summary { color: var(--ap-muted); font-size: 13.5px; overflow-wrap: anywhere; }
-.autopilot-card__badge { padding: 2px 8px; border-radius: 999px; background: var(--ap-accent-strong); color: #fff; font-size: 11px; font-weight: 700; }
-
-@media (max-width: 900px) {
     .autopilot-wizard__bar { bottom: -28px; margin: 6px -14px -28px; padding-inline: 14px; }
+    .autopilot-home__offset { margin-left: 0; }
 }

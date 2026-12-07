@@ -42,7 +42,7 @@ export type TextLessonGrader = (snapshot: DroneSnapshot) => GuideDiagnostic[];
 const LED_COLOR_TOLERANCE = 24;
 /** Насколько близко к земле должна быть высота, чтобы считать посадку завершенной. */
 const GROUND_EPSILON = 0.3;
-/** Минимальная высота, чтобы засчитать взлёт. */
+/** Минимальная высота, чтобы засчитать взлёт без сведений о состоянии автопилота. */
 const TAKEOFF_ALTITUDE_EPSILON = 0.5;
 /** Минимальное смещение от предполагаемой точки старта, чтобы засчитать движение по маршруту. */
 const ROUTE_DISTANCE_EPSILON = 0.5;
@@ -211,11 +211,13 @@ function gradePreflight(snapshot: DroneSnapshot): GuideDiagnostic[] {
     )];
 }
 
-// --- takeoff: fsmState достигает TAKEOFF_PROCESS/полёта, и pos.z заметно выше земли. ---
+// --- takeoff: fsmState достигает TAKEOFF_PROCESS/полёта, и дрон поднялся. ---
 function gradeTakeoff(snapshot: DroneSnapshot): GuideDiagnostic[] {
     const flyingStates = new Set(['TAKEOFF_PROCESS', 'FLYING_HOVER', 'FLYING_MOVING']);
     const reachedTakeoffState = flyingStates.has(snapshot.fsmState) || hasFsmTransitionTo(snapshot, 'TAKEOFF_PROCESS');
-    const roseHighEnough = snapshot.pos.z > TAKEOFF_ALTITUDE_EPSILON;
+    // Взлёт идёт на высоту из параметра Flight_com_takeoffAlt (по умолчанию 0,4 м), поэтому высота 0,5 м сама по себе не критерий:
+    // дрон поднялся, если автопилот дошёл до удержания позиции, а не застрял в TAKEOFF_PROCESS.
+    const roseHighEnough = snapshot.fsmState === 'FLYING_HOVER' || snapshot.fsmState === 'FLYING_MOVING' || snapshot.pos.z > TAKEOFF_ALTITUDE_EPSILON;
 
     if (!reachedTakeoffState) {
         return [errorDiagnostic(
@@ -228,7 +230,7 @@ function gradeTakeoff(snapshot: DroneSnapshot): GuideDiagnostic[] {
     if (!roseHighEnough) {
         return [errorDiagnostic(
             'Высота дрона недостаточна для взлёта',
-            `pos.z = ${snapshot.pos.z.toFixed(2)} м, ожидалось больше ${TAKEOFF_ALTITUDE_EPSILON} м.`,
+            `pos.z = ${snapshot.pos.z.toFixed(2)} м, состояние ${snapshot.fsmState}: подъём не завершился.`,
             'Дайте сценарию больше времени на взлёт (увеличьте `waitMs` проверки) либо проверьте целевую высоту взлёта в скрипте.'
         )];
     }

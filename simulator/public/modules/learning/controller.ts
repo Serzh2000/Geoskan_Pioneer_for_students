@@ -26,6 +26,9 @@ import { ACCOUNT_TRACKS, TRACK_NAMES, type AccountTrack, ApiError, fetchProgress
 import { initAccountUi, initLocalDemoUi, openAccountPanel } from './account-ui.js';
 import { initMessages } from './messages.js';
 import { markAuthNudgeShown, shouldShowAuthNudge, showAuthNudge } from './auth-nudge.js';
+import { checkFailureReason } from './check-reasons.js';
+import { recordGuestError, errorContextOf } from './guest-errors.js';
+import { forgetScriptFailure, lastScriptFailure } from './script-errors.js';
 import { handleInviteLink, watchPendingJoin } from './invite-link.js';
 import { watchConsent } from './consent-gate.js';
 import { countUnfilledBlanks, unfilledBlanksMessage } from './blanks.js';
@@ -130,12 +133,19 @@ function rich(text: string): string {
 }
 
 /**
- * Прогресс ученика с аккаунтом хранится отдельно от гостевого и от других учеников этого же браузера (школьный
- * компьютер один на всех). Гость и учитель пользуются общим локальным прогрессом.
+ * Прогресс вошедшего хранится отдельно от гостевого и от других аккаунтов этого же браузера (школьный компьютер
+ * один на всех). Учитель и администратор проходят миссии под своим аккаунтом так же, как ученик. Гость пользуется
+ * общим локальным прогрессом.
  */
 function scope(): string {
     const user = getUser();
-    return user?.role === 'student' ? `:u:${user.id}` : '';
+    return user ? `:u:${user.id}` : '';
+}
+
+/** Проверка и зачёт уходят на сервер под своим аккаунтом. Гость хранит всё локально, а режим просмотра чужого кабинета ничего не записывает. */
+function onOwnAccount(): boolean {
+    const user = getUser();
+    return Boolean(user && !user.viewAs);
 }
 
 function progressKey(forTrack: LearningTrack = track, forScope: string = scope()): string {
@@ -188,8 +198,7 @@ async function flushPending(): Promise<void> {
 
 /** Зачёт, который выставил сервер (в том числе учитель вручную), главнее локального прогресса. */
 async function syncFromServer(): Promise<void> {
-    const user = getUser();
-    if (user?.role !== 'student') return;
+    if (!getUser()) return;
     try {
         await flushPending();
         const server = await fetchProgress();
@@ -772,6 +781,11 @@ async function ensureLanguage(quest: Quest): Promise<'lua' | 'python'> {
     return currentScriptLanguage === 'python' ? 'python' : 'lua';
 }
 
+/** Проверка даже не запустилась. В журнал уходит только причина из закрытого списка: видно, сколько людей не собрали программу. */
+function noteCheckBlocked(quest: Quest, reason: 'empty' | 'blocks' | 'blanks' | 'settings'): void {
+    trackEvent('quest_blocked', { track, questId: quest.id, value: secondsOnQuest(), detail: reason });
+}
+
 async function checkQuest(): Promise<void> {
     const quest = activeQuest;
     if (!quest || checking) return;
@@ -780,6 +794,7 @@ async function checkQuest(): Promise<void> {
         const config = getAutopilotRuntimeConfig();
         const classic = drones[currentDroneId]?.model === 'pioneer-basic';
         if (config.mission.navSystem !== 0 || config.sensors.gpsRate <= 0 || (classic && !config.sensors.basicGnssBoard)) {
+            noteCheckBlocked(quest, 'settings');
             feedback = {
                 kind: 'error',
                 title: 'Для урока нужна навигация GPS',
@@ -802,12 +817,14 @@ async function checkQuest(): Promise<void> {
             used = usedBlockTypes();
         }
         if (!used.includes('bricks_start_block') || used.every((type) => type === 'bricks_start_block')) {
+            noteCheckBlocked(quest, 'empty');
             feedback = { kind: 'error', title: 'Программа пока пустая', lines: ['Прикрепите команды под блок «Начало программы» по шагам миссии.'] };
             renderHud();
             return;
         }
         const missing = missingBricksBlocks({ requires: quest.requires, minCounts: quest.bricks?.minCounts }, used);
         if (missing.length) {
+            noteCheckBlocked(quest, 'blocks');
             feedback = { kind: 'error', title: 'Не хватает блоков', lines: missing };
             renderHud();
             return;
@@ -815,12 +832,14 @@ async function checkQuest(): Promise<void> {
     } else if (track === 'blocks') {
         const used = usedBlockTypes();
         if (!used.includes('pioneer_start') || used.every((type) => type === 'pioneer_start')) {
+            noteCheckBlocked(quest, 'empty');
             feedback = { kind: 'error', title: 'Программа пока пустая', lines: ['Прикрепите команды под блок «Начало программы» по шагам миссии.'] };
             renderHud();
             return;
         }
         const missing = requiredBlockChecklist(quest, used).filter((item) => !item.done);
         if (missing.length) {
+            noteCheckBlocked(quest, 'blocks');
             feedback = { kind: 'error', title: 'Не хватает блоков', lines: missing.map((item) => `Добавьте блок «${item.label}».`) };
             renderHud();
             return;
@@ -829,6 +848,7 @@ async function checkQuest(): Promise<void> {
         const academy = quest.lesson?.academy;
         const code = isBlocklyEditorEnabled() ? '' : getEditorValue();
         if (academy?.mode !== 'inspect' && !code.trim()) {
+            noteCheckBlocked(quest, 'empty');
             feedback = { kind: 'error', title: 'Редактор пуст', lines: ['Напишите программу по шагам миссии и проверьте ещё раз.'] };
             renderHud();
             return;
@@ -836,6 +856,7 @@ async function checkQuest(): Promise<void> {
         // Пропуски ___ из заготовки: запуск упадёт с ошибкой. Не запускаем и не записываем попытку, а объясняем.
         const blanks = isBlocklyEditorEnabled() ? 0 : countUnfilledBlanks(code);
         if (academy?.mode !== 'inspect' && blanks > 0) {
+            noteCheckBlocked(quest, 'blanks');
             const message = unfilledBlanksMessage(blanks);
             feedback = { kind: 'error', title: message.title, lines: message.lines };
             renderHud();
@@ -874,6 +895,8 @@ async function runFlightCheck(quest: Quest): Promise<void> {
         const code = isBlocklyEditorEnabled() ? '' : getEditorValue();
         const trialKey = `${currentDroneId}:${track}:${quest.id}`;
         if ([54, 107].includes(academy?.number || 0) && repeatedExperiments.get(trialKey) !== code) experimentTrials.delete(trialKey);
+        // Ошибка программы во время этой проверки уйдёт в историю проверок вместе с кодом.
+        forgetScriptFailure();
         await restartAndRunSimulation();
         preparing = false;
         phaseStarted = performance.now();
@@ -889,6 +912,7 @@ async function runFlightCheck(quest: Quest): Promise<void> {
         });
         if (capture) finishLearningCapture(capture.droneId, capture.token);
         if (token !== checkToken) return;
+        const failure = lastScriptFailure() ?? undefined;
         checking = false;
         if (academy && [5, 54, 107].includes(academy.number) && !result.diagnostics.some((item) => item.kind === 'error')) repeatedExperiments.set(trialKey, code);
         // Правильный промежуточный опыт миссии из нескольких запусков («Опыт записан») не ошибка: в журнал он идёт с пометкой.
@@ -896,12 +920,17 @@ async function runFlightCheck(quest: Quest): Promise<void> {
         const origin = isBlocklyEditorEnabled() ? 'none' : codeOrigin(code, quest, textLanguage());
         const help = helpUsed.get(helpKey(quest.id)) ?? 'none';
         if (!result.solved && !partial) failedChecks.set(helpKey(quest.id), (failedChecks.get(helpKey(quest.id)) ?? 0) + 1);
+        const remarks = result.diagnostics.filter((item) => item.kind !== 'success');
         let attemptSaved: Promise<void> = Promise.resolve();
-        if (getUser()?.role === 'student') {
-            attemptSaved = reportAttempt({ track, questId: quest.id, solved: result.solved, partial, help, origin, titles: result.diagnostics.filter((item) => item.kind !== 'success').map((item) => item.title), code });
+        if (onOwnAccount()) {
+            attemptSaved = reportAttempt({ track, questId: quest.id, solved: result.solved, partial, help, origin, titles: remarks.map((item) => item.title),
+                // Что именно увидела проверка (числа, состояние). По этому разбирают случаи, когда не проходит даже эталон.
+                reasons: remarks.map((item) => item.reason), code, failure });
         }
         // Анонимно: исход проверки, чей код (эталон, заготовка, свой) и было ли показано решение. Сам код в метрику не идёт.
         trackEvent('quest_check', { track, questId: quest.id, value: secondsOnQuest(), detail: `${result.solved ? 'pass' : partial ? 'partial' : 'fail'}.${origin}${solutionShown ? '.shown' : ''}` });
+        // Почему не прошла: категория первого замечания. Текст замечания в метрику не идёт.
+        if (!result.solved && !partial) trackEvent('quest_fail', { track, questId: quest.id, detail: checkFailureReason(remarks.map((item) => item.title)) });
         if (result.academyTrial) {
             const trials = experimentTrials.get(trialKey) || new Set<string>();
             trials.add(result.academyTrial);
@@ -912,7 +941,7 @@ async function runFlightCheck(quest: Quest): Promise<void> {
             questOpenedAt = 0;
             progress = completeQuest(quests, progress, quest.id);
             persist();
-            if (getUser()?.role === 'student') {
+            if (onOwnAccount()) {
                 // Новые награды показываем в окне успеха, когда сервер уже записал зачёт и проверку.
                 void Promise.all([reportCompletion(track, quest.id), attemptSaved]).then(() => announceAwards(el.success));
             }
@@ -927,10 +956,13 @@ async function runFlightCheck(quest: Quest): Promise<void> {
             title: errors.length ? 'Пока не получилось' : 'Почти',
             lines: (errors.length ? errors : result.diagnostics).slice(0, 3).map((item) => `${item.title}. ${item.fix}`)
         };
-    } catch {
+    } catch (error) {
         if (capture) finishLearningCapture(capture.droneId, capture.token);
         if (token !== checkToken) return;
         checking = false;
+        // Раньше ошибка глушилась молча. Теперь она видна в журнале визита (вид и категория, без текста) и в консоли.
+        console.error('[learning] Проверка прервалась', error);
+        recordGuestError('runtime', errorContextOf(error));
         feedback = { kind: 'error', title: 'Проверка прервалась', lines: ['Запуск или чтение состояния дрона не удались. Попробуйте ещё раз.'] };
     }
     renderHud();

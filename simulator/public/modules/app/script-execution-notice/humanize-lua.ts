@@ -4,11 +4,12 @@
  * All wording lives in the dictionary, not here.
  */
 import { explainLuaRuntimeError, explainLuaSyntaxError } from '../../shared/notice-messages/lua-errors.js';
-import type { ErrorExplanation } from '../../shared/notice-messages/types.js';
+import type { ErrorExplanation, ExplainContext } from '../../shared/notice-messages/types.js';
 import type { HumanizedScriptFailure } from './types.js';
 
 export function toHumanized(explained: ErrorExplanation, raw: string): HumanizedScriptFailure {
     return {
+        id: explained.id,
         title: explained.title,
         summary: explained.message,
         details: explained.hint ?? null,
@@ -20,12 +21,12 @@ export function toHumanized(explained: ErrorExplanation, raw: string): Humanized
     };
 }
 
-export function humanizeLuaSyntaxMessage(message: string, line?: number | null): HumanizedScriptFailure | null {
-    const explained = explainLuaSyntaxError(message, { line });
+export function humanizeLuaSyntaxMessage(message: string, facts: ExplainContext = {}): HumanizedScriptFailure | null {
+    const explained = explainLuaSyntaxError(message, facts);
     return explained ? toHumanized(explained, message) : null;
 }
 
-export function humanizeLuaRuntimeMessage(message: string, line?: number | null): HumanizedScriptFailure | null {
-    const explained = explainLuaRuntimeError(message, { line });
+export function humanizeLuaRuntimeMessage(message: string, facts: ExplainContext = {}): HumanizedScriptFailure | null {
+    const explained = explainLuaRuntimeError(message, facts);
     return explained ? toHumanized(explained, message) : null;
 }

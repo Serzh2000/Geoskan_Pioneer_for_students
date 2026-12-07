@@ -1,8 +1,12 @@
-import { accountChange, accountRevision, announceAccountChange, clearGuestNavigation, guestDestination,
+import { accountChange, accountRevision, announceAccountChange, clearGuestNavigation, guestDestination, newVisitId,
     readGuestNavigation, transferGuestNavigation, type Cursor, type VisitKey } from './guest-navigation.js';
+import { flushAppReady, setAppReadySender } from './app-ready.js';
+import { CHECK_BLOCK_REASONS, CHECK_FAILURE_REASONS } from './check-reasons.js';
+import { errorContextOf, recordGuestError, resetErrorWindow, setGuestErrorRecorder } from './guest-errors.js';
+import { setScriptErrorRecorder } from './script-errors.js';
 
 /** Pending events stay in memory. A same-tab navigation may transfer the visit cursor once. */
-type Fields = { track?: string; questId?: string; detail?: string };
+type Fields = { track?: string; questId?: string; detail?: string; template?: string };
 type GuestEvent = Fields & { seq: number; name: string; at: number };
 type Page = Fields & { entryPath: string };
 type Identity = { id: string; needsConsent?: boolean; viewAs?: unknown };
@@ -17,10 +21,26 @@ const activityWindowMs = 60_000;
 const visitIdleMs = 30 * 60_000;
 const tracks = ['blocks', 'lua', 'python', 'sdk2', 'bricks'];
 const panels = ['editor-panel', 'telemetry-panel', 'drones-panel', 'drone-link-panel', 'manager-panel', 'gamepad-panel', 'settings-panel', 'account-panel'];
-const questEvents = ['quest_open', 'hint_open', 'solution_open', 'predict', 'quest_check', 'quest_done', 'quest_leave'];
+const questEvents = ['quest_open', 'hint_open', 'solution_open', 'predict', 'quest_check', 'quest_done', 'quest_leave', 'quest_blocked', 'quest_fail'];
 const controls: Record<string, string> = {
     'open-example-wizard': 'examples', 'open-autopilot-params-btn': 'autopilot'
 };
+
+/**
+ * События журнала, которые уходят и в долговую обезличенную метрику (account.ts): по ним видно из месяца в месяц,
+ * чем пользуются в свободном полёте, как быстро открывается страница и что в ней ломается. Журнал хранится 7 дней.
+ */
+const LONG_METRIC_EVENTS = new Set(['program_run', 'program_stop', 'feature_use', 'app_ready', 'error', 'script_error']);
+let metricSink: ((name: string, fields: Fields) => void) | null = null;
+/** Страница назначает получателя долговых событий (метрику без имён и кода). */
+export function setGuestMetricSink(sink: (name: string, fields: Fields) => void): void {
+    metricSink = sink;
+}
+/** Шаблон ошибки живёт только в журнале посещений (7 дней): в долговой метрике одна категория. */
+const withoutTemplate = ({ template: _template, ...fields }: Fields): Fields => fields;
+/** Миссия, открытая на странице, и язык последнего запуска: ошибка программы относится к ним. */
+let currentQuest: { track: string; questId: string } | null = null;
+let lastRunTrack: string | undefined;
 
 const viewport = () => ({ width: window.innerWidth, height: window.innerHeight });
 
@@ -36,8 +56,16 @@ function updateClock(v: Visit, now = window.performance.now()) {
     v.activeSince = !v.suspended && !document.hidden && v.focused && now < ends ? now : null;
 }
 
-function add(v: Visit, name: string, fields: Fields = {}) {
-    if (v.events.length < 128) v.events.push({ seq: ++v.seq, name, at: Date.now(), ...fields });
+function add(v: Visit, name: string, fields: Fields = {}): boolean {
+    // Отметки времени не вытесняют действия: когда лимит достигнут, место освобождает самая старая отметка.
+    if (v.events.length >= 128) {
+        if (name === 'heartbeat') return false;
+        const beat = v.events.findIndex((event) => event.name === 'heartbeat');
+        if (beat < 0) return false;
+        v.events.splice(beat, 1);
+    }
+    v.events.push({ seq: ++v.seq, name, at: Date.now(), ...fields });
+    return true;
 }
 
 async function flush(v: Visit, leaving = false) {
@@ -71,17 +99,44 @@ function schedule(v: Visit) {
     if (!v.debounce) v.debounce = window.setTimeout(() => { v.debounce = 0; void flush(v); }, 3000);
 }
 
-function enqueue(name: string, fields: Fields = {}) {
+/** Добавляет событие визита; false — визита нет, он завершён или лимит событий исчерпан действиями. */
+function enqueue(name: string, fields: Fields = {}): boolean {
     const v = visit;
-    if (!v || v.suspended || browserDeclinesMetrics()) return;
-    add(v, name, fields);
+    if (!v || v.suspended || browserDeclinesMetrics() || !add(v, name, fields)) return false;
     schedule(v);
+    if (metricSink && LONG_METRIC_EVENTS.has(name)) metricSink(name, withoutTemplate(fields));
+    return true;
+}
+
+// Метка ошибки (например, `runtime.webgl`) и время загрузки страницы идут в журнал визита, а через enqueue — и в долговую метрику.
+setGuestErrorRecorder((detail) => { enqueue('error', { detail }); });
+setAppReadySender((ms) => enqueue('app_ready', { detail: String(ms) }));
+// Ошибка программы повторяется при каждом «Пуск»: в журнал и метрику — не больше двадцати за десять секунд.
+const SCRIPT_WINDOW_MS = 10_000, SCRIPT_WINDOW_MAX = 20;
+let scriptWindowStart = -Infinity, scriptWindowCount = 0;
+setScriptErrorRecorder(({ language, category, template }) => {
+    const now = Date.now();
+    if (now - scriptWindowStart >= SCRIPT_WINDOW_MS) { scriptWindowStart = now; scriptWindowCount = 0; }
+    if (++scriptWindowCount > SCRIPT_WINDOW_MAX) return;
+    recordScriptError(language, category, template ?? undefined);
+});
+/**
+ * Ошибка программы Lua/Python: язык последнего запуска (так видны и Мини 2, и блоки) и открытая миссия, если она есть.
+ * В метрику и журнал идёт категория — запись словаря объяснений или класс исключения; шаблон сообщения — только в журнал
+ * и только для ошибок без объяснения (в нём нет ни имён ученика, ни его текста).
+ */
+export function recordScriptError(language: 'lua' | 'python', category: string, template?: string): void {
+    const fields: Fields = { track: currentQuest?.track ?? lastRunTrack ?? language, detail: category };
+    if (currentQuest) fields.questId = currentQuest.questId;
+    if (template) fields.template = template;
+    enqueue('script_error', fields);
 }
 
 export function recordSimulatorAction(name: 'program_run' | 'program_stop' | 'example_open', track?: string, example?: string): void {
     const mapped = track === 'blocks-bricks' ? 'bricks' : track === 'python-sdk2' ? 'sdk2' : track === 'python-sdk1' ? 'python' : track;
     const fields: Fields = {};
     if (mapped && tracks.includes(mapped)) fields.track = mapped;
+    if (name === 'program_run' && fields.track) lastRunTrack = fields.track;
     // Only the library sends example_open. The server checks its own catalogue before storing a path.
     if (name === 'example_open' && fields.track && example && example.length <= 240
         && /^(?:@tutorial\/)?[\p{L}\d_-][\p{L}\d_ ./-]*\.(lua|py|json|xml)$/iu.test(example) && !example.includes('..')) fields.detail = example;
@@ -109,23 +164,18 @@ export function recordGuestMetric(name: string, fields: Fields = {}): void {
         if (name === 'predict' && (detail === 'right' || detail === 'wrong')) safe.detail = detail;
         if (name === 'hint_open' && detail && /^l\d{1,2}$/.test(detail)) safe.detail = detail;
         if (name === 'quest_check' && detail && /^(pass|fail|partial)\.(ref|starter|own|none)(\.shown)?$/.test(detail)) safe.detail = detail;
+        if (name === 'quest_blocked' && detail && (CHECK_BLOCK_REASONS as readonly string[]).includes(detail)) safe.detail = detail;
+        if (name === 'quest_fail' && detail && (CHECK_FAILURE_REASONS as readonly string[]).includes(detail)) safe.detail = detail;
     } else if (name === 'mode_enter' && (detail === 'free' || detail === 'learning')) safe.detail = detail;
     else if (name === 'track_switch' && detail && tracks.includes(detail)) safe.detail = detail;
     else if (name !== 'map_open' && name !== 'cabinet_open') return;
-    enqueue(name, safe);
-}
-
-export function recordGuestError(detail: 'runtime' | 'script' | 'resource' | 'network' | 'unknown'): void {
-    enqueue('error', { detail });
-}
-
-function visitId(crypto: Crypto) {
-    if (crypto.randomUUID) return crypto.randomUUID();
-    const bytes = crypto.getRandomValues(new Uint8Array(16));
-    bytes[6] = (bytes[6] & 0x0f) | 0x40;
-    bytes[8] = (bytes[8] & 0x3f) | 0x80;
-    const hex = Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
-    return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join('-');
+    // Ошибки программ на этой странице относятся к открытой миссии, пока с неё не ушли.
+    if (name === 'quest_open' && safe.track && safe.questId) currentQuest = { track: safe.track, questId: safe.questId };
+    else if (name === 'quest_leave' || (name === 'mode_enter' && safe.detail === 'free')) currentQuest = null;
+    // Эти события страница уже поставила в метрику (trackEvent): в журнал — напрямую, без пересылки.
+    if (!visit || visit.suspended || browserDeclinesMetrics()) return;
+    add(visit, name, safe);
+    schedule(visit);
 }
 
 export function stopDiagnostics() {
@@ -222,7 +272,7 @@ function startVisit(owner: string | null, page?: Page, linked?: Visit) {
     if (!crypto?.getRandomValues) return;
     // randomUUID is limited to secure contexts; local-network deployments can still use getRandomValues.
     const continuation = linked ?? readGuestNavigation(owner);
-    const sid = continuation?.sid ?? visitId(crypto);
+    const sid = continuation?.sid ?? newVisitId(crypto);
     let sourceHost = '';
     try {
         const ref = new URL(document.referrer);
@@ -231,12 +281,17 @@ function startVisit(owner: string | null, page?: Page, linked?: Visit) {
     const path = window.location.pathname;
     // Arbitrary paths can contain personal slugs or invite tokens.
     const entryPath = continuation?.entryPath ?? page?.entryPath ?? (/^\/(?:index\.html|simulator\/?|demo=(?:admin|teacher|student))?$/.test(path) ? path : '/');
-    const v: Visit = { sid, proof: continuation?.proof ?? visitId(crypto), owner, revision: accountRevision(), page,
+    const v: Visit = { sid, proof: continuation?.proof ?? newVisitId(crypto), owner, revision: accountRevision(), page,
         entryPath, sourceHost: continuation?.sourceHost ?? sourceHost, events: linked?.events ?? [], seq: continuation?.seq ?? 0,
         activeMs: continuation?.activeMs ?? 0, activeSince: null, lastActivity: window.performance.now(),
         suspended: false, focused: document.hasFocus(),
         requests: 0, debounce: 0, timer: 0, abort: new window.AbortController() };
     visit = v;
+    resetErrorWindow();
+    // У нового визита свой лимит ошибок программ.
+    scriptWindowStart = -Infinity;
+    lastRunTrack = undefined;
+    if (!continuation) currentQuest = null;
     window.addEventListener('storage', event => {
         if ((event.key === accountChange || event.key === null) && accountRevision() !== v.revision) stopDiagnostics();
     }, { signal: v.abort.signal });
@@ -259,7 +314,11 @@ function startVisit(owner: string | null, page?: Page, linked?: Visit) {
         void flush(v, leaving);
     };
     updateClock(v);
-    if (!continuation) add(v, 'session_start');
+    if (!continuation) {
+        add(v, 'session_start');
+        // Страница могла стать готовой до начала визита: тогда время загрузки уходит первым событием.
+        flushAppReady();
+    }
     if (linked) add(v, 'heartbeat');
     else if (page || continuation) add(v, 'page_open', { detail: page?.detail ?? 'simulator', track: page?.track, questId: page?.questId });
     void flush(v);
@@ -296,10 +355,13 @@ function startVisit(owner: string | null, page?: Page, linked?: Visit) {
         v.suspended = false; v.focused = document.hasFocus(); activity();
     }, options);
     window.addEventListener('error', e => {
-        if (e.target !== window && e.target !== document) recordGuestError('resource');
-        else if (!/^ResizeObserver loop/.test(e.message || '')) recordGuestError('runtime');
+        if (e.target !== window && e.target !== document) recordGuestError('resource', { target: e.target });
+        else if (!/^ResizeObserver loop/.test(e.message || '')) {
+            const context = errorContextOf(e.error);
+            recordGuestError('runtime', { ...context, message: e.message || context.message, source: e.filename });
+        }
     }, { ...options, capture: true });
-    window.addEventListener('unhandledrejection', () => recordGuestError('runtime'), options);
+    window.addEventListener('unhandledrejection', e => recordGuestError('runtime', errorContextOf(e.reason)), options);
     window.addEventListener('offline', () => recordGuestError('network'), options);
     window.addEventListener('sidebar-panel-change', e => {
         const panel = (e as CustomEvent).detail?.panelId;

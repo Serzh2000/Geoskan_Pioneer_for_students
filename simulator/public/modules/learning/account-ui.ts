@@ -236,12 +236,13 @@ function render(): void {
             </div>
             ${user.mustChangePassword ? '<div class="account-banner" role="status"><strong>Временный пароль</strong>Учитель выдал вам пароль. Смените его на свой, кнопка ниже.</div>' : ''}
             <div class="account-actions">
-                ${teacher ? `<button type="button" class="btn-primary" data-account="teacher">${user.role === 'admin' ? 'Кабинет администратора' : 'Кабинет учителя'}</button>` : '<button type="button" class="btn-primary" data-account="cabinet">Мой кабинет</button>'}
+                ${teacher ? `<button type="button" class="btn-primary" data-account="teacher">${user.role === 'admin' ? 'Кабинет администратора' : 'Кабинет учителя'}</button>
+                    <button type="button" class="btn-secondary" data-account="cabinet">Моё обучение</button>` : '<button type="button" class="btn-primary" data-account="cabinet">Мой кабинет</button>'}
                 <button type="button" class="btn-secondary" data-account="password">Сменить пароль</button>
                 <button type="button" class="btn-secondary" data-account="logout">Выйти</button>
             </div>
             ${teacher ? '' : '<button type="button" class="account-delete-link" data-account="delete">Удалить мой аккаунт</button>'}
-            <p class="auth-note">${teacher ? 'В кабинете вы ведёте классы, видите, кто застрял, и вручную засчитываете миссии. ' : 'В кабинете виден весь прогресс, история проверок и достижения. '}Вход действует два часа после последнего действия, потом нужно войти снова.</p>
+            <p class="auth-note">${teacher ? 'В кабинете вы ведёте классы, видите, кто застрял, и вручную засчитываете миссии. Миссии можно проходить и самому: «Моё обучение» хранит ваш прогресс и историю проверок в этом аккаунте. ' : 'В кабинете виден весь прогресс, история проверок и достижения. '}Вход действует два часа после последнего действия, потом нужно войти снова.</p>
             ${teacher ? '' : `<p class="auth-privacy">${PRIVACY}</p>`}`;
     }
     if (demoPending) body = `<div inert>${body}</div>`;

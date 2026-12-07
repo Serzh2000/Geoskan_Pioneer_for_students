@@ -126,9 +126,8 @@ test('one live Lua route exposes both actions and opening them preserves the act
     field!.value = '1.2';
     field!.dispatchEvent(new Event('input', { bubbles: true }));
     expect(getAutopilotSettingsState().values[key]).toBe(0.8);
-    clickAction('#autopilot-params-overlay', 'Проверить изменения');
-    expect(overlay.querySelector('.autopilot-preview__param-name')?.textContent).toBe('Скорость набора высоты');
-    clickAction('#autopilot-params-overlay', 'Подтвердить и сохранить профиль');
+    // Значение сохраняется, когда поле покидают: проверять и подтверждать его отдельными шагами не нужно.
+    field!.dispatchEvent(new Event('change', { bubbles: true }));
     expect(getAutopilotSettingsState().values[key]).toBe(1.2);
     expect(getDroneAutopilotParameter(droneId, key)).toBe(0.45);
     expect(drone.luaState).toBe(vm);

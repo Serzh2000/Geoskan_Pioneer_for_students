@@ -8,8 +8,10 @@ const POINT_TOLERANCE = 0.4;
 const COLOUR_TOLERANCE = 24;
 /** На такой высоте над стартом дрон считается стоящим на земле. */
 const GROUND_EPSILON = 0.3;
-/** Выше этого над стартом дрон считается взлетевшим. */
+/** Выше этого над стартом дрон считается взлетевшим и без сведений о состоянии автопилота. */
 const AIRBORNE = 0.5;
+/** Состояния, в которых автопилот уже держит аппарат в воздухе. Взлёт идёт на высоту из параметра Flight_com_takeoffAlt (по умолчанию 0,4 м), поэтому одной высоты мало: порог AIRBORNE выше обычного взлёта. */
+const FLIGHT_STATES = ['FLYING_HOVER', 'FLYING_MOVING', 'LANDING_PROCESS'];
 const CRASH_STATES = ['CRASHED', 'DISARMED_FALL', 'ОШИБКА'];
 
 const error = (title: string, reason: string, fix: string): GuideDiagnostic => ({ kind: 'error', title, reason, fix });
@@ -45,11 +47,16 @@ function describeColour(key: string): string {
     return `R ${r}, G ${g}, B ${b}`;
 }
 
+/** Дрон был в воздухе: автопилот дошёл до этапа полёта либо аппарат поднялся выше AIRBORNE над стартом. */
+function wasAirborne(samples: DroneSample[], positions: Position[]): boolean {
+    return samples.some((sample, index) => FLIGHT_STATES.includes(sample.snapshot.fsmState) || positions[index].z > AIRBORNE);
+}
+
 /** Дрон закончил программу: сел после взлёта. Раньше этого момента ждать результат дальше нет смысла. */
 export function isFlightFinished(expectation: PioneerExpectation, samples: DroneSample[]): boolean {
     if (!expectation.lands || samples.length < 2) return false;
     const positions = relativePositions(samples);
-    const took = positions.some((position) => position.z > AIRBORNE);
+    const took = wasAirborne(samples, positions);
     const last = samples[samples.length - 1].snapshot;
     return took && positions[positions.length - 1].z <= GROUND_EPSILON && last.fsmState === 'IDLE';
 }
@@ -103,7 +110,7 @@ export function gradePioneerLesson(expectation: PioneerExpectation, samples: Dro
 
     if (expectation.lands) {
         const last = positions[positions.length - 1];
-        const took = positions.some((position) => position.z > AIRBORNE);
+        const took = wasAirborne(samples, positions);
         if (!took) {
             diagnostics.push(error('Дрон не взлетел', 'За время проверки дрон остался на земле.', 'Поставьте в начало цепочки «Запустить моторы» и «Взлететь».'));
         } else if (last.z > GROUND_EPSILON || samples[samples.length - 1].snapshot.fsmState !== 'IDLE') {

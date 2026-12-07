@@ -1,11 +1,8 @@
 import { log } from '../../../shared/logging/logger.js';
-import {
-    exportAutopilotPropertiesText,
-    resetAutopilotParameters
-} from '../autopilot-params-model.js';
 import { downloadTextFile } from './helpers.js';
+import { exportAutopilotPropertiesText, resetAutopilotParameters } from '../autopilot-params-model.js';
 import { PARAMETER_CATALOGS, type ParameterCatalog } from './catalog.js';
-import type { FilterMode, FlashMessage, ParamsView, PickMode } from './types.js';
+import type { FilterMode, FlashMessage, ParamsView } from './types.js';
 
 type AttachAutopilotParamsEventsArgs = {
     body: HTMLDivElement;
@@ -19,19 +16,22 @@ type AttachAutopilotParamsEventsArgs = {
     setSourceDirty: (dirty: boolean) => void;
     setView: (view: ParamsView) => void;
     setGroup: (group: string | null) => void;
-    setPickMode: (mode: PickMode) => void;
+    /** Правка значения: commit сохраняет его в профиль симулятора. */
+    edit: (key: string, value: string, input?: HTMLInputElement, commit?: boolean) => void;
     openPreset: (presetId: string) => void;
-    /** Вариант на шаге мастера выбран или снят повторным нажатием. */
     pickWizardOption: (group: string, option: string) => void;
-    wizardPreview: () => void;
-    stageParameter: (key: string, value: string, input?: HTMLInputElement) => void;
+    /** Шаги быстрой настройки: дальше, пропустить шаг, назад и возврат к пройденному шагу. */
+    wizard: { next: () => void; skip: () => void; back: () => void; toStep: (step: number) => void };
     /** Файл выбран: показать, что в нём (предпросмотр), ничего не применяя. */
     onFileChosen: (fileName: string, text: string) => void;
     applyPreview: (target: 'sim' | 'drone') => Promise<void>;
     cancelPreview: () => void;
-    loadSourceIntoModel: (announceSuccess: boolean) => Promise<void>;
-    persistSourceFile: () => Promise<void>;
+    /** Скачать профиль, прочитанный с борта, файлом .properties. */
+    downloadPreview: () => void;
+    loadSource: (announceSuccess: boolean) => Promise<void>;
+    persistSource: () => void;
     readFromDrone: () => Promise<void>;
+    /** Записать профиль симулятора на дрон: подключение, подтверждение и запись с резервной копией. */
     writeToDrone: () => Promise<void>;
 };
 
@@ -102,10 +102,11 @@ export function attachAutopilotParamsEvents(args: AttachAutopilotParamsEventsArg
         args.onFileChosen(file.name, text);
     });
 
+    // Значение проверяется во время набора (подсказка и ошибка на карточке), а сохраняется, когда поле покидают.
     args.body.querySelectorAll('[data-parameter-key]').forEach((element) => {
         const stage = (event: Event) => {
             const input = event.currentTarget as HTMLInputElement;
-            args.stageParameter(input.dataset.parameterKey || '', input.value, input);
+            args.edit(input.dataset.parameterKey || '', input.value, input, event.type === 'change');
         };
         element.addEventListener('input', stage);
         element.addEventListener('change', stage);
@@ -115,24 +116,24 @@ export function attachAutopilotParamsEvents(args: AttachAutopilotParamsEventsArg
     args.body.querySelectorAll('[data-set-param]').forEach((element) => {
         element.addEventListener('click', () => {
             const target = element as HTMLElement;
-            args.stageParameter(target.dataset.setParam || '', target.dataset.setValue || '');
+            args.edit(target.dataset.setParam || '', target.dataset.setValue || '', undefined, true);
         });
     });
 
     const exportProfile = () => {
         const fileName = `autopilot-params-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.properties`;
         downloadTextFile(fileName, exportAutopilotPropertiesText());
-        args.setFlash({ kind: 'success', text: 'Текущий профиль экспортирован в .properties.' });
+        args.setFlash({ kind: 'success', text: 'Профиль симулятора сохранён в файл .properties.' });
         log('[AUTOPILOT] Экспортирован текущий профиль параметров.', 'success');
         args.render();
     };
 
     const resetToTemplate = () => {
-        if (!window.confirm('Сбросить все параметры к шаблону исходного файла? Несохранённые правки пропадут.')) return;
+        if (!window.confirm('Вернуться к исходному профилю? Все изменения параметров пропадут.')) return;
         resetAutopilotParameters();
         args.discardDraft();
         args.setSourceDirty(true);
-        args.setFlash({ kind: 'info', text: 'Параметры сброшены к текущему шаблону исходного файла.' });
+        args.setFlash({ kind: 'info', text: 'Параметры возвращены к исходному файлу.' });
         log('[AUTOPILOT] Параметры автопилота сброшены к текущему шаблону.', 'warn');
         args.render();
     };
@@ -148,15 +149,20 @@ export function attachAutopilotParamsEvents(args: AttachAutopilotParamsEventsArg
             args.pickWizardOption(target.dataset.wizardGroup || '', target.dataset.wizardOption || '');
         });
     });
+    args.body.querySelectorAll('[data-wizard-step]').forEach((element) => {
+        element.addEventListener('click', () => args.wizard.toStep(Number((element as HTMLElement).dataset.wizardStep)));
+    });
 
     const simple: Record<string, () => void> = {
         'open-editor': () => navigate('editor'),
         'open-wizard': () => navigate('wizard'),
-        'wizard-editor': () => navigate('editor'),
-        'wizard-preview': () => args.wizardPreview(),
-        'go-home': () => navigate('home'),
-        'save-source': () => void args.persistSourceFile(),
-        'reload-source': () => void args.loadSourceIntoModel(true),
+        'wizard-prev': () => args.wizard.back(),
+        'wizard-next': () => args.wizard.next(),
+        'wizard-skip': () => args.wizard.skip(),
+        'go-sim': () => navigate('sim'),
+        pick: () => navigate('pick'),
+        'save-source': () => void args.persistSource(),
+        'reload-source': () => void args.loadSource(true),
         'drone-read': () => void args.readFromDrone(),
         'drone-write': () => void args.writeToDrone(),
         'trigger-import': () => fileInput?.click(),
@@ -165,6 +171,7 @@ export function attachAutopilotParamsEvents(args: AttachAutopilotParamsEventsArg
         'preview-apply-sim': () => void args.applyPreview('sim'),
         'preview-apply-drone': () => void args.applyPreview('drone'),
         'preview-cancel': () => args.cancelPreview(),
+        'preview-download': () => args.downloadPreview(),
         export: exportProfile,
         reset: resetToTemplate
     };
@@ -180,11 +187,6 @@ export function attachAutopilotParamsEvents(args: AttachAutopilotParamsEventsArg
                 const row = [...args.body.querySelectorAll<HTMLElement>('[data-param-details]')]
                     .find(details => details.dataset.paramDetails === key)?.closest('article');
                 row?.querySelector<HTMLElement>('[data-parameter-key], [role="radio"][aria-checked="true"]')?.focus();
-                return;
-            }
-            if (action.startsWith('pick:')) {
-                args.setPickMode(action.slice('pick:'.length) as PickMode);
-                navigate('pick');
                 return;
             }
             if (action.startsWith('preset:')) {

@@ -6,7 +6,7 @@ import type { AccountAccessEntry, SessionDetail, SessionList } from './guest-ses
  * состояние «кто сейчас вошёл». Без входа всё работает как раньше: прогресс остаётся в браузере.
  */
 import { authVisitFields, browserDeclinesMetrics, cancelVisitAuth, confirmVisitAuth, finishNamedVisit,
-    recordGuestMetric, setDiagnosticsIdentity, stopDiagnostics } from './guest-diagnostics.js';
+    recordGuestMetric, setDiagnosticsIdentity, setGuestMetricSink, stopDiagnostics } from './guest-diagnostics.js';
 
 /** Организация пользователя и его роль в ней (isOwner - владелец, управляет командой). */
 export type AccountOrg = { id: string; name: string; isOwner: boolean };
@@ -31,7 +31,16 @@ export type OverviewStudent = StudentSummary & { done: ServerProgress; attemptsT
 export type Overview = { classes: ClassInfo[]; students: OverviewStudent[]; activity: Record<string, number>; today: string };
 /** Какая помощь была до проверки: none — никакой, hint — подсказка, shown — показанное решение. У записей до 26.11.2026 поля нет. */
 export type AttemptHelp = 'none' | 'hint' | 'shown';
-export type AttemptRecord = { at: number; track: AccountTrack; questId: string; solved: boolean; partial?: boolean; titles: string[]; code: string; name?: string; help?: AttemptHelp; origin?: 'ref' | 'starter' | 'own' | 'none' };
+export type AttemptRecord = { at: number; track: AccountTrack; questId: string; solved: boolean; partial?: boolean; titles: string[]; code: string; name?: string; help?: AttemptHelp; origin?: 'ref' | 'starter' | 'own' | 'none';
+    /** Пояснения к замечаниям проверки: что именно увидела проверка (числа, состояния). У записей до 07.12.2026 поля нет. */
+    reasons?: string[];
+    /** Ошибка программы во время проверки. У записей до 07.12.2026 поля нет. */
+    failure?: AttemptFailure };
+/**
+ * Ошибка программы Lua/Python в истории проверок: вид (опечатка или остановка), запись словаря объяснений (id), строка
+ * и последняя строка сообщения интерпретатора. Для ошибок без объяснения — ещё обезличенный шаблон сообщения.
+ */
+export type AttemptFailure = { language: 'lua' | 'python'; kind: 'syntax' | 'runtime'; id: string | null; line: number | null; message: string; template?: string | null };
 /** Честные зачёты: по первому зачёту каждой миссии, только у проверок, где записана помощь. */
 export type HonestStats = { solvedNoHelp: number; firstTryClean: number; solvedAfterFix: number; solvedOwn: number; solvedWithSolution: number };
 export type CabinetData = {
@@ -46,10 +55,24 @@ export type QuestMetrics = {
     track: AccountTrack; questId: string; opens: number; sessions: number; hints: number; done: number; leaves: number;
     medianDoneSeconds: number | null; medianLeaveSeconds: number | null;
     solutionOpens: number; checks: number; fails: number; passes: number; passShown: number; passOwn: number; passFirstTry: number; predictRight: number; predictWrong: number;
+    /** Проверки, которые даже не запустились: пустая программа, не хватает обязательных блоков, в заготовке остались пропуски. */
+    blocked: number;
+    /** Почему чаще всего не проходит: метка из закрытого списка (nolift — не взлетел, route — не долетел, …) и сколько раз. */
+    failReasons: { reason: string; count: number }[];
+    /** Самые частые ошибки программ на миссии: категория (запись словаря объяснений или класс исключения) и сколько раз. У метрики до 07.12.2026 поля нет. */
+    scriptErrors?: { reason: string; count: number }[];
 };
 export type MetricsSummary = {
     days: number; events: number; sessions: number; roles: Record<string, number>; features: Record<string, number>; tracks: Record<string, number>;
     mapOpens: number; cabinetOpens: number; sessionsByDay: Record<string, number>; quests: QuestMetrics[];
+    /** Запуски и остановки программ по языкам, включая свободный полёт. */
+    runs: Record<string, number>; stops: Record<string, number>;
+    /** Ошибки браузера по виду и категории (runtime.webgl — исключение, связанное с WebGL): сколько раз. */
+    errors: Record<string, number>;
+    /** Ошибки программ Lua/Python по категориям — с открытыми миссиями и в свободном полёте. У метрики до 07.12.2026 поля нет. */
+    scriptErrors?: Record<string, number>;
+    /** Время от начала навигации до готовой страницы: замеров, медиана и 95-й процентиль в миллисекундах. */
+    loadMs: { count: number; median: number; p95: number } | null;
 };
 export type BulkCredentials = { id: string; fullName: string; login: string; password: string };
 
@@ -315,12 +338,12 @@ export async function changePassword(current: string, password: string, password
 export const fetchProgress = async (): Promise<ServerProgress> => (await call<{ progress: ServerProgress }>('GET', '/api/progress')).progress;
 
 /** Результат одной проверки для журнала учителя; ошибки отправки не должны мешать ученику. */
-export const reportAttempt = async (attempt: { track: AccountTrack; questId: string; solved: boolean; titles: string[]; code: string; partial?: boolean; help?: AttemptHelp; origin?: AttemptRecord['origin'] }): Promise<void> => {
+export const reportAttempt = async (attempt: { track: AccountTrack; questId: string; solved: boolean; titles: string[]; code: string; partial?: boolean; help?: AttemptHelp; origin?: AttemptRecord['origin']; reasons?: string[]; failure?: AttemptFailure }): Promise<void> => {
     try { await call('POST', '/api/learning/attempt', attempt); } catch { /* журнал не критичен */ }
 };
 
 export type QuestStats = { track: AccountTrack; questId: string; attempts: number; solved: number; partial: number; failures: number; students: number; studentsSolved: number; avgAttemptsToSolve: number | null; avgFailsToSolve: number | null; topIssues: { title: string; count: number }[] };
-export type FailedAttempt = { at: number; name: string; titles: string[]; code: string };
+export type FailedAttempt = { at: number; name: string; titles: string[]; code: string; failure?: AttemptFailure };
 export type StuckStudent = { userId: string; name: string; fails: number; lastAt: number };
 
 export const reportCompleted = async (track: AccountTrack, questId: string): Promise<void> => {
@@ -444,12 +467,23 @@ export function flushMetrics(useBeacon = false): void {
     } catch { /* метрика не критична */ }
 }
 
-export function trackEvent(name: string, extra: Omit<MetricPayload, 'name'> = {}): void {
-    if (expired || user?.viewAs || user?.needsConsent || browserDeclinesMetrics()) return;
-    recordGuestMetric(name, extra);
+/** Ставит событие в очередь метрики; уйдёт через 4 секунды, при 20 событиях или при уходе со страницы. */
+function queueMetric(name: string, extra: Omit<MetricPayload, 'name'> = {}): void {
     metricQueue.push({ name, ...extra });
     if (metricQueue.length >= 20) flushMetrics();
     else if (!metricTimer) metricTimer = window.setTimeout(() => flushMetrics(), 4000);
+}
+
+/**
+ * События журнала посещений, которые живут дольше его семи дней: запуски и остановки программ (виден свободный полёт),
+ * открытые разделы, готовность страницы и ошибки браузера. Очередь сбрасывается, если метрика недоступна (см. flushMetrics).
+ */
+setGuestMetricSink(queueMetric);
+
+export function trackEvent(name: string, extra: Omit<MetricPayload, 'name'> = {}): void {
+    if (expired || user?.viewAs || user?.needsConsent || browserDeclinesMetrics()) return;
+    recordGuestMetric(name, extra);
+    queueMetric(name, extra);
 }
 
 if (typeof window !== 'undefined') {

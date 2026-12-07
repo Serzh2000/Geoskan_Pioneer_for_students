@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/triple-slash-reference */
 /// <reference path="./global.d.ts" />
 /// <reference path="./shims.d.ts" />
-import { resetState, resetRuntimeStatePreservePose, drones, currentDroneId, currentScriptLanguage } from './modules/core/state.js';
+import { resetState, resetRuntimeStatePreservePose, drones, currentDroneId, currentScriptLanguage, type DroneState } from './modules/core/state.js';
 import { init3D, updateDrone3D, is3DActive, addObject, appendPointToSelectedLinearObject, clearSceneSelection, deleteSelectedObject, finishSelectedLinearObjectEditing, getSelectedSceneObjectId, isSelectedLinearObjectEditingActive, listSceneObjects, focusSceneObjectById, resetDroneToOrigin, resetSelectedSceneObjectTransform, rotateSelectedSceneObjectByDegrees, selectSceneObjectById, toggleMultiSelectObjectById, setSceneObjectTransformMode, getSceneObjectTransformMode, setSelectedObjectTransform, startSelectedLinearObjectEditing, updateSelectedSceneObject, deleteSceneObjectById } from './modules/drone/index.js';
 import { runLuaScript, stopLuaScript } from './modules/lua/index.js';
 import { runPythonScript, stopPythonScript } from './modules/python/index.js';
@@ -21,6 +21,7 @@ import { log } from './modules/shared/logging/logger.js';
 import { resetScriptExecutionNoticeState, showScenarioValidationNotice, showScriptFailureNotice, validateScenarioBeforeLaunch, wireMissionNotices } from './modules/app/script-execution-notice.js';
 import { configureSimulationControls, restartAndRunSimulation } from './modules/app/simulation-controls.js';
 import { getAppMode } from './modules/learning/mode.js';
+import { markAppReady } from './modules/learning/app-ready.js';
 import { recordSimulatorAction, timePythonPreparation } from './modules/learning/guest-diagnostics.js';
 import { initScriptLanguageSelector } from './modules/app/language-selector.js';
 import { initThemeToggle } from './modules/app/theme-toggle.js';
@@ -127,8 +128,16 @@ async function init() {
     // The loading screen goes once fonts are in and the first frames have been drawn.
     const fontsReady = document.fonts?.ready ?? Promise.resolve();
     void fontsReady.catch(() => undefined).then(() => {
+        // The scene is built and fonts are in: this is how long the visitor waited. Frames may wait for a visible tab.
+        markAppReady();
         window.requestAnimationFrame(() => window.requestAnimationFrame(() => window.hideAppSplash?.()));
     });
+}
+
+/** Чем написана программа дрона: для метрики запуска и остановки (Blockly и Bricks собираются в код своего языка). */
+function programTrack(drone: DroneState | undefined): string | undefined {
+    return isBlocklyEditorEnabled() ? (drone?.model === 'pioneer-mini2' ? 'bricks' : 'blocks')
+        : currentScriptLanguage === 'python' && drone && droneSdk(drone) === 'pioneer_sdk2' ? 'sdk2' : currentScriptLanguage;
 }
 
 async function startSimulation() {
@@ -137,10 +146,9 @@ async function startSimulation() {
     const selected = drones[currentDroneId];
     let prepared: (() => void) | undefined;
     if (selected) {
-        const track = isBlocklyEditorEnabled() ? (selected.model === 'pioneer-mini2' ? 'bricks' : 'blocks')
-            : currentScriptLanguage === 'python' && droneSdk(selected) === 'pioneer_sdk2' ? 'sdk2' : currentScriptLanguage;
+        const track = programTrack(selected);
         recordSimulatorAction('program_run', track);
-        if (currentScriptLanguage === 'python') prepared = timePythonPreparation(track);
+        if (currentScriptLanguage === 'python' && track) prepared = timePythonPreparation(track);
     }
     
     // Run all drones
@@ -186,7 +194,7 @@ async function startSimulation() {
             log(`Python-скрипт запущен для ${drone.name}`, 'success');
         } catch (e: any) {
             const errMsg = e instanceof Error ? e.message : String(e);
-            showScriptFailureNotice('python', e, 'syntax');
+            showScriptFailureNotice('python', e, 'syntax', drone);
             log(`Ошибка запуска Python для ${drone.name}: ${errMsg}`, 'error');
         }
 
@@ -230,7 +238,7 @@ async function startSimulation() {
         } catch (e: any) {
             finishScriptRun(drone, 'lua', 'ОШИБКА');
             const errMsg = e instanceof Error ? e.message : String(e);
-            showScriptFailureNotice('lua', e, 'syntax');
+            showScriptFailureNotice('lua', e, 'syntax', drone);
             log(`Ошибка запуска скрипта для ${drone.name}: ${errMsg}`, 'error');
             console.error(`[Main] Error running script for ${id}:`, e);
         }
@@ -244,7 +252,7 @@ async function startSimulation() {
 }
 
 function stopSimulation() {
-    if (Object.values(drones).some(drone => drone.running || drone.pendingLuaBoot)) recordSimulatorAction('program_stop');
+    if (Object.values(drones).some((drone) => drone.running || drone.pendingLuaBoot)) recordSimulatorAction('program_stop', programTrack(drones[currentDroneId]));
     stopVehicleSession(); stopWorldSession();
     setDroneEsp32Attached(null, false);
     for (const id in drones) {

@@ -1,33 +1,27 @@
 import { log } from '../../../shared/logging/logger.js';
-import { normalizeSearchText } from '../../../shared/search-text.js';
 import {
-    exportAutopilotPropertiesText,
     getAutopilotParameterDefinitions,
     getAutopilotSettingsState,
-    getAutopilotValidationSummary,
-    importAutopilotProperties,
-    loadAutopilotTemplateFromText,
-    validateAutopilotDraftValue
+    importAutopilotProperties
 } from '../autopilot-params-model.js';
-import { parsePropertiesText } from '../autopilot-params-model/properties-parser.js';
 import { inspectAutopilotProperties } from '../autopilot-params-model/state.js';
+import type { Common } from './card.js';
+import { commonContext, editorContext } from './editor-context.js';
 import { createDroneSync } from './drone-sync.js';
-import { captureFocus, restoreFocus } from './focus.js';
-import { filterDefinitions } from './filter.js';
-import { installAutopilotKeyboard } from './keyboard.js';
 import { attachAutopilotParamsEvents } from './events.js';
-import { isParameterChanged } from './helpers.js';
-import { renderParameterAdjustment } from './param-markup.js';
+import { captureFocus, restoreFocus } from './focus.js';
+import { downloadTextFile } from './helpers.js';
+import { installAutopilotKeyboard } from './keyboard.js';
+import { createParameterEditor } from './parameter-editor.js';
 import { buildPreview } from './preview.js';
-import { type PreviewSource } from './preview-markup.js';
-import { renderParamsShell } from './shell-markup.js';
-import { buildWizardProfile, WIZARD_GROUPS, type WizardGroupId, type WizardSelection } from './station2-presets.js';
+import type { PreviewSource } from './preview-markup.js';
+import { createQuickSetup } from './quick-setup.js';
 import { findAutopilotPreset } from './presets.js';
-import { fetchAutopilotSourceFile, saveAutopilotSourceFile } from './source-api.js';
-import { BACK_LABEL, BACK_TARGET } from './views.js';
+import { renderParamsShell } from './shell-markup.js';
+import { createSourceSync } from './source-sync.js';
+import type { DraftState, FilterMode, FlashMessage, ParamsView, PreviewAim } from './types.js';
+import { backLabel, backTarget, sectionOf, type Navigation } from './views.js';
 import { renderViewBody } from './view-body.js';
-import { findCatalogDefinition, resolveParameterCatalog, type ParameterCatalog } from './catalog.js';
-import type { DraftState, FilterMode, FlashMessage, ParamsView, PickMode } from './types.js';
 
 let showAutopilotParameter: ((parameter: string) => void) | undefined;
 
@@ -37,32 +31,18 @@ export function openAutopilotParameter(parameter: string): void {
 
 export function initAutopilotParamsUI() {
     const openButton = document.getElementById('open-autopilot-params-btn') as HTMLButtonElement | null;
-    let view: ParamsView = 'editor';
+    let view: ParamsView = 'sim';
     let renderedView: ParamsView | null = null;
-    let pickMode: PickMode = 'to-sim';
-    let selectedGroup: string | null = null;
-    /** Набор или файл, который сейчас просматривается перед применением. */
-    let previewSource: PreviewSource | null = null;
-    /** Выбор в мастере настройки (по одному варианту на шаг; шаг можно пропустить). */
-    let wizardSelection: WizardSelection = {};
-    const manualValues = new Map<string, number>();
-    const wizardErrors = new Map<string, DraftState>();
-    const discardDraft = () => {
-        wizardSelection = {};
-        manualValues.clear();
-        wizardErrors.clear();
-        if (activeFilter === 'invalid') activeFilter = 'all';
-    };
     let search = '';
     let activeFilter: FilterMode = 'all';
-    let catalog: ParameterCatalog = 'current';
+    let catalog: 'current' | 'basic' | 'mini2' | 'all' = 'current';
+    let selectedGroup: string | null = null;
+    /** Набор, файл, результат быстрой настройки или профиль с дрона, который просматривают перед применением. */
+    let previewSource: PreviewSource | null = null;
+    let previewAim: PreviewAim = 'to-sim';
+    /** Значения в полях, которые нельзя сохранить, с причиной. */
+    const invalidDrafts = new Map<string, DraftState>();
     let flash: FlashMessage | null = null;
-    let isLoadingSource = false;
-    let isSavingSource = false;
-    let isSourceLoaded = false;
-    let isSourceDirty = false;
-    /** Разрешает ли сервер записывать исходный файл: на общем сервере нет, локально да. */
-    let sourceWritable = false;
     let returnFocusTo: HTMLElement | null = null;
     const fileInputId = 'autopilot-params-file-input';
 
@@ -78,55 +58,38 @@ export function initAutopilotParamsUI() {
     document.body.appendChild(overlay);
 
     const body = overlay.querySelector('#autopilot-params-body') as HTMLDivElement | null;
+    if (!body) return;
 
-    const loadSourceIntoModel = async (announceSuccess = false) => {
-        if (isLoadingSource) return;
-        isLoadingSource = true;
-        render();
-        try {
-            const payload = await fetchAutopilotSourceFile();
-            const state = loadAutopilotTemplateFromText(payload.content, payload.fileName, !announceSuccess);
-            sourceWritable = payload.writable !== false;
-            isSourceLoaded = true;
-            isSourceDirty = state.sourceFileName !== payload.fileName
-                || Object.keys(state.rawExtras ?? {}).length > 0
-                || getAutopilotParameterDefinitions().some(({ key, defaultValue }) => state.values[key] !== defaultValue);
-            if (announceSuccess) discardDraft();
-            flash = announceSuccess
-                ? { kind: 'success', text: `Исходный файл ${payload.fileName} перечитан, доступно параметров: ${getAutopilotParameterDefinitions().length}.` }
-                : null;
-            log(`[AUTOPILOT] Загружен исходный файл параметров: ${payload.fileName}`, 'success');
-        } catch {
-            flash = { kind: 'error', text: 'Не удалось прочитать исходный файл параметров автопилота через API.' };
-            log('[AUTOPILOT] Не удалось загрузить исходный файл параметров.', 'error');
-        } finally {
-            isLoadingSource = false;
-            render();
-        }
+    const navigation = (): Navigation => ({ view, wizardStep: quickSetup.step(), preview: previewSource, previewAim });
+    /** Ошибки в полях и выбор в быстрой настройке не переживают применение профиля и закрытие окна. */
+    const discardDraft = () => {
+        quickSetup.reset();
+        invalidDrafts.clear();
+        if (activeFilter === 'invalid') activeFilter = 'all';
     };
 
-    const persistSourceFile = async () => {
-        if (isSavingSource) return;
-        isSavingSource = true;
-        render();
-        try {
-            const content = exportAutopilotPropertiesText();
-            const payload = await saveAutopilotSourceFile(content);
-            loadAutopilotTemplateFromText(content, payload.fileName);
-            isSourceLoaded = true;
-            isSourceDirty = false;
-            flash = { kind: 'success', text: `Изменения сохранены в исходный файл ${payload.fileName}.` };
-            log(`[AUTOPILOT] Изменения сохранены в исходный файл: ${payload.fileName}`, 'success');
-        } catch {
-            flash = { kind: 'error', text: 'Не удалось сохранить изменения в исходный файл параметров.' };
-            log('[AUTOPILOT] Ошибка сохранения исходного файла параметров.', 'error');
-        } finally {
-            isSavingSource = false;
+    const sourceSync = createSourceSync({ setFlash: (next) => { flash = next; }, render: () => render(), onReloaded: discardDraft });
+    const parameterEditor = createParameterEditor({
+        body, drafts: invalidDrafts, getCatalog: () => catalog, getFilter: () => activeFilter,
+        render: () => render(), onApplied: () => sourceSync.markDirty()
+    });
+    const droneSync = createDroneSync({
+        getDialogHost: () => overlay.querySelector('.autopilot-params-modal') as HTMLElement | null,
+        setFlash: (next) => { flash = next; },
+        render: () => render()
+    });
+    const quickSetup = createQuickSetup({
+        render: () => render(),
+        review: (source) => startPreview(source, 'to-sim'),
+        finish: (message) => {
+            goTo('sim');
+            flash = { kind: 'info', text: message };
             render();
         }
-    };
+    });
 
     const hide = () => {
+        parameterEditor.flush();
         discardDraft();
         overlay.style.display = 'none';
         openButton?.classList.remove('is-active');
@@ -135,125 +98,32 @@ export function initAutopilotParamsUI() {
         (returnFocusTo?.isConnected && returnFocusTo !== document.body ? returnFocusTo : openButton)?.focus({ preventScroll: true });
     };
 
-    const droneSync = createDroneSync({
-        getDialogHost: () => overlay.querySelector('.autopilot-params-modal') as HTMLElement | null,
-        setFlash: (next) => { flash = next; },
-        render: () => render(),
-        onModelChanged: () => {
-            discardDraft();
-            isSourceDirty = true;
-        }
-    });
-
-    /** Переход пользователя на другой экран: сообщение от прошлого действия там уже не к месту. */
+    /** Смена экрана: напечатанное верное значение сохраняется, а сообщение от прошлого действия там уже не к месту. */
     const goTo = (next: ParamsView) => {
+        parameterEditor.flush();
+        const fromPreview = view === 'preview';
         view = next;
         flash = null;
         if (next !== 'preview') previewSource = null;
-        if (next === 'home' && !isSourceLoaded) void loadSourceIntoModel();
+        // Быстрая настройка начинается с первого шага; возврат к ней из просмотра изменений сохраняет шаг и выбор.
+        if (next === 'wizard' && !fromPreview) quickSetup.toStep(0, false);
+        if ((next === 'sim' || next === 'drone') && !sourceSync.isLoaded()) void sourceSync.load();
     };
 
-    const startPreview = (source: PreviewSource) => {
+    const startPreview = (source: PreviewSource, aim: PreviewAim) => {
         previewSource = source;
+        previewAim = aim;
         view = 'preview';
         flash = null;
         render();
     };
 
+    /** Готовые профили и файлы предлагают и для симулятора, и для записи на дрон: цель берётся с экрана, где их выбрали. */
+    const aimHere = (): PreviewAim => (view === 'pick' ? 'to-drone' : 'to-sim');
+
     const openPreset = (presetId: string) => {
         const preset = findAutopilotPreset(presetId);
-        if (preset) startPreview({ kind: 'preset', ...preset });
-    };
-
-    const pickWizardOption = (group: string, option: string) => {
-        if (!WIZARD_GROUPS.some((item) => item.id === group)) return;
-        const id = group as WizardGroupId;
-        wizardSelection = { ...wizardSelection, [id]: wizardSelection[id] === option ? undefined : option };
-        render();
-    };
-
-    const wizardValues = (current: Record<string, number>) => {
-        const built = buildWizardProfile(wizardSelection);
-        const values = new Map<string, number>();
-        if (built) for (const { key, value } of parsePropertiesText(built.text).entries) {
-            if (value !== null && Object.hasOwn(current, key)) values.set(key, value);
-        }
-        for (const [key, value] of manualValues) values.set(key, value);
-        return values;
-    };
-
-    const stageParameter = (key: string, value: string, input?: HTMLInputElement) => {
-        const current = getAutopilotSettingsState().values;
-        const definition = findCatalogDefinition(key, activeFilter === 'invalid' ? 'all' : catalog);
-        const error = validateAutopilotDraftValue(key, value, definition);
-        if (error) wizardErrors.set(key, { value, error });
-        else {
-            wizardErrors.delete(key);
-            const next = Number(value);
-            if (!Object.hasOwn(current, key) && next === definition?.defaultValue) manualValues.delete(key);
-            else manualValues.set(key, next);
-        }
-        if (!input) {
-            render();
-            return;
-        }
-        const values = wizardValues(current);
-        const pendingCount = [...values].filter(([name, next]) => current[name] !== next).length;
-        const changedCount = resolveParameterCatalog(catalog, getAutopilotParameterDefinitions()).definitions.filter(({ key, defaultValue }) =>
-            isParameterChanged(values.get(key) ?? current[key], defaultValue)).length;
-        const changedFilterCount = body?.querySelector('#ap-filter-changed span');
-        if (changedFilterCount) changedFilterCount.textContent = String(changedCount);
-        const invalidFilter = body?.querySelector<HTMLElement>('#ap-filter-invalid');
-        if (invalidFilter) {
-            invalidFilter.hidden = !wizardErrors.size && activeFilter !== 'invalid';
-            const count = invalidFilter.querySelector('span');
-            if (count) count.textContent = String(wizardErrors.size);
-        }
-        const review = body?.querySelector<HTMLButtonElement>('#autopilot-wizard-review');
-        if (review) review.disabled = !!wizardErrors.size || !pendingCount;
-        const status = body?.querySelector('#autopilot-wizard-status');
-        if (status) status.textContent = wizardErrors.size
-            ? `Исправьте ошибки: ${wizardErrors.size}`
-            : `Изменений в черновике: ${pendingCount}`;
-        const card = input.closest('.autopilot-param');
-        if (card) {
-            const reset = card.querySelector<HTMLButtonElement>('.autopilot-param__reset');
-            const badge = card.querySelector<HTMLElement>('.autopilot-param__badge--changed');
-            const changed = isParameterChanged(values.get(key) ?? current[key], Number(reset?.dataset.setValue));
-            card.classList.toggle('is-invalid', !!error);
-            card.classList.toggle('is-changed', changed);
-            if (reset) reset.hidden = !changed;
-            if (badge) badge.hidden = !changed;
-        }
-        const message = card?.querySelector<HTMLElement>('.autopilot-param__error');
-        if (message) {
-            message.hidden = !error;
-            message.textContent = error ?? '';
-        }
-        input.setAttribute('aria-invalid', String(!!error));
-        const adjustment = card?.querySelector<HTMLElement>('.autopilot-param__adjustment');
-        if (adjustment) {
-            adjustment.innerHTML = error ? '' : renderParameterAdjustment(key, Number(value));
-            adjustment.hidden = !adjustment.textContent;
-        }
-    };
-
-    const wizardPreview = () => {
-        if (wizardErrors.size) return;
-        const current = getAutopilotSettingsState().values;
-        const changes = [...wizardValues(current)].filter(([key, value]) => current[key] !== value);
-        for (const [key, value] of changes) {
-            const error = validateAutopilotDraftValue(key, String(value), findCatalogDefinition(key, catalog));
-            if (error) {
-                flash = { kind: 'error', text: `${key}: ${error} Исправьте значение вручную или смените основу.` };
-                render();
-                return;
-            }
-        }
-        if (changes.length) startPreview({
-            kind: 'wizard', title: 'Проверьте изменения', fileName: 'master-settings.properties',
-            text: changes.map(([key, value]) => `${key}=${value}`).join('\n')
-        });
+        if (preset) startPreview({ kind: 'preset', title: preset.title, fileName: preset.fileName, text: preset.text }, aimHere());
     };
 
     const onFileChosen = (fileName: string, text: string) => {
@@ -263,21 +133,12 @@ export function initAutopilotParamsUI() {
             render();
             return;
         }
-        startPreview({ kind: 'file', title: fileName, fileName, text });
+        startPreview({ kind: 'file', title: fileName, fileName, text }, aimHere());
     };
 
-    /** Применить просмотренный набор к выбранной цели. */
-    const applyPreview = async (target: 'sim' | 'drone') => {
+    const applyToSimulator = () => {
         if (!previewSource) return;
         const source = previewSource;
-        if (source.kind === 'wizard' && target !== 'sim') return;
-        if (target === 'drone') {
-            const { accepted } = inspectAutopilotProperties(source.text);
-            if (!accepted.size) return;
-            goTo('home');
-            await droneSync.writeToDrone(Object.fromEntries(accepted));
-            return;
-        }
         const result = importAutopilotProperties(source.text, source.fileName);
         if (!result.ok) {
             flash = { kind: 'error', text: `«${source.title}» не применился: ${result.errors.slice(0, 2).join(' ')}` };
@@ -285,99 +146,87 @@ export function initAutopilotParamsUI() {
             return;
         }
         discardDraft();
-        isSourceDirty = true;
+        sourceSync.markDirty();
         previewSource = null;
-        view = source.kind === 'wizard' ? 'done' : 'editor';
+        view = 'done';
         log(`[AUTOPILOT] Применён профиль параметров: ${source.title}`, 'success');
         flash = { kind: 'success', text: `Изменено параметров: ${result.changedKeys.length}.` };
         render();
     };
 
-    /** Чтение с дрона: при успехе сразу показываем прочитанное в редакторе (там его можно скачать). */
+    /** Запись на дрон идёт на экране раздела: подключение, подтверждение и результат видны в одном месте. */
+    const writeToDrone = async (values?: Readonly<Record<string, number>>) => {
+        goTo('drone');
+        render();
+        await droneSync.writeToDrone(values);
+    };
+
+    const applyPreview = async (target: 'sim' | 'drone') => {
+        const source = previewSource;
+        if (!source) return;
+        if (target === 'sim') {
+            applyToSimulator();
+        } else if (source.kind === 'preset' || source.kind === 'file') {
+            // На дрон пишут набор или файл. Быструю настройку и профиль с борта сначала применяют в симулятор.
+            const { accepted } = inspectAutopilotProperties(source.text);
+            if (accepted.size) await writeToDrone(Object.fromEntries(accepted));
+        }
+    };
+
+    /** Чтение с дрона ничего не меняет: прочитанное показывают рядом с профилем симулятора и предлагают применить или скачать. */
     const readFromDrone = async () => {
-        await droneSync.readFromDrone();
-        if (flash?.kind === 'success') view = 'editor';
+        const read = await droneSync.readFromDrone();
+        if (read) startPreview(read, 'to-sim');
+        else render();
+    };
+
+    const downloadPreview = () => {
+        if (!previewSource) return;
+        const name = previewSource.downloadName ?? previewSource.fileName;
+        downloadTextFile(name, previewSource.text);
+        flash = { kind: 'success', text: `Профиль дрона сохранён в файл ${name}.` };
         render();
     };
 
     const render = () => {
-        if (!body) return;
-        const wizardReview = view === 'preview' && previewSource?.kind === 'wizard';
-        const isWizardView = view === 'wizard' || wizardReview || view === 'done';
+        const nav = navigation();
+        const target = backTarget(nav);
         const backButton = overlay.querySelector('#autopilot-params-back') as HTMLButtonElement | null;
         if (backButton) {
-            backButton.hidden = isWizardView || BACK_TARGET[view] === null || view === 'home';
-            backButton.textContent = BACK_LABEL[view];
+            // Внутри быстрой настройки назад ведёт к предыдущему шагу, для этого есть кнопка внизу экрана.
+            backButton.hidden = target === null || (view === 'wizard' && quickSetup.step() > 0);
+            backButton.textContent = backLabel(nav);
         }
         const subtitle = overlay.querySelector('#autopilot-params-subtitle') as HTMLElement | null;
         if (subtitle) subtitle.textContent = getAutopilotSettingsState().sourceFileName || 'Учебный профиль';
-        const inSimulator = view === 'editor' || isWizardView;
-        overlay.querySelector('#autopilot-tab-editor')?.setAttribute('aria-pressed', String(inSimulator));
-        overlay.querySelector('#autopilot-tab-profile')?.setAttribute('aria-pressed', String(!inSimulator));
+        const section = sectionOf(nav);
+        overlay.querySelector('#autopilot-tab-sim')?.setAttribute('aria-pressed', String(section === 'sim'));
+        overlay.querySelector('#autopilot-tab-drone')?.setAttribute('aria-pressed', String(section === 'drone'));
 
+        if (view === 'preview' && !previewSource) view = 'sim';
         const keepFocus = captureFocus(body);
         const expandedKeys = new Set(Array.from(body.querySelectorAll<HTMLDetailsElement>('details[data-param-details][open]'), item => item.dataset.paramDetails));
-        const previousMain = body.querySelector('.autopilot-editor__main') as HTMLElement | null;
-        const previousNav = body.querySelector('.autopilot-editor__nav') as HTMLElement | null;
-        const previousMainScrollTop = previousMain?.scrollTop ?? 0;
-        const previousNavScrollTop = previousNav?.scrollTop ?? 0;
-
-        const savedState = getAutopilotSettingsState();
-        const staged = view === 'editor';
-        const values = staged ? wizardValues(savedState.values) : new Map<string, number>();
-        const state = staged ? { ...savedState, values: { ...savedState.values, ...Object.fromEntries(values) } } : savedState;
-        const pendingCount = [...values].filter(([key, value]) => savedState.values[key] !== value).length;
-        const summary = getAutopilotValidationSummary();
-        const currentDefinitions = getAutopilotParameterDefinitions();
-        const { definitions, sources } = resolveParameterCatalog(staged ? catalog : 'current', currentDefinitions);
-        const errorSources = activeFilter === 'invalid' ? resolveParameterCatalog('all', currentDefinitions).sources : sources;
-        const currentByKey = new Map(currentDefinitions.map(definition => [definition.key, definition]));
-        const filterInput = activeFilter === 'invalid'
-            ? [...wizardErrors.keys()].flatMap(key => currentByKey.get(key) ?? findCatalogDefinition(key) ?? [])
-            : definitions;
-        const normalizedSearch = normalizeSearchText(search);
-        const changedCount = definitions.filter((definition) => isParameterChanged(state.values[definition.key], definition.defaultValue)).length;
-        const invalidDraftCount = wizardErrors.size;
-        const filteredDefinitions = filterDefinitions({
-            definitions: filterInput, state, drafts: wizardErrors,
-            normalizedSearch: activeFilter === 'invalid' ? '' : normalizedSearch, activeFilter
+        const mainScroll = (body.querySelector('.autopilot-editor__main') as HTMLElement | null)?.scrollTop ?? 0;
+        const navScroll = (body.querySelector('.autopilot-editor__nav') as HTMLElement | null)?.scrollTop ?? 0;
+        const common: Common = commonContext({
+            fileInputId, flash, isDroneBusy: droneSync.isBusy(), isLoadingSource: sourceSync.isLoading(),
+            isSavingSource: sourceSync.isSaving(), isSourceDirty: sourceSync.isDirty(), sourceWritable: sourceSync.isWritable()
         });
-
-        if (view === 'preview' && !previewSource) view = 'pick';
-        const common = {
-            changedCount,
-            fileInputId,
-            flash,
-            isDroneBusy: droneSync.isBusy(),
-            isLoadingSource,
-            isSavingSource,
-            isSourceDirty,
-            sourceWritable,
-            state,
-            summary
-        };
+        const editor = editorContext({ search, activeFilter, catalog, selectedGroup, drafts: invalidDrafts, flash });
         body.innerHTML = renderViewBody({
-            view, pickMode, common, previewSource, wizardSelection, flash,
-            editor: {
-                activeFilter, allDefinitions: definitions, changedCount, drafts: wizardErrors, filteredDefinitions, flash, invalidDraftCount,
-                normalizedSearch, search, selectedGroup, state,
-                summary: { total: definitions.length, documented: definitions.filter(({ source }) => source !== 'template').length },
-                catalog,
-                absentSources: new Map([...errorSources].filter(([key]) => !Object.hasOwn(savedState.values, key))),
-                wizard: staged ? { pendingCount, basisTitle: buildWizardProfile(wizardSelection)?.title } : null
-            }
+            view, wizardStep: quickSetup.step(), common, editor, previewSource, previewAim,
+            wizardSelection: quickSetup.selection(), flash
         });
 
-        const mainSection = body.querySelector('.autopilot-editor__main') as HTMLElement | null;
         if (expandedKeys.size && renderedView === view) {
             body.querySelectorAll<HTMLDetailsElement>('details[data-param-details]').forEach(item => {
                 if (expandedKeys.has(item.dataset.paramDetails)) item.open = true;
             });
         }
+        const mainSection = body.querySelector('.autopilot-editor__main') as HTMLElement | null;
         const navSection = body.querySelector('.autopilot-editor__nav') as HTMLElement | null;
-        if (mainSection) mainSection.scrollTop = previousMainScrollTop;
-        if (navSection) navSection.scrollTop = previousNavScrollTop;
-
+        if (mainSection) mainSection.scrollTop = mainScroll;
+        if (navSection) navSection.scrollTop = navScroll;
         if (!restoreFocus(body, keepFocus) && (renderedView !== view || !overlay.contains(document.activeElement))) {
             // Новый экран или фокус потерян при перерисовке: ставим его на заголовок, иначе клавиатура теряет место.
             (body.querySelector('[data-view-heading]') as HTMLElement | null)?.focus({ preventScroll: true });
@@ -396,24 +245,24 @@ export function initAutopilotParamsUI() {
             setCatalog: (next) => { catalog = next; selectedGroup = null; activeFilter = 'all'; },
             setFlash: (next) => { flash = next; },
             setSearch: (next) => { search = next; },
-            setSourceDirty: (next) => { isSourceDirty = next; },
+            setSourceDirty: sourceSync.setDirty,
             setView: goTo,
             setGroup: (next) => {
                 selectedGroup = next;
                 if (activeFilter === 'invalid') activeFilter = 'all';
             },
-            setPickMode: (next) => { pickMode = next; },
+            edit: parameterEditor.edit,
             openPreset,
-            pickWizardOption,
-            wizardPreview,
-            stageParameter,
+            pickWizardOption: quickSetup.pick,
+            wizard: quickSetup,
             onFileChosen,
             applyPreview,
-            cancelPreview: () => { goTo(previewSource?.kind === 'wizard' ? 'editor' : 'pick'); render(); },
-            loadSourceIntoModel,
-            persistSourceFile,
+            cancelPreview: () => { goTo(backTarget(navigation()) ?? 'sim'); render(); },
+            downloadPreview,
+            loadSource: sourceSync.load,
+            persistSource: sourceSync.save,
             readFromDrone,
-            writeToDrone: droneSync.writeToDrone
+            writeToDrone
         });
     };
 
@@ -421,8 +270,9 @@ export function initAutopilotParamsUI() {
 
     const show = async (parameter?: string) => {
         returnFocusTo = document.activeElement as HTMLElement | null;
-        [flash, view, previewSource, selectedGroup, renderedView] = [null, 'editor', null, null, null];
-        // Поиск и фильтр прошлого открытия не переносим: иначе в редакторе пусто «по старому запросу».
+        discardDraft();
+        [flash, previewSource, previewAim, selectedGroup, renderedView, view] = [null, null, 'to-sim', null, null, 'sim'];
+        // Поиск и фильтр прошлого открытия не переносим: иначе в списке пусто «по старому запросу».
         search = '';
         activeFilter = 'all';
         catalog = 'current';
@@ -438,17 +288,16 @@ export function initAutopilotParamsUI() {
         render();
         if (parameter !== undefined) {
             const field = document.getElementById(`autopilot-param-${parameter}`);
-            if (field && overlay.contains(field)) {
-                field.focus();
-            }
-        } else if (!isSourceLoaded) {
-            await loadSourceIntoModel(false);
+            if (field && overlay.contains(field)) field.focus();
+        } else if (!sourceSync.isLoaded()) {
+            await sourceSync.load();
         }
         log('[AUTOPILOT] Открыто окно параметров автопилота.', 'info');
     };
 
     const goBack = () => {
-        const target = view === 'preview' && previewSource?.kind === 'wizard' ? 'editor' : BACK_TARGET[view];
+        if (view === 'wizard' && quickSetup.back()) return true;
+        const target = backTarget(navigation());
         if (target === null) return false;
         goTo(target);
         render();
@@ -456,8 +305,8 @@ export function initAutopilotParamsUI() {
     };
 
     overlay.querySelector('#autopilot-params-close')?.addEventListener('click', hide);
-    overlay.querySelector('#autopilot-tab-editor')?.addEventListener('click', () => { goTo('editor'); render(); });
-    overlay.querySelector('#autopilot-tab-profile')?.addEventListener('click', () => { goTo('home'); render(); });
+    overlay.querySelector('#autopilot-tab-sim')?.addEventListener('click', () => { goTo('sim'); render(); });
+    overlay.querySelector('#autopilot-tab-drone')?.addEventListener('click', () => { goTo('drone'); render(); });
     overlay.querySelector('#autopilot-params-back')?.addEventListener('click', goBack);
     showAutopilotParameter = (parameter) => { void show(parameter); };
     installAutopilotKeyboard(overlay, { isOpen, goBack, close: hide, inEditor: () => view === 'editor' });

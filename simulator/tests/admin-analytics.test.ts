@@ -71,6 +71,10 @@ test('только администратор может найти аккаун
         expect(data.visits).toMatchObject({ users: 1, guests: 1, errors: 1 });
         expect(data.visits.browsers).toContainEqual({ label: 'Chrome 143', count: 1 });
         expect(data.visits.sources).toContainEqual({ label: 'course.example', count: 1 });
+        expect(data.visits.errorKinds).toEqual([{ label: 'unknown', count: 1 }]);
+        expect(data.visits.loadMs).toBeNull();
+        // Гость записан без заголовков браузера: в сводке он учтён и отдельно посчитан как вероятный робот.
+        expect(data.crawlers).toBe(1);
         expect(data.python).toEqual({ count: 3, slowCount: 2, medianMs: 10_000, p95Ms: 15_000, slowThresholdMs: 10_000 });
         expect(data.slowStarts).toMatchObject([{ sid: guest.sid, user: null, track: 'python' },
             { sid: account.sid, user, track: 'sdk2' }]);
@@ -133,4 +137,49 @@ test('ранжирование 50 медленных запусков не об�
     expect(data.slowStarts).toHaveLength(50);
     expect(data.slowStarts[0].ms).toBe(10_100);
     expect(data.slowStarts[49].ms).toBe(10_051);
+});
+
+test('ошибки по виду и категории, время загрузки страницы и вероятные роботы видны в сводке без текста ошибок', () => {
+    const visits = new GuestSessions();
+    visits.record({ ...visitKey(), events: [
+        { seq: 1, name: 'app_ready', detail: '4000' }, { seq: 2, name: 'error', detail: 'runtime.webgl' },
+        { seq: 3, name: 'error', detail: 'runtime.webgl' }, { seq: 4, name: 'error', detail: 'script.syntax' },
+        { seq: 5, name: 'error', detail: 'runtime.private-text' }, { seq: 6, name: 'app_ready', detail: 'bad' }
+    ] });
+    visits.record({ ...visitKey(), events: [{ seq: 1, name: 'app_ready', detail: '1000' }] });
+    const data = adminAnalytics([], [], visits, 7, '');
+    expect(data.visits.errorKinds).toEqual([{ label: 'runtime.webgl', count: 2 }, { label: 'script.syntax', count: 1 }, { label: 'unknown', count: 1 }]);
+    expect(data.visits.errors).toBe(4);
+    expect(data.visits.loadMs).toEqual({ count: 2, medianMs: 2500, p95Ms: 4000 });
+    // Оба визита записаны без сведений об устройстве: так выглядят роботы, исполняющие скрипты.
+    expect(data.crawlers).toBe(2);
+    expect(JSON.stringify(data)).not.toContain('private');
+});
+
+test('ошибки программ сведены по категориям из журнала и историй проверок, без объяснения — по обезличенным шаблонам', () => {
+    const now = Date.now();
+    const visits = new GuestSessions();
+    visits.record({ ...visitKey(), events: [
+        { seq: 1, name: 'script_error', track: 'lua', questId: 'abc', detail: 'lua.syntax.missingEnd' },
+        { seq: 2, name: 'script_error', track: 'python', detail: 'py.runtime.other.typeerror', template: 'TypeError: *() got #' },
+        { seq: 3, name: 'script_error', track: 'python', detail: 'py.runtime.other.typeerror', template: "TypeError: private() got 1" }
+    ] });
+    const user = { id: 'a', login: 'test', fullName: 'Тест', role: 'student' as const, orgId: 'main', orgName: 'Школа' };
+    const base: Attempt = { at: now - 100, questId: 'abc', track: 'python', userId: 'a', name: 'Тест', solved: false, code: '', titles: ['Есть ошибка запуска'] };
+    const attempts: Attempt[] = [
+        { ...base, failure: { language: 'python', kind: 'runtime', id: 'py.runtime.nameError', line: 2, message: "NameError: name 'x' is not defined", template: undefined } },
+        { ...base, failure: { language: 'python', kind: 'runtime', id: null, line: 3, message: 'TypeError: led_blink() got 5', template: 'TypeError: *() got #' } },
+        // Ошибка за пределами периода и ошибка зачтённой проверки в счёт не идут.
+        { ...base, at: now - 9 * day, failure: { language: 'python', kind: 'runtime', id: 'py.runtime.zeroDivision', line: 4, message: 'ZeroDivisionError: division by zero' } },
+        { ...base, solved: true, failure: { language: 'python', kind: 'runtime', id: 'py.runtime.keyError', line: 5, message: 'KeyError: 1' } }
+    ];
+    const data = adminAnalytics([user], attempts, visits, 7, '');
+    const labels = (rows: { label: string; count: number }[]) => rows.map((row) => `${row.label}:${row.count}`);
+    // Событие с чужим шаблоном остаётся в журнале категорией, шаблон отбрасывается.
+    expect(data.scriptErrors.journal.map((row) => [row.label, row.count])).toEqual([['py.runtime.other.typeerror', 2], ['lua.syntax.missingEnd', 1]]);
+    expect(labels(data.scriptErrors.checkLog).sort()).toEqual(['TypeError: *() got #:1', 'py.runtime.nameError:1'].sort());
+    expect(data.scriptErrors.unexplained).toEqual([{ label: 'TypeError: *() got #', journal: 1, checkLog: 1 }]);
+    expect(labels(data.problems[0].scriptErrors).sort()).toEqual(['TypeError: *() got #:1', 'py.runtime.nameError:1'].sort());
+    // В сводке нет ни кода, ни сырого сообщения: только категория и шаблон.
+    expect(JSON.stringify(data)).not.toMatch(/private|led_blink/);
 });

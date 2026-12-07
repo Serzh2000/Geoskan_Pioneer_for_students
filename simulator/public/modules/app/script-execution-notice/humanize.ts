@@ -15,16 +15,20 @@ import {
 } from './humanize-python.js';
 import type { HumanizedScriptFailure, ScriptFailureKind } from './types.js';
 
+/**
+ * `source` — строка программы ученика, на которую указывает ошибка: по ней словарь различает,
+ * что именно не так, когда интерпретатор пишет общее «invalid syntax».
+ */
 export function humanizeScriptFailure(
     language: ScriptLanguage,
     kind: ScriptFailureKind,
     message: string,
-    line?: number | null
+    facts: { line?: number | null; source?: string | null } = {}
 ): HumanizedScriptFailure {
     const normalizedMessage = String(message || '').trim();
     const humanized = language === 'python'
-        ? (kind === 'syntax' ? humanizePythonSyntaxMessage(normalizedMessage, line) : humanizePythonRuntimeMessage(normalizedMessage, line))
-        : (kind === 'syntax' ? humanizeLuaSyntaxMessage(normalizedMessage, line) : humanizeLuaRuntimeMessage(normalizedMessage, line));
+        ? (kind === 'syntax' ? humanizePythonSyntaxMessage(normalizedMessage, facts) : humanizePythonRuntimeMessage(normalizedMessage, facts))
+        : (kind === 'syntax' ? humanizeLuaSyntaxMessage(normalizedMessage, facts) : humanizeLuaRuntimeMessage(normalizedMessage, facts));
 
     if (humanized) {
         return humanized;

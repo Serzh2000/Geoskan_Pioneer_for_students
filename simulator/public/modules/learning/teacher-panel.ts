@@ -8,9 +8,12 @@
 import {
     ACCOUNT_TRACKS, adminApi, exitStudentView, getAdminOrg, getUser, onUserChange, orgApi, setAdminOrg, teacherApi, viewAsStudent,
     type AdminOrg, type OrgData, type OrgInvite,
-    type AccountTrack, type AttemptRecord, type BulkCredentials, type CabinetData, type MetricsSummary, type Overview, type OverviewStudent,
-    type QuestStats, type StuckStudent, type FailedAttempt, type StudentDetail
+    type AccountTrack, type AttemptRecord, type AttemptFailure, type BulkCredentials, type CabinetData, type MetricsSummary, type Overview, type OverviewStudent,
+    type QuestStats, type QuestMetrics, type StuckStudent, type FailedAttempt, type StudentDetail
 } from './account.js';
+import { failReasonLabel } from './check-reasons.js';
+import { errorKindLabel } from './guest-session-report.js';
+import { scriptErrorLabel } from '../shared/notice-messages/error-labels.js';
 import { renderMedal, renderRankBadge, rankFor } from './achievement-art.js';
 import { ago, downloadText, esc, fmtDate, fmtDateTime, fmtDuration, groupTheme, ICON, initials, plural, renderCalendar, TRACK_LABELS, trapFocus, completedChapters, computeAchievements, experiencePoints } from './cabinet-kit.js';
 import { bindCabinetNavigation, cabinetPicker, focusCabinetNavigation, renderCabinetFrame } from './cabinet-frame.js';
@@ -629,7 +632,7 @@ function renderAttempts(review: MissionReview): string {
         <div class="cab-attempts__row"><strong class="cabt-attempt-result ${attempt.solved ? 'is-ok' : attempt.partial ? '' : 'is-failed'}">${attempt.solved ? 'Миссия зачтена' : attempt.partial ? 'Промежуточный опыт' : 'Проверка не пройдена'}</strong>
         <time class="cab-muted" datetime="${new Date(attempt.at).toISOString()}">${fmtDateTime(attempt.at)}</time></div>
         ${attempt.origin ? `<small class="cab-muted">${({ ref: 'Готовое решение', starter: 'Стартовый код', own: 'Код ученика', none: 'Пустая программа' })[attempt.origin] ?? ''}</small>` : ''}
-        ${attempt.titles.length ? `<ul class="cabt-attempt-issues">${attempt.titles.map(title => `<li>${esc(title)}</li>`).join('')}</ul>` : ''}
+        ${attempt.titles.length ? `<ul class="cabt-attempt-issues">${attempt.titles.map((title, index) => `<li>${esc(title)}${attempt.reasons?.[index] ? `<small>${esc(attempt.reasons[index]!)}</small>` : ''}</li>`).join('')}</ul>` : ''}
         ${attempt.code ? `<details class="cabt-attempt-code"${attempt === failed ? ' open' : ''}><summary>Код попытки</summary><pre class="cab-code-pre">${esc(attempt.code)}</pre></details>` : '<small class="cab-muted">Код этой попытки не записан.</small>'}
     </li>`;
     const list = review.attempts;
@@ -787,6 +790,13 @@ function renderStudent(): string {
 
 /* ---------- Где застревают ---------- */
 
+/** Ошибка программы из истории проверок: что объяснил словарь (или сообщение без объяснения), строка и текст интерпретатора. */
+function attemptFailureLine(failure: AttemptFailure | undefined): string {
+    if (!failure) return '';
+    const where = failure.line ? ` (строка ${failure.line})` : '';
+    return `<div class="cabt-failure__error">${esc(failure.id ? `Ошибка программы${where}: ${scriptErrorLabel(failure.id)}` : `Ошибка программы без объяснения${where}: ${failure.message}`)}</div>`;
+}
+
 function renderStuck(): string {
     const seg = ACCOUNT_TRACKS.map((key) => `<button type="button" role="tab" class="cab-seg__btn${key === stuckTrack ? ' is-active' : ''}" aria-selected="${key === stuckTrack}" data-act="stuck-track" data-track="${key}">${TRACK_LABELS[key]}</button>`).join('');
     // Сверху миссии с наибольшим числом настоящих ошибок; обязательные промежуточные опыты в счёт не идут.
@@ -802,7 +812,7 @@ function renderStuck(): string {
         ${stuckDetail.error ? `<p role="alert">Не удалось загрузить разбор. ${esc(stuckDetail.error)}</p><button type="button" class="cab-link" data-act="stuck-quest" data-mission="${esc(stuckDetail.questId)}">Попробовать ещё раз</button>` : !stuckDetail.data ? '<p class="cab-muted" role="status">Загружаем попытки…</p>' : `
         ${stuckDetail.data.stuck.length ? `<h5>Кто сейчас застрял</h5><ul class="cabt-stucklist">${stuckDetail.data.stuck.map((item) => `<li><button type="button" class="cabt-link" data-act="open-student" data-id="${item.userId}" data-track="${stuckTrack}" data-mission="${esc(stuckDetail!.questId)}">${esc(item.name)}</button> <span class="cab-muted">${item.fails} ${plural(item.fails, 'проверка', 'проверки', 'проверок')} без зачёта, последняя ${esc(ago(item.lastAt))}</span></li>`).join('')}</ul>` : '<p class="cab-muted">Сейчас на этой миссии никто не застрял.</p>'}
         <h5>Последние неудачные попытки</h5>
-        ${stuckDetail.data.failures.map((item) => `<div class="cabt-failure"><div class="cab-muted">${esc(item.name)} · ${fmtDateTime(item.at)} · ${esc(item.titles.join('; ') || 'без замечаний')}</div><pre class="cab-code-pre">${esc(item.code || '(код не передан)')}</pre></div>`).join('') || '<p class="cab-empty">Неудачных попыток нет.</p>'}`}
+        ${stuckDetail.data.failures.map((item) => `<div class="cabt-failure"><div class="cab-muted">${esc(item.name)} · ${fmtDateTime(item.at)} · ${esc(item.titles.join('; ') || 'без замечаний')}</div>${attemptFailureLine(item.failure)}<pre class="cab-code-pre">${esc(item.code || '(код не передан)')}</pre></div>`).join('') || '<p class="cab-empty">Неудачных попыток нет.</p>'}`}
     </section>` : '';
     return `<div class="cabt-pagehead"><h3>Трудные миссии</h3></div><div class="cabt-toolbar"><div class="cab-seg" role="tablist" aria-label="Язык">${seg}</div>
             <label class="cabt-inline"><span class="cab-sr">Класс</span><select class="cab-input" data-filter="classId" data-reload="stuck"><option value="">Все классы</option><option value="none"${filter.classId === 'none' ? ' selected' : ''}>Без класса</option>${(overview?.classes ?? []).map((item) => `<option value="${item.id}"${filter.classId === item.id ? ' selected' : ''}>${esc(item.name)}</option>`).join('')}</select></label></div>
@@ -811,6 +821,29 @@ function renderStuck(): string {
 }
 
 /* ---------- Что улучшить ---------- */
+
+/** Клетка «Почему не проходит»: самая частая причина неудачи, самая частая ошибка программы и число проверок, которые не запустились. */
+function whyNotPassed(row: QuestMetrics): string {
+    const top = row.failReasons?.[0];
+    const script = row.scriptErrors?.[0];
+    const lines = [top ? `${esc(failReasonLabel(top.reason))} · ${top.count}` : '', script ? `${esc(scriptErrorLabel(script.reason))} · ${script.count}` : '',
+        row.blocked ? `не запустились · ${row.blocked}` : ''].filter(Boolean);
+    return lines.length ? lines.map((line) => `<div>${line}</div>`).join('') : '—';
+}
+
+/** Ошибки программ за период: объяснённые словарём — по категориям, остальные — одной суммой (их шаблоны видит только администратор). */
+function scriptErrorList(errors: Record<string, number> | undefined): string {
+    const entries = Object.entries(errors ?? {}).sort((a, b) => b[1] - a[1]);
+    const explained = entries.filter(([category]) => !/\.other(?:\.|$)/.test(category)).slice(0, 5);
+    const other = entries.filter(([category]) => /\.other(?:\.|$)/.test(category)).reduce((sum, [, count]) => sum + count, 0);
+    if (!explained.length && !other) return '';
+    return `<section class="cab-block" aria-labelledby="cabt-script-h"><h3 id="cabt-script-h">Ошибки в программах</h3>
+            <p class="cab-muted">Из-за чего останавливались программы учеников — на миссиях и в свободном полёте. Ошибка без понятного объяснения оставляет ученика наедине с техническим текстом.</p>
+            ${explained.length ? `<ol class="cabt-worst">${explained.map(([category, count]) => `<li><div><strong>${esc(scriptErrorLabel(category))}</strong></div>
+                <span class="cabt-score" title="Сколько раз программа остановилась с этой ошибкой">${count}</span></li>`).join('')}</ol>` : ''}
+            ${other ? `<p class="cab-muted">Без объяснения — ${other}. Какие это ошибки, видно в аналитике администратора.</p>` : ''}
+            </section>`;
+}
 
 function renderImprove(): string {
     const periods = [7, 30, 90].map((days) => `<button type="button" class="cab-seg__btn${metricsDays === days ? ' is-active' : ''}" role="tab" aria-selected="${metricsDays === days}" data-act="metrics-days" data-days="${days}">${days} дн.</button>`).join('');
@@ -826,7 +859,14 @@ function renderImprove(): string {
         const copied = m.quests.map((row) => ({ row, share: copiedShare(row) })).filter((item) => item.share !== null && item.share > 0)
             .sort((a, b) => b.share! - a.share! || b.row.passes - a.row.passes).slice(0, 5);
         const checked = m.quests.reduce((sum, row) => ({ passes: sum.passes + row.passes, shown: sum.shown + row.passShown, own: sum.own + row.passOwn, first: sum.first + row.passFirstTry }), { passes: 0, shown: 0, own: 0, first: 0 });
+        // Запуски программ по языкам (виден и свободный полёт), время загрузки страницы и ошибки браузера — из всех вкладок за период.
+        const runs = Object.entries(m.runs ?? {}).filter(([, count]) => count)
+            .map(([track, count]) => `${TRACK_LABELS[track as AccountTrack] ?? track} — ${count}`).join(', ');
+        const errors = Object.entries(m.errors ?? {}).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([label, count]) => `${errorKindLabel(label)} — ${count}`).join(', ');
+        const load = m.loadMs?.count ? `Страница открывалась медиану ${fmtDuration(Math.round(m.loadMs.median / 1000))}, медленнее — до ${fmtDuration(Math.round(m.loadMs.p95 / 1000))} (95% случаев).` : '';
         body = `<p class="cab-lead">За ${m.days} ${plural(m.days, 'день', 'дня', 'дней')}: ${m.sessions} ${plural(m.sessions, 'вкладка', 'вкладки', 'вкладок')} с работой в симуляторе${roles.length ? `. Запусков: ${roles.map((item) => `${item.label} — ${item.count}`).join(', ')}` : ''}. Карту заданий открывали ${m.mapOpens} ${plural(m.mapOpens, 'раз', 'раза', 'раз')}, личный кабинет — ${m.cabinetOpens}.</p>
+            ${runs || errors || load ? `<p class="cab-muted">${[runs ? `Запуски программ: ${runs}.` : '', load, errors ? `Ошибки в браузере: ${errors}.` : ''].filter(Boolean).join(' ')}</p>` : ''}
+            ${scriptErrorList(m.scriptErrors)}
             <section class="cab-block" aria-labelledby="cabt-worst-h"><h3 id="cabt-worst-h">Что стоит переписать в первую очередь</h3>
             ${worst.length ? `<ol class="cabt-worst">${worst.map(({ row, score }) => `<li><div><strong>${TRACK_LABELS[row.track]} · ${esc(titleOf(row.track, row.questId))}</strong>
                 <p class="cab-muted">Открывали ${row.opens} ${plural(row.opens, 'раз', 'раза', 'раз')}, ушли без зачёта ${row.leaves}, подсказку открывали ${row.hints}. ${row.medianLeaveSeconds !== null ? `Уходят обычно через ${fmtDuration(row.medianLeaveSeconds)}.` : ''}</p></div>
@@ -839,9 +879,9 @@ function renderImprove(): string {
                 <span class="cabt-score" title="Доля зачётов после «Показать решение», %">${share}%</span></li>`).join('')}</ol>` : '<p class="cab-muted">Пока не видно: нужно хотя бы три зачёта на миссии после обновления метрики.</p>'}
             </section>
             <section class="cab-block" aria-labelledby="cabt-all-h"><h3 id="cabt-all-h">Все миссии</h3>
-            <div class="cabt-tablewrap"><table class="cabt-table cabt-table--plain"><thead><tr><th scope="col">Миссия</th><th scope="col">Открытий</th><th scope="col">Подсказки</th><th scope="col" title="Неверных ответов на вопрос перед проверкой из всех ответов">Прогноз: ошибок</th><th scope="col">Решение показано</th><th scope="col">Прошли</th><th scope="col">Своим кодом</th><th scope="col">Ушли</th><th scope="col">Время до зачёта</th><th scope="col">Время до ухода</th><th scope="col">Трудность</th></tr></thead>
-            <tbody>${sorted.map(({ row, score }) => `<tr><td>${TRACK_LABELS[row.track]} · ${esc(titleOf(row.track, row.questId))}</td><td class="cab-num">${row.opens}</td><td class="cab-num">${row.hints}</td><td class="cab-num">${row.predictRight + row.predictWrong ? `${row.predictWrong} из ${row.predictRight + row.predictWrong}` : '—'}</td><td class="cab-num">${row.solutionOpens}</td><td class="cab-num">${row.done}</td><td class="cab-num">${row.passOwn}</td><td class="cab-num">${row.leaves}</td><td class="cab-num">${fmtDuration(row.medianDoneSeconds)}</td><td class="cab-num">${fmtDuration(row.medianLeaveSeconds)}</td><td class="cab-num">${score === null ? '<span class="cab-muted" title="Меньше трёх открытий">мало данных</span>' : score}</td></tr>`).join('')}</tbody></table></div></section>
-            <p class="cab-hint">Метрика анонимна: в ней нет имён, логинов и кода, только название события, миссия, время и случайный номер вкладки; о проверке — исход, совпал ли код с эталоном или заготовкой и показывали ли решение (сам код не передаётся). «Трудность» — доля тех, кто ушёл без зачёта, плюс доля открывших подсказку; для миссий, открытых меньше трёх раз, не считается.</p>`;
+            <div class="cabt-tablewrap"><table class="cabt-table cabt-table--plain"><thead><tr><th scope="col">Миссия</th><th scope="col">Открытий</th><th scope="col">Подсказки</th><th scope="col" title="Неверных ответов на вопрос перед проверкой из всех ответов">Прогноз: ошибок</th><th scope="col">Решение показано</th><th scope="col">Прошли</th><th scope="col">Своим кодом</th><th scope="col">Ушли</th><th scope="col" title="Самая частая категория первого замечания, самая частая ошибка программы и сколько проверок не запустились из-за пустой программы или нехватки блоков">Почему не проходит</th><th scope="col">Время до зачёта</th><th scope="col">Время до ухода</th><th scope="col">Трудность</th></tr></thead>
+            <tbody>${sorted.map(({ row, score }) => `<tr><td>${TRACK_LABELS[row.track]} · ${esc(titleOf(row.track, row.questId))}</td><td class="cab-num">${row.opens}</td><td class="cab-num">${row.hints}</td><td class="cab-num">${row.predictRight + row.predictWrong ? `${row.predictWrong} из ${row.predictRight + row.predictWrong}` : '—'}</td><td class="cab-num">${row.solutionOpens}</td><td class="cab-num">${row.done}</td><td class="cab-num">${row.passOwn}</td><td class="cab-num">${row.leaves}</td><td>${whyNotPassed(row)}</td><td class="cab-num">${fmtDuration(row.medianDoneSeconds)}</td><td class="cab-num">${fmtDuration(row.medianLeaveSeconds)}</td><td class="cab-num">${score === null ? '<span class="cab-muted" title="Меньше трёх открытий">мало данных</span>' : score}</td></tr>`).join('')}</tbody></table></div></section>
+            <p class="cab-hint">Метрика анонимна: в ней нет имён, логинов и кода, только название события, миссия, время и случайный номер вкладки; о проверке — исход, совпал ли код с эталоном или заготовкой и показывали ли решение (сам код и текст замечаний не передаются). «Почему не проходит» — категория первого замечания неудачной проверки (не взлетел, не долетел, ошибка запуска), самая частая ошибка программы и сколько раз проверка не запустилась. «Ошибки в программах» — категория ошибки Lua или Python: какая запись словаря объяснила её ученику. «Трудность» — доля тех, кто ушёл без зачёта, плюс доля открывших подсказку; для миссий, открытых меньше трёх раз, не считается.</p>`;
     }
     return `<div class="cabt-pagehead"><h3>Анализ заданий</h3></div><div class="cabt-toolbar"><div class="cab-seg" role="tablist" aria-label="Период">${periods}</div></div>${body}`;
 }

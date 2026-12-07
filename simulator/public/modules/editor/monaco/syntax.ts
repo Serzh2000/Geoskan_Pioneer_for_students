@@ -50,12 +50,15 @@ export function setupSyntaxHighlighting(monaco: any) {
                 [/\d*\.\d+([eE][-+]?\d+)?/, "number.float"],
                 [/\d+/, "number"],
 
-                // Match a full Lua identifier before classifying it.
-                [/[a-zA-Z_]\w*/, {
+                // Слово читается целиком и только потом классифицируется. Monaco применяет правила к остатку строки,
+                // поэтому проверка границы слова в начале правила не работает: без этого правила в «color» подсвечивалось бы «or».
+                // Имя, после которого стоит скобка, — вызов функции, в том числе своей.
+                [/([a-zA-Z_]\w*)(\s*\()?/, {
                     cases: {
-                        '@modules': 'keyword.class',
-                        '@methods': 'function.call',
-                        '@keywords': 'keyword',
+                        '$1@modules': 'keyword.class',
+                        '$1@methods': 'function.call',
+                        '$1@keywords': 'keyword',
+                        '$2': 'function.call',
                         '@default': 'identifier'
                     }
                 }]
@@ -96,29 +99,54 @@ export function setupSyntaxHighlighting(monaco: any) {
         });
 
     monaco.languages.setMonarchTokensProvider('python', {
+        keywords: [
+            'from', 'import', 'as', 'class', 'def', 'return', 'if', 'elif', 'else', 'while', 'for', 'try', 'except',
+            'finally', 'with', 'yield', 'lambda', 'pass', 'break', 'continue', 'global', 'nonlocal', 'raise', 'True',
+            'False', 'None', 'and', 'or', 'not', 'in', 'is'
+        ],
+        // Классы библиотеки Pioneer.
+        classes: ['Pioneer', 'Camera', 'VideoStream'],
+        // Известные методы библиотеки: подсвечиваются и без скобок, когда метод передают как функцию.
+        methods: [
+            'arm', 'disarm', 'takeoff', 'land', 'close_connection', 'go_to_local_point', 'go_to_local_point_body_fixed',
+            'point_reached', 'set_manual_speed', 'set_manual_speed_body_fixed', 'get_local_position_lps',
+            'get_dist_sensor_data', 'get_battery_status', 'get_autopilot_state', 'led_control', 'send_rc_channels',
+            'lua_script_control', 'connect', 'disconnect', 'connected', 'get_frame', 'get_cv_frame', 'start', 'stop',
+            'join', 'wait'
+        ],
         tokenizer: {
             root: [
-                // Python keywords
-                [/\b(from|import|as|class|def|return|if|elif|else|while|for|try|except|finally|with|yield|lambda|pass|break|continue|global|nonlocal|raise|True|False|None|and|or|not|in|is)\b/, "keyword"],
-                
-                // Pioneer SDK classes
-                [/\b(Pioneer|Camera|VideoStream)\b/, "keyword.class"],
-
-                // Common Pioneer SDK methods (minimal subset)
-                [/\b(arm|disarm|takeoff|land|close_connection|go_to_local_point|go_to_local_point_body_fixed|point_reached|set_manual_speed|set_manual_speed_body_fixed|get_local_position_lps|get_dist_sensor_data|get_battery_status|get_autopilot_state|led_control|send_rc_channels|lua_script_control|connect|disconnect|connected|get_frame|get_cv_frame|start|stop|join|wait)\b/, "function.call"],
-
-                // Python comments
                 [/#.*$/, 'comment'],
-                
-                // Strings (single/double quotes + simple triple quotes)
+
+                // Строки в тройных кавычках, с префиксом или без.
                 [/[rRbBuUfF]{0,2}"""/, { token: 'string', next: '@tripleDouble' }],
                 [/[rRbBuUfF]{0,2}'''/, { token: 'string', next: '@tripleSingle' }],
+
+                // Слово читается целиком, и только потом классифицируется. Monaco применяет правила к остатку строки,
+                // поэтому граница слова в начале правила не защищает: раньше в «color» подсвечивалось «or», в «min» — «in».
+                // Имя, после которого стоит скобка, — вызов функции, в том числе своей.
+                [/([a-zA-Z_]\w*)(\s*\()?/, {
+                    cases: {
+                        '$1@classes': 'keyword.class',
+                        '$1@keywords': 'keyword',
+                        '$1@methods': 'function.call',
+                        '$2': 'function.call',
+                        '@default': 'identifier'
+                    }
+                }],
+
+                // Обычные строки; префикс (f, b, r) читается как отдельное слово.
+                [/"([^"\\]|\\.)*$/, 'string.invalid'],
                 [/"([^"\\]|\\.)*"/, 'string'],
+                [/'([^'\\]|\\.)*$/, 'string.invalid'],
                 [/'([^'\\]|\\.)*'/, 'string'],
-                
-                // Numbers
-                [/\d*\.\d+([eE][-+]?\d+)?/, "number.float"],
-                [/\d+([eE][-+]?\d+)?/, "number"]
+
+                // Числа: шестнадцатеричные, с разделителем тысяч (1_000), дробные и в экспоненциальной записи.
+                [/0[xX][0-9a-fA-F_]+/, 'number.hex'],
+                [/\d[\d_]*\.[\d_]*([eE][-+]?\d+)?/, 'number.float'],
+                [/\.\d[\d_]*([eE][-+]?\d+)?/, 'number.float'],
+                [/\d[\d_]*[eE][-+]?\d+/, 'number.float'],
+                [/\d[\d_]*/, 'number']
             ],
             // Текст в тройных кавычках (docstring) идёт через много строк: цифры и скобки внутри не раскрашиваются как код.
             tripleDouble: [

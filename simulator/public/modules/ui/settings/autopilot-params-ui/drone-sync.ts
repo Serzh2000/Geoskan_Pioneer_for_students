@@ -1,29 +1,28 @@
 import { droneLink, type DroneLink } from '../../../hardware/drone-link.js';
 import { dronePropertiesText, planParamWrite, type ParamChange, type WritePlan } from '../../../hardware/drone-params.js';
 import { log } from '../../../shared/logging/logger.js';
-import { getAutopilotSettingsState, importAutopilotProperties } from '../autopilot-params-model.js';
+import { getAutopilotSettingsState } from '../autopilot-params-model.js';
 import { downloadTextFile, escapeHtml, formatNumber } from './helpers.js';
+import type { PreviewSource } from './preview-markup.js';
 import type { FlashMessage } from './types.js';
 
 /*
- * "С дрона" and "На дрон" in the autopilot parameters window. Reading imports the drone's values like a file would.
- * Writing never starts from a click alone: it reads the drone, shows what would change, saves the drone's current
- * profile as a file, and only then writes what the person left ticked.
+ * "С дрона" and "На дрон" in the autopilot parameters window. Reading only shows the drone's values next to the simulator
+ * profile: nothing is applied until the person asks for it. Writing never starts from a click alone: it reads the drone,
+ * shows what would change, saves the drone's current profile as a file, and only then writes what the person left ticked.
  */
 
 export type DroneSyncHost = {
-    getAuthor?: () => string;
     /** Element the confirmation dialog is drawn into (the modal, so it shares its look). */
     getDialogHost: () => HTMLElement | null;
     setFlash: (flash: FlashMessage | null) => void;
     /** Redraws the window. Heavy: not called for progress ticks. */
     render: () => void;
-    /** Called after values changed in the model, to drop stale drafts and mark the source as modified. */
-    onModelChanged: () => void;
 };
 
 export type DroneSync = {
-    readFromDrone: () => Promise<void>;
+    /** Resolves to the drone's profile for review, or to null when the board could not be read. */
+    readFromDrone: () => Promise<PreviewSource | null>;
     writeToDrone: (values?: Readonly<Record<string, number>>) => Promise<void>;
     isBusy: () => boolean;
 };
@@ -120,16 +119,18 @@ export function createDroneSync(host: DroneSyncHost, link: DroneLink = droneLink
         return link.readParameters((done, total) => setProgress(`Читаю параметры с дрона: ${done} из ${total}`));
     };
 
-    const run = async (task: () => Promise<void>, failure: string) => {
-        if (busy) return;
+    /** Runs one exchange with the board; on failure reports it and resolves to null. */
+    const run = async <T>(task: () => Promise<T>, failure: string): Promise<T | null> => {
+        if (busy) return null;
         busy = true;
         host.setFlash(null);
         host.render();
         try {
-            await task();
+            return await task();
         } catch (error) {
             host.setFlash({ kind: 'error', text: `${failure}: ${describeError(error)}` });
             log(`[AUTOPILOT] ${failure}: ${describeError(error)}`, 'error');
+            return null;
         } finally {
             busy = false;
             setProgress('');
@@ -143,54 +144,56 @@ export function createDroneSync(host: DroneSyncHost, link: DroneLink = droneLink
         readFromDrone: () => run(async () => {
             const params = await readParams();
             const board = boardLabel(link);
-            const text = dronePropertiesText(params, `Дрон ${board}, ${new Date().toISOString()}`);
-            const result = importAutopilotProperties(text, `Дрон ${board}`, host.getAuthor?.());
-            if (!result.ok) throw new Error(result.errors.slice(0, 2).join(' '));
-            host.onModelChanged();
-            host.setFlash({
-                kind: 'success',
-                text: `Прочитано параметров с дрона ${board}: ${params.length}. Отличается от прежних значений: ${result.changedKeys.length}.`
-            });
+            const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
             log(`[AUTOPILOT] Прочитаны параметры с дрона ${board}: ${params.length}.`, 'success');
+            return {
+                kind: 'drone' as const,
+                title: `Дрон ${board}`,
+                fileName: `Дрон ${board}`,
+                downloadName: `drone-${board.replace('№', '')}-${stamp}.properties`,
+                text: dronePropertiesText(params, `Дрон ${board}, ${stamp}`)
+            };
         }, 'Не удалось прочитать параметры с дрона'),
 
-        writeToDrone: (values = getAutopilotSettingsState().values) => run(async () => {
-            const params = await readParams();
-            const board = boardLabel(link);
-            const plan = planParamWrite(params, values);
-            if (plan.changes.length === 0) {
-                host.setFlash({ kind: 'info', text: `Дрон ${board} уже соответствует текущему профилю: различий нет.` });
-                return;
-            }
-            const dialogHost = host.getDialogHost();
-            if (!dialogHost) throw new Error('не найдено окно для подтверждения');
-            setProgress('');
-            const chosen = await confirmWrite(dialogHost, plan, board);
-            if (!chosen || chosen.length === 0) {
-                host.setFlash({ kind: 'info', text: 'Запись на дрон отменена, ничего не изменено.' });
-                return;
-            }
-            const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
-            downloadTextFile(`drone-backup-${board.replace('№', '')}-${stamp}.properties`, dronePropertiesText(params, `Дрон ${board} до записи, ${stamp}`));
-            const result = await link.writeParameters(chosen, (done, total, name) =>
-                setProgress(name ? `Записываю ${name} (${done + 1} из ${total})` : `Записано ${done} из ${total}`)
-            );
-            const notes = chosen.filter((change) => change.linkNote && result.written.includes(change.name));
-            if (result.failed) {
+        writeToDrone: async (values = getAutopilotSettingsState().values) => {
+            await run(async () => {
+                const params = await readParams();
+                const board = boardLabel(link);
+                const plan = planParamWrite(params, values);
+                if (plan.changes.length === 0) {
+                    host.setFlash({ kind: 'info', text: `Дрон ${board} уже соответствует записываемому профилю: различий нет.` });
+                    return;
+                }
+                const dialogHost = host.getDialogHost();
+                if (!dialogHost) throw new Error('не найдено окно для подтверждения');
+                setProgress('');
+                const chosen = await confirmWrite(dialogHost, plan, board);
+                if (!chosen || chosen.length === 0) {
+                    host.setFlash({ kind: 'info', text: 'Запись на дрон отменена, ничего не изменено.' });
+                    return;
+                }
+                const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
+                downloadTextFile(`drone-backup-${board.replace('№', '')}-${stamp}.properties`, dronePropertiesText(params, `Дрон ${board} до записи, ${stamp}`));
+                const result = await link.writeParameters(chosen, (done, total, name) =>
+                    setProgress(name ? `Записываю ${name} (${done + 1} из ${total})` : `Записано ${done} из ${total}`)
+                );
+                const notes = chosen.filter((change) => change.linkNote && result.written.includes(change.name));
+                if (result.failed) {
+                    host.setFlash({
+                        kind: 'error',
+                        text: `Записано ${result.written.length} из ${chosen.length}. Остановился на ${result.failed.name}: ${result.failed.error} Резервный файл профиля дрона уже скачан.`
+                    });
+                    log(`[AUTOPILOT] Запись на дрон остановилась на ${result.failed.name}.`, 'error');
+                    return;
+                }
                 host.setFlash({
-                    kind: 'error',
-                    text: `Записано ${result.written.length} из ${chosen.length}. Остановился на ${result.failed.name}: ${result.failed.error} Резервный файл профиля дрона уже скачан.`
+                    kind: 'success',
+                    text: `На дрон ${board} записано параметров: ${result.written.length}, каждый проверен чтением.`
+                        + (notes.length ? ` ${notes.map((change) => change.linkNote).join(' ')}` : '')
                 });
-                log(`[AUTOPILOT] Запись на дрон остановилась на ${result.failed.name}.`, 'error');
-                return;
-            }
-            host.setFlash({
-                kind: 'success',
-                text: `На дрон ${board} записано параметров: ${result.written.length}, каждый проверен чтением.`
-                    + (notes.length ? ` ${notes.map((change) => change.linkNote).join(' ')}` : '')
-            });
-            log(`[AUTOPILOT] На дрон ${board} записано параметров: ${result.written.length}.`, 'success');
-        }, 'Не удалось записать параметры на дрон')
+                log(`[AUTOPILOT] На дрон ${board} записано параметров: ${result.written.length}.`, 'success');
+            }, 'Не удалось записать параметры на дрон');
+        }
     };
 }
 

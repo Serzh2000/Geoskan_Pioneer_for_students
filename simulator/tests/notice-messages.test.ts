@@ -53,13 +53,13 @@ describe('Lua syntax errors', () => {
     const cases: Array<[string, string, string, string[], number | null]> = [
         // [raw message, id, title, message fragments, line]
         ["[string \"...\"]:4: unexpected symbol near '='", 'lua.syntax.unexpectedSymbolEquals', 'Лишний знак =', ['В строке 4', '`=`'], 4],
-        ["[string \"...\"]:7: unexpected symbol near ')'", 'lua.syntax.unexpectedSymbol', 'Непонятный символ в строке', ['В строке 7', '`)`'], 7],
+        ["[string \"...\"]:7: unexpected symbol near ')'", 'lua.syntax.earlyCloseParen', 'Скобка закрыта слишком рано', ['В строке 7', '`)`'], 7],
         ["[string \"...\"]:9: 'end' expected (to close 'if' at line 3) near <eof>", 'lua.syntax.missingEnd', 'Не хватает end', ['Блок `if`, начатый в строке 3'], 9],
         ["[string \"...\"]:2: 'then' expected near 'print'", 'lua.syntax.missingThen', 'После условия нужно then', ['В строке 2', '`then`'], 2],
         ["[string \"...\"]:5: 'do' expected near 'x'", 'lua.syntax.missingDo', 'После цикла нужно do', ['`do`'], 5],
         ["[string \"...\"]:6: unfinished string near '\"abc'", 'lua.syntax.unfinishedString', 'Не закрыты кавычки', ['В строке 6'], 6],
         ["[string \"...\"]:8: <eof> expected near 'end'", 'lua.syntax.extraEnd', 'Лишний end', ['`end` лишнее'.replace('лишнее', 'лишнее')], 8],
-        ["[string \"...\"]:3: ')' expected near 'x'", 'lua.syntax.missingParen', 'Не закрыта скобка', ['`)`'], 3],
+        ["[string \"...\"]:3: ')' expected near <eof>", 'lua.syntax.missingParen', 'Не закрыта скобка', ['В строке 3', '`)`'], 3],
         ["[string \"...\"]:3: '=' expected near 'x'", 'lua.syntax.missingEquals', 'Не хватает знака =', ['`=`'], 3],
         ["[string \"...\"]:1: malformed number near '12abc'", 'lua.syntax.malformedNumber', 'Число записано неверно', ['`12abc`'], 1],
         ["[string \"...\"]:2: unexpected symbol near '<\\208>'", 'lua.syntax.strangeSymbol', 'Необычный символ в коде', ['русская буква'], 2],

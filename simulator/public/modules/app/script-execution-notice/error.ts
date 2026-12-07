@@ -47,3 +47,16 @@ export function getLastNonEmptyLine(value: string): string {
         .filter(Boolean);
     return lines[lines.length - 1] || value.trim();
 }
+
+/**
+ * The student's line the error points to. The interpreter's message alone often cannot tell what was meant
+ * (`invalid syntax` may be a missing method name, a Russian letter or a `!` instead of `not`), so the explanation
+ * looks at the line. Only that one line is taken, cut to 200 characters.
+ */
+export function scriptSourceLine(drone: { script?: string; pythonScript?: string } | undefined, language: 'lua' | 'python', error: unknown): string | null {
+    const line = (error as ScriptFailureError | null | undefined)?.scriptFailureLine;
+    const code = language === 'python' ? drone?.pythonScript : drone?.script;
+    if (!code || typeof line !== 'number') return null;
+    const text = String(code).replace(/\r/g, '').split('\n')[line - 1];
+    return text === undefined ? null : text.trim().slice(0, 200);
+}

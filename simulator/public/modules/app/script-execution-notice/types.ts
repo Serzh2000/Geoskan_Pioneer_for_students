@@ -13,9 +13,13 @@ export type ScriptFailureError = Error & {
     scriptFailureStack?: string | null;
     scriptFailureContextLines?: string[] | null;
     scriptFailureFsmHistory?: string[] | null;
+    /** The student's line the error points to (scriptSourceLine in error.ts, attached by core/script-failure.ts): the explanation looks at it. */
+    scriptFailureSource?: string | null;
 };
 
 export type HumanizedScriptFailure = {
+    /** Stable id of the dictionary entry; absent when the error is not explained yet. */
+    id?: string;
     /** Short heading (up to ~6 words). */
     title?: string;
     summary: string;

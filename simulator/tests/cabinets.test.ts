@@ -227,6 +227,15 @@ describe('анонимная метрика', () => {
         expect(sanitizeEvent({ sid: 'abcdef12', name: 'hack' })).toBeNull();
         expect(sanitizeEvent({ sid: 'bad sid!', name: 'quest_open' })).toBeNull();
         expect(sanitizeEvent({ sid: 'abcdef12', name: 'feature_use', detail: 'Иванов Иван' })?.detail).toBeUndefined();
+        // События с закрытыми списками: метка не из списка — событие не записывается, у ошибки — «причина неизвестна».
+        expect(sanitizeEvent({ sid: 'abcdef12', name: 'quest_fail', detail: 'nolift' })?.detail).toBe('nolift');
+        expect(sanitizeEvent({ sid: 'abcdef12', name: 'quest_fail', detail: 'Дрон не взлетел' })).toBeNull();
+        expect(sanitizeEvent({ sid: 'abcdef12', name: 'quest_blocked', detail: 'blocks' })?.detail).toBe('blocks');
+        expect(sanitizeEvent({ sid: 'abcdef12', name: 'app_ready', detail: '5200' })?.detail).toBe('5200');
+        expect(sanitizeEvent({ sid: 'abcdef12', name: 'app_ready', detail: 'секрет' })).toBeNull();
+        expect(sanitizeEvent({ sid: 'abcdef12', name: 'error', detail: 'runtime.webgl' })?.detail).toBe('runtime.webgl');
+        expect(sanitizeEvent({ sid: 'abcdef12', name: 'error', detail: 'runtime.webgl.secret' })?.detail).toBe('unknown');
+        expect(sanitizeEvent({ sid: 'abcdef12', name: 'error', detail: 'TypeError: Private' })?.detail).toBe('unknown');
     });
 
     test('гость отправляет события, учитель видит сводку по миссиям', async () => {

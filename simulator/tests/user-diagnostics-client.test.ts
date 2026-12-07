@@ -1,6 +1,7 @@
 import { jest } from '@jest/globals';
 import { acceptConsent, checkSession, login, logout, register, registerTeacher, restoreSession, trackEvent } from '../public/modules/learning/account.js';
-import { recordGuestError, recordSimulatorAction, setDiagnosticsIdentity, stopDiagnostics, timePythonPreparation } from '../public/modules/learning/guest-diagnostics.js';
+import { recordSimulatorAction, setDiagnosticsIdentity, stopDiagnostics, timePythonPreparation } from '../public/modules/learning/guest-diagnostics.js';
+import { recordGuestError } from '../public/modules/learning/guest-errors.js';
 import { accountChange } from '../public/modules/learning/guest-navigation.js';
 import { dom, session, pathname, requests, user, guestCalls, bodies, ok, tick, userCalls, userBatches, authBody, transferKey, setUpVisitTest } from './helpers/visit-client.js';
 
@@ -160,7 +161,7 @@ test('перед выходом последние события доходят
     pending.resolve(new Response(null, { status: 409 }));
     recordGuestError('resource');
     await jest.advanceTimersByTimeAsync(3000);
-    expect(bodies().at(-1)?.events).toMatchObject([{ name: 'error', detail: 'resource', seq: 2 }]);
+    expect(bodies().at(-1)?.events).toMatchObject([{ name: 'error', detail: 'resource.other', seq: 2 }]);
 });
 
 test('неотвечающий сервер диагностики не задерживает выход дольше секунды', async () => {

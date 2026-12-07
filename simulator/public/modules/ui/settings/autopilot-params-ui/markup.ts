@@ -4,7 +4,7 @@ import { escapeHtml } from './helpers.js';
 import { parameterRules } from '../../../autopilot/parameter-schema.js';
 import { flightParameters, FLIGHT_GROUP } from './flight-parameters.js';
 import { renderParam } from './param-markup.js';
-import { flashBlock } from './home-markup.js';
+import { flashBlock } from './card.js';
 import { PARAMETER_CATALOGS, type ParameterCatalog } from './catalog.js';
 import type { DraftState, FilterMode, FlashMessage } from './types.js';
 
@@ -106,7 +106,6 @@ export function renderAutopilotParamsBody(params: {
     summary: { total: number; documented: number };
     catalog: ParameterCatalog;
     absentSources: ReadonlyMap<string, string>;
-    wizard?: { pendingCount: number; basisTitle?: string } | null;
 }) {
     const invalid = params.activeFilter === 'invalid';
     const searching = invalid || Boolean(params.normalizedSearch);
@@ -115,6 +114,7 @@ export function renderAutopilotParamsBody(params: {
     const shownInView = selectDefinitions(params.filteredDefinitions, searching ? null : params.selectedGroup).length;
     const chip = (filter: FilterMode, label: string, count: number, hidden = false) =>
         `<button type="button" id="ap-filter-${filter}" class="autopilot-filter-chip ${params.activeFilter === filter ? 'is-active' : ''}" data-filter="${filter}" aria-pressed="${params.activeFilter === filter}"${hidden ? ' hidden' : ''}>${label} <span>${count}</span></button>`;
+    // Каталог всегда доступен: параметра другой модели может не быть в профиле, его добавят первой правкой.
     return `
         <div class="autopilot-editor">
             <aside class="autopilot-editor__nav">
@@ -122,15 +122,15 @@ export function renderAutopilotParamsBody(params: {
             </aside>
             <section class="autopilot-editor__main">
                 <header class="autopilot-editor__heading">
-                    <h3 tabindex="-1" data-view-heading>${invalid ? 'Исправьте значения' : params.wizard ? 'Мастер настройки автопилота' : escapeHtml(heading)} <span class="autopilot-editor__count">${shownInView}</span></h3>
-                    <p>${params.wizard ? 'Профиль симулятора. Выберите основу или задайте значения вручную в любой группе.' : 'Изменения вступят в силу при следующем запуске программы.'}</p>
+                    <h3 tabindex="-1" data-view-heading>${invalid ? 'Исправьте значения' : escapeHtml(heading)} <span class="autopilot-editor__count">${shownInView}</span></h3>
+                    <p>${invalid ? 'Значение с ошибкой не сохраняется: исправьте его или верните прежнее.' : 'Профиль симулятора. Новое значение сохраняется сразу и действует со следующего запуска программы.'}</p>
                 </header>
                 <div class="autopilot-editor__top">
-                    ${params.wizard ? `<label class="autopilot-param-catalog">
+                    <label class="autopilot-param-catalog">
                         <span>Каталог параметров</span>
                         <select id="autopilot-param-catalog">${PARAMETER_CATALOGS.map(({ id, title }) =>
                             `<option value="${id}"${id === params.catalog ? ' selected' : ''}>${escapeHtml(title)}</option>`).join('')}</select>
-                    </label>` : ''}
+                    </label>
                     ${invalid ? '' : `<label class="autopilot-search">
                         <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
                         <input id="autopilot-search-input" type="search" value="${escapeHtml(params.search)}" placeholder="Название, ключ или значение" aria-label="Поиск параметра" autocomplete="off" spellcheck="false">
@@ -149,11 +149,5 @@ export function renderAutopilotParamsBody(params: {
                 <div class="autopilot-params-list">${renderList({ shown: params.filteredDefinitions, selected: params.selectedGroup, searching, drafts: params.drafts, state: params.state, absentSources: params.absentSources })}</div>
             </section>
         </div>
-        ${params.wizard ? `<div class="autopilot-wizard__toolbar">
-            <div><strong>${params.wizard.basisTitle ? escapeHtml(params.wizard.basisTitle.replace('Мастер настройки: ', '')) : 'Текущий профиль'}</strong>
-            <p id="autopilot-wizard-status" aria-live="polite">${params.invalidDraftCount ? `Исправьте ошибки: ${params.invalidDraftCount}` : `Изменений в черновике: ${params.wizard.pendingCount}`}</p></div>
-            <button type="button" id="autopilot-wizard-basis" class="autopilot-action-btn autopilot-action-btn--ghost" data-action="open-wizard">Выбрать основу</button>
-            <button type="button" id="autopilot-wizard-review" class="autopilot-action-btn" data-action="wizard-preview"${params.invalidDraftCount || !params.wizard.pendingCount ? ' disabled' : ''}>Проверить изменения</button>
-        </div>` : ''}
     `;
 }

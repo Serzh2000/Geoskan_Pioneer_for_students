@@ -1058,11 +1058,13 @@ export function registerAccountRoutes(app: express.Express, store: AccountStore,
         res.json({ progress: progressIds(user) });
     }));
 
-    // Журнал попыток: ученик присылает результат каждой проверки, учитель видит, где ученики застревают.
+    // Журнал попыток: результат каждой проверки вошедшего — ученика, учителя или администратора (учитель видит свою
+    // историю в «Моё обучение»), а в журнале класса остаются только ученики. Режим просмотра чужого кабинета ничего не записывает.
     app.post('/api/learning/attempt', wrap(async (req, res) => {
         const user = requireUser(req);
-        if (user.role === 'student' && !viewerOf(req)) requireConsented(user);
-        if (user.role === 'student' && attempts && !viewerOf(req)) {
+        const viewing = Boolean(viewerOf(req));
+        if (!viewing) requireConsented(user);
+        if (attempts && !viewing) {
             await attempts.add(AttemptLog.sanitize({ userId: user.id, name: user.fullName, track: parseTrack(req.body?.track), questId: parseQuestId(req.body?.questId), body: req.body }));
         }
         res.json({ ok: true });
@@ -1482,7 +1484,12 @@ export function registerAccountRoutes(app: express.Express, store: AccountStore,
 
     app.delete('/api/admin/orgs/:id', wrap(async (req, res) => {
         requireAdmin(req);
-        res.json(await store.deleteOrg(orgFromParams(req)));
+        const org = orgFromParams(req);
+        const staff = store.staffOf(org.id);
+        const removed = await store.deleteOrg(org);
+        // Вместе с аккаунтами учителей исчезает и история их собственных проверок с кодом.
+        for (const user of staff) await attempts?.removeUser(user.id);
+        res.json(removed);
     }));
 
     // Забытый пароль учителя: почты нет, поэтому новый временный пароль выдаёт админ.

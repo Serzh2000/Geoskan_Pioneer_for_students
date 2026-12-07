@@ -1,6 +1,8 @@
 import type { AdminAnalytics, AnalyticsProblem, AnalyticsUser } from '../../../server/admin-analytics-types.js';
 import type { AccountTrack } from './account.js';
-import { esc, fmtDateTime, fmtDuration, ICON, TRACK_LABELS } from './cabinet-kit.js';
+import { esc, fmtDateTime, fmtDuration, ICON, plural, TRACK_LABELS } from './cabinet-kit.js';
+import { errorKindLabel } from './guest-session-report.js';
+import { scriptErrorLabel } from '../shared/notice-messages/error-labels.js';
 
 type Title = (track: AccountTrack, id: string) => string;
 export const analysisBack = `<button class="cab-link analysis-back" data-act="analysis-back">${ICON.back}К аналитике</button>`;
@@ -24,6 +26,28 @@ function rows<T>(items: T[], row: (item: T, i: number) => string): string {
     return all.slice(0, 8).join('') + (all.length > 8 ? `<details><summary>Показать ещё ${all.length - 8}</summary>${all.slice(8).join('')}</details>` : '');
 }
 
+const total = (entries: { count: number }[]) => entries.reduce((sum, entry) => sum + entry.count, 0);
+/** Категория, которой хватило для объяснения, называется по-русски; шаблон сообщения показывают только ошибки без объяснения. */
+const category = (label: string) => (label.startsWith('py.') || label.startsWith('lua.') ? scriptErrorLabel(label) : label);
+
+/** Ошибки программ: чем чаще всего ломаются программы и каких объяснений в словаре не хватает. */
+function scriptErrors(se: AdminAnalytics['scriptErrors']): string {
+    const journal = total(se.journal), checkLog = total(se.checkLog);
+    const without = se.unexplained.reduce((sum, row) => sum + row.journal + row.checkLog, 0);
+    if (!journal && !checkLog) return '';
+    const known = (title: string, entries: AdminAnalytics['scriptErrors']['journal'], sum: number) =>
+        sum ? counts(title, entries.map((entry) => ({ ...entry, label: category(entry.label) })), sum) : '';
+    const templates = without ? `<section><h4>Без объяснения · ${without}</h4>
+            <p>Словарь не узнаёт эти сообщения: ученик видит только технический текст. Имена и числа заменены знаками.</p>
+            ${se.unexplained.map((row) => `<div class="analysis-count"><span><code>${esc(row.label)}</code></span>
+                <small class="cab-muted">${[row.journal && `журнал ${row.journal}`, row.checkLog && `проверки ${row.checkLog}`].filter(Boolean).join(' · ')}</small>
+                <strong>${row.journal + row.checkLog}</strong></div>`).join('')}</section>` : '';
+    return `<h4>Ошибки в программах</h4>
+        <p>Какая ошибка остановила программу: запись словаря объяснений или класс исключения, если объяснения нет.
+            Журнал посещений — все посетители за 7 дней, истории проверок — ученики за выбранный период.</p>
+        <div class="analysis-frequencies">${known('Журнал посещений · 7 дней', se.journal, journal)}${known('Истории проверок учеников', se.checkLog, checkLog)}${templates}</div>`;
+}
+
 function people(data: AdminAnalytics): string {
     if (data.matchCount === 1) return `<div class="analysis-header"><div>${identify(data.matches[0])}</div>${visits(data.matches[0])}</div>`;
     const overflow = data.matchCount > data.matches.length ? ' Уточните запрос, чтобы увидеть остальные аккаунты.' : '';
@@ -33,8 +57,13 @@ function people(data: AdminAnalytics): string {
 }
 
 function problemRow(p: AnalyticsProblem, i: number, title: Title): string {
+    const script = p.scriptErrors?.[0];
+    const explained = script && (script.label.startsWith('py.') || script.label.startsWith('lua.'));
     const why = [p.stalled && `Без прогресса · ${p.stalled}`, p.launchErrors && `Ошибка запуска · ${p.launchErrors}`,
-        p.referenceFailed && `Не прошёл готовый код · ${p.referenceFailed}`].filter(Boolean);
+        p.referenceFailed && `Не прошёл готовый код · ${p.referenceFailed}`,
+        // Шаблон приходит с сервера, но всё равно показывается как текст.
+        script && `${explained ? 'Ошибка программы' : 'Ошибка без объяснения'}: ${explained ? scriptErrorLabel(script.label) : esc(script.label)} · ${script.count}`]
+        .filter(Boolean);
     return `<article class="analysis-problem">
         <div>${identify(p.user)}</div><div><strong>${analysisMission(p, title)}</strong>
             <small>Последняя неудача · ${fmtDateTime(p.lastAt)}</small></div>
@@ -59,12 +88,14 @@ function results(d: AdminAnalytics, filter: boolean, title: Title): string {
             ${stat('Не пройдено', a.failed, `Без прогресса ${a.stalled} · ошибок запуска ${a.launchErrors}`)}
             ${stat(`Визиты ${range}`, total, filter ? `Активное время · ${fmtDuration(v.activeSeconds)}` : `Гостевых ${v.guests} · с входом ${v.users}`)}
             ${stat('Подготовка Python', timing(py.medianMs), py.count ? `Медиана · замеров ${py.count}` : 'Замеров пока нет')}
+            ${stat('Открытие страницы', timing(v.loadMs?.medianMs ?? null), v.loadMs?.count ? `Медиана · 95% быстрее ${timing(v.loadMs.p95Ms)}` : 'Замеров пока нет')}
         </dl>
         <h4>Трудности учеников · ${d.problemCount}</h4>
         ${d.problems.length ? `<p>Здесь видно, где остановилась проверка и удалось ли ученику позже пройти задание. Неудач с готовым решением · ${a.referenceFailed}.</p>
             ${rows(d.problems, (p, i) => problemRow(p, i, title))}
             ${d.problemCount > d.problems.length ? `<p>Показаны первые ${d.problems.length}. Найти остальные можно по имени ученика.</p>` : ''}` :
             `<p>${a.total ? 'Неудачных проверок за этот период нет.' : 'Нет записанных учебных проверок.'}</p>`}
+        ${d.scriptErrors ? scriptErrors(d.scriptErrors) : ''}
         <h4>Долгие запуски Python · ${py.slowCount}</h4>
         <p>${py.count ? `Замеров ${range} · ${py.count}. В 95% случаев подготовка заняла до ${timing(py.p95Ms)}. Ниже приведены запуски от ${timing(py.slowThresholdMs)} без учёта времени полёта.` :
             'В журнале пока нет замеров. Время подготовки сохраняется для новых запусков Python.'}</p>
@@ -74,7 +105,9 @@ function results(d: AdminAnalytics, filter: boolean, title: Title): string {
         ${py.slowCount > d.slowStarts.length ? `<p>Показаны ${d.slowStarts.length} самых долгих запусков.</p>` : ''}
         <h4>Посещения ${range}</h4>
         <p>${total ? `Активное время · ${fmtDuration(v.activeSeconds)}. Ошибок в журнале · ${v.errors}. ` : 'Журнал посещений за период пуст. '}Журнал хранится до 7 дней. Учебные проверки сохраняются отдельно.</p>
-        ${total ? `<div class="analysis-frequencies">${counts('Браузеры', v.browsers, total)}${counts('Источники переходов', v.sources, total)}</div>` : ''}`;
+        ${total ? `<div class="analysis-frequencies">${counts('Браузеры', v.browsers, total)}${counts('Источники переходов', v.sources, total)}
+            ${v.errorKinds?.length ? counts('Ошибки браузера по виду', v.errorKinds.map((entry) => ({ ...entry, label: errorKindLabel(entry.label) })), v.errorKinds.reduce((sum, entry) => sum + entry.count, 0)) : ''}</div>` : ''}
+        ${d.crawlers ? `<p class="cab-muted">Из них ${d.crawlers} ${plural(d.crawlers, 'визит', 'визита', 'визитов')} без распознанного браузера и системы — скорее всего роботы, исполняющие скрипты, а не люди.</p>` : ''}`;
 }
 
 export function analysisPanel(days: number, query: string, data: AdminAnalytics | null, error: string, title: Title): string {

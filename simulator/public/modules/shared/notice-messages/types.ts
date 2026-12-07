@@ -19,16 +19,29 @@ export type ErrorExplanation = {
     line?: number | null;
 };
 
-export type ExplainContext = {
+/** Что известно об ошибке к моменту объяснения. */
+export type ErrorFacts = {
     /** Line reported by the runtime when the raw message does not contain it. */
     line?: number | null;
+    /** The student's line the interpreter complained about, when the program is at hand. */
+    source?: string | null;
 };
+
+export type ExplainContext = ErrorFacts;
 
 export type DictionaryEntry = {
     id: string;
     test: RegExp;
-    build: (match: RegExpMatchArray, context: { line: number | null; raw: string }) => Omit<ErrorExplanation, 'id' | 'line'>;
+    /** null when the message alone is not enough and the student's line does not match: the next entry gets its turn. */
+    build: (match: RegExpMatchArray, context: ErrorFacts & { raw: string }) => Omit<ErrorExplanation, 'id' | 'line'> | null;
 };
+
+/** The student's line the error points to, cut to a sane size and without surrounding spaces. */
+export function sourceLine(source: string | null | undefined, line: number | null | undefined): string | null {
+    if (!source || typeof line !== 'number') return null;
+    const text = String(source).replace(/\r/g, '').split('\n')[line - 1];
+    return text === undefined ? null : text.trim().slice(0, 200);
+}
 
 /** "В строке 7" when the line is known, otherwise a neutral opener. */
 export function atLine(line: number | null | undefined, fallback = 'В программе'): string {
@@ -38,6 +51,11 @@ export function atLine(line: number | null | undefined, fallback = 'В прог�
 /** Wraps a name in backticks so the renderer shows it as inline code. */
 export function code(value: string): string {
     return `\`${value}\``;
+}
+
+/** A short dictionary entry: one pattern, a title and a sentence that opens with the place. Either may use the match. */
+export function simpleEntry(id: string, test: RegExp, title: string | ((match: RegExpMatchArray) => string), sentence: string | ((match: RegExpMatchArray) => string), extra: { hint?: string; example?: string } = {}): DictionaryEntry {
+    return { id, test, build: (match, { line }) => ({ title: typeof title === 'function' ? title(match) : title, message: `${atLine(line)} ${typeof sentence === 'function' ? sentence(match) : sentence}`, ...extra }) };
 }
 
 export type NoticeLevel = 'error' | 'warn' | 'info' | 'success';

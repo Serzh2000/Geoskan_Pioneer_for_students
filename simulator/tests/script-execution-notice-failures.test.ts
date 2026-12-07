@@ -1,3 +1,4 @@
+import { setScriptErrorRecorder, type ScriptErrorSignal } from '../public/modules/learning/script-errors.js';
 import { createScriptExecutionNoticeHarness } from './helpers/script-execution-notice-harness.js';
 
 describe('lua script execution notice failure rendering', () => {
@@ -16,7 +17,7 @@ describe('lua script execution notice failure rendering', () => {
     });
 
     test('shows syntax notice with line number', () => {
-        harness.showScriptFailureNotice('lua', harness.createScriptFailureError('syntax', "unexpected symbol near ')'", {
+        harness.showScriptFailureNotice('lua', harness.createScriptFailureError('syntax', "unexpected symbol near '#'", {
             line: 4
         }));
 
@@ -198,5 +199,27 @@ end)`;
         const firstNotice = harness.getShownNotice();
 
         expect(firstNotice).toBeNull();
+    });
+
+    test('сообщает журналу категорию ошибки, а общее «invalid syntax» объясняет по строке программы дрона', () => {
+        const signals: ScriptErrorSignal[] = [];
+        setScriptErrorRecorder((signal) => { signals.push(signal); });
+        const drone = harness.createDroneState('notice_journal', 'Notice Journal');
+        drone.pythonScript = 'pioneer.1, 0, 1()\nprint(1)';
+        // Синтаксическая ошибка на запуске не проходит через failScriptRun: строку берут у дрона, которого передал вызывающий.
+        harness.showScriptFailureNotice('python', harness.createScriptFailureError('syntax', 'SyntaxError: invalid syntax (line 1)', { line: 1 }), 'syntax', drone);
+        expect(String(harness.getShownNotice().message || '')).toContain('после');
+        // У ошибки выполнения строка приехала вместе с ошибкой.
+        const runtime = harness.createScriptFailureError('runtime', 'division by zero', { line: 9 });
+        runtime.scriptFailureSource = 'print(1 / 0)';
+        harness.showScriptFailureNotice('python', runtime);
+        // Ошибки без записи в словаре журнал получает с классом исключения и обезличенным шаблоном сообщения.
+        harness.showScriptFailureNotice('python', harness.createScriptFailureError('runtime', "OSError: [Errno 9] Bad file descriptor '/home/ivan'", { line: 3 }));
+        expect(signals).toEqual([
+            { language: 'python', category: 'py.syntax.missingMethodName', template: null },
+            { language: 'python', category: 'py.runtime.zeroDivision', template: null },
+            { language: 'python', category: 'py.runtime.other.oserror', template: 'OSError: [Errno #] * file * *' }
+        ]);
+        expect(JSON.stringify(signals)).not.toContain('ivan');
     });
 });

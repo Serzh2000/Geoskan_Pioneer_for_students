@@ -22,6 +22,16 @@ function publicPage(path: string): boolean {
     return path === '/' || path === '/uroki/' || course.test(path);
 }
 
+/** Random visit id and proof in the UUID shape checked above. randomUUID is limited to secure contexts. */
+export function newVisitId(crypto: Crypto) {
+    if (crypto.randomUUID) return crypto.randomUUID();
+    const bytes = crypto.getRandomValues(new Uint8Array(16));
+    bytes[6] = (bytes[6] & 0x0f) | 0x40;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    const hex = Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
+    return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join('-');
+}
+
 export function clearGuestNavigation() {
     try { window.sessionStorage.removeItem(key); } catch { /* storage unavailable */ }
 }

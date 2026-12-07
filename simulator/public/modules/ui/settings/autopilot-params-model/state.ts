@@ -44,10 +44,10 @@ function refreshTemplate(templateText: string, sourceFileName = 'Встроен�
     ) as Record<string, number>;
 }
 
-/** Добавляет в схему параметр, которого нет в загруженном шаблоне (профиль новее шаблона). */
-function registerExtraDefinition(key: string, defaultValue: number) {
+/** Добавляет в схему параметр, которого нет в загруженном шаблоне (профиль новее шаблона); известное описание берётся из каталога. */
+function registerExtraDefinition(key: string, defaultValue: number, known?: AutopilotParameterDefinition) {
     if (autopilotDefinitionMap.has(key)) return;
-    const definition = buildDefinition(key, defaultValue);
+    const definition = known ?? buildDefinition(key, defaultValue);
     autopilotParameterDefinitions = [...autopilotParameterDefinitions, definition];
     autopilotParameterKeys = [...autopilotParameterKeys, key];
     autopilotDefinitionMap.set(key, definition);
@@ -188,8 +188,21 @@ export function updateAutopilotAuthor(author: string) {
     return getAutopilotSettingsState();
 }
 
-export function updateAutopilotParameter(parameterKey: string, rawValue: string, author: string): AutopilotParameterUpdateResult {
-    const definition = autopilotDefinitionMap.get(parameterKey);
+/**
+ * Ручная правка одного параметра. Параметра нет в профиле, но он есть в каталоге другой модели (Мини 2, Базовый):
+ * переданное описание добавляет его в профиль, значение остальных параметров не меняется.
+ */
+export function updateAutopilotParameter(
+    parameterKey: string,
+    rawValue: string,
+    author = '',
+    catalogDefinition?: AutopilotParameterDefinition
+): AutopilotParameterUpdateResult {
+    let definition = autopilotDefinitionMap.get(parameterKey);
+    if (!definition && catalogDefinition) {
+        registerExtraDefinition(parameterKey, catalogDefinition.defaultValue, catalogDefinition);
+        definition = catalogDefinition;
+    }
     if (!definition) {
         return { ok: false, error: `Неизвестный параметр: ${parameterKey}.`, state: getAutopilotSettingsState() };
     }

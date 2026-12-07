@@ -5,7 +5,8 @@ import path from 'node:path';
 import { clientAddress, sourceHost } from './access-metadata.js';
 import type { ClientDevice } from './client-device.js';
 import { isPublishedExample } from './example-catalog.js';
-import { METRIC_EVENTS, parseCheck } from './metrics.js';
+import { CHECK_BLOCK_REASONS, CHECK_FAILURE_REASONS, ERROR_CATEGORIES, ERROR_KINDS, METRIC_EVENTS, parseCheck } from './metrics.js';
+import { safeErrorTemplate, safeScriptErrorCategory } from './error-template.js';
 import { SEO_TRACKS, SITE, coursePath } from './seo-pages.js';
 
 export const GUEST_RETENTION_DAYS = 7;
@@ -14,14 +15,14 @@ const MAX_SESSIONS = 1000;
 const MAX_EVENTS = 200;
 const IDLE_TIMEOUT = 30 * 60_000;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-const names = new Set<string>([...METRIC_EVENTS, 'heartbeat', 'error', 'page_open', 'example_open', 'program_run', 'program_ready', 'program_stop']);
+const names = new Set<string>([...METRIC_EVENTS, 'heartbeat', 'page_open', 'example_open', 'program_ready']);
 const tracks = new Set<string>(SEO_TRACKS.map(track => track.track));
 const pages = new Set(['/', '/privacy/', '/uroki/', ...SEO_TRACKS.map(track => coursePath(track.slug))]);
-const errorKinds = new Set(['runtime', 'script', 'network', 'resource', 'unknown']);
 const features = new Set(['editor-panel', 'telemetry-panel', 'drones-panel', 'drone-link-panel', 'manager-panel',
     'gamepad-panel', 'settings-panel', 'account-panel', 'examples', 'autopilot']);
 
-type GuestEvent = { seq: number; at: number; name: string; track?: string; questId?: string; detail?: string };
+/** template — обезличенный шаблон сообщения ошибки программы (только слова закрытого списка), лишь когда у ошибки нет объяснения. */
+type GuestEvent = { seq: number; at: number; name: string; track?: string; questId?: string; detail?: string; template?: string };
 type VisitSession = {
     id: string; startedAt: number; lastAt: number; activeSeconds: number; sourceHost: string | null;
     entryPath: string | null; ip: string | null; region: string | null; eventCount: number; errorCount: number; events: GuestEvent[];
@@ -63,11 +64,24 @@ function parseEvent(raw: unknown, start: number, now: number): GuestEvent | null
     if (e.track && tracks.has(e.track)) result.track = e.track;
     if (typeof e.questId === 'string' && /^[a-z0-9][a-z0-9_-]{0,63}$/.test(e.questId)) result.questId = e.questId;
     const detail = e.detail;
-    if (e.name === 'program_ready') {
+    if (e.name === 'program_ready' || e.name === 'app_ready') {
         if (typeof detail !== 'string' || !/^\d{1,7}$/.test(detail) || Number(detail) >= 1_800_000) return null;
         return { ...result, detail: String(Number(detail)) };
     }
-    if (e.name === 'error') result.detail = detail && errorKinds.has(detail) ? detail : 'unknown';
+    if (e.name === 'script_error') {
+        // Категория — запись словаря объяснений или класс исключения, шаблон — только слова закрытого списка. Иное событие не записывается.
+        const category = safeScriptErrorCategory(detail);
+        if (!category) return null;
+        const template = safeErrorTemplate(e.template);
+        return { ...result, detail: category, ...(template ? { template } : {}) };
+    }
+    if (e.name === 'error') {
+        // Вид и необязательная категория из закрытых списков; всё остальное — «причина неизвестна».
+        const [kind, category, extra] = String(detail ?? '').split('.');
+        result.detail = !extra && ERROR_KINDS.includes(kind!) && (category === undefined || ERROR_CATEGORIES.includes(category)) ? String(detail) : 'unknown';
+    }
+    else if (e.name === 'quest_blocked' && typeof detail === 'string' && (CHECK_BLOCK_REASONS as string[]).includes(detail)) result.detail = detail;
+    else if (e.name === 'quest_fail' && typeof detail === 'string' && (CHECK_FAILURE_REASONS as string[]).includes(detail)) result.detail = detail;
     else if (typeof detail === 'string' && (
         (e.name === 'quest_check' && !!parseCheck(detail)) ||
         (e.name === 'track_switch' && tracks.has(detail)) ||
@@ -281,7 +295,7 @@ export class GuestSessions {
     *analyticsVisits() {
         this.prune();
         for (const { id, userId, startedAt, activeSeconds, sourceHost, device, errorCount, events } of this.data.values()) {
-            yield { id, userId, startedAt, activeSeconds, sourceHost, browser: device?.browser, errorCount, events };
+            yield { id, userId, startedAt, activeSeconds, sourceHost, browser: device?.browser, os: device?.os, errorCount, events };
         }
     }
 

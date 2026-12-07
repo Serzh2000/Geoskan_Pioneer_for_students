@@ -1,6 +1,9 @@
 import { jest } from '@jest/globals';
 import { login, logout, restoreSession, trackEvent } from '../public/modules/learning/account.js';
-import { recordGuestError, setDiagnosticsIdentity, stopDiagnostics } from '../public/modules/learning/guest-diagnostics.js';
+import { markAppReady } from '../public/modules/learning/app-ready.js';
+import { setDiagnosticsIdentity, recordSimulatorAction, stopDiagnostics } from '../public/modules/learning/guest-diagnostics.js';
+import { errorCategory, errorContextOf, recordGuestError } from '../public/modules/learning/guest-errors.js';
+import { recordScriptFailure } from '../public/modules/learning/script-errors.js';
 import { readGuestNavigation } from '../public/modules/learning/guest-navigation.js';
 import { dom, session, requests, guestCalls, bodies, ok, tick, userBatches, transferKey, setUpVisitTest } from './helpers/visit-client.js';
 
@@ -46,11 +49,110 @@ test('подтвержденный гость сообщает вход, реа�
     expect(batches[0]).toMatchObject({ sid: expect.stringMatching(/^[a-f0-9-]{36}$/), entryPath: '/', sourceHost: 'source.example', activeSeconds: 0 });
     expect(batches.flatMap(b => b.events).map(({ seq, name, ...fields }) => [seq, name, fields.detail])).toEqual([
         [1, 'session_start', undefined], [2, 'feature_use', 'examples'], [3, 'feature_use', 'editor-panel'],
-        [4, 'error', 'resource'], [5, 'error', 'runtime'], [6, 'error', 'script'], [7, 'quest_open', undefined]
+        [4, 'error', 'resource.image'], [5, 'error', 'runtime.other'], [6, 'error', 'script.other'], [7, 'quest_open', undefined]
     ]);
     expect(batches[1].events.at(-1)).toMatchObject({ track: 'python', questId: 'mission-1' });
     expect(JSON.stringify(batches)).not.toMatch(/private|secret|invite/i);
     expect(guestCalls()[0][1]).toMatchObject({ credentials: 'same-origin', referrerPolicy: 'no-referrer' });
+});
+
+test('категория ошибки узнаётся по типу, тексту и источнику, а сам текст остаётся в браузере', () => {
+    expect(errorCategory('runtime', { message: 'TypeError: Failed to fetch private data' })).toBe('network');
+    expect(errorCategory('runtime', { message: 'Private Name', source: 'https://simulator.example/assets/vendor-monaco-B4o0B2RW.js' })).toBe('monaco');
+    expect(errorCategory('runtime', { message: 'Private Name', source: 'pyodide.js' })).toBe('python');
+    expect(errorCategory('runtime', { message: 'Failed to fetch dynamically imported module: …' })).toBe('chunk');
+    expect(errorCategory('runtime', { message: 'WebGL: CONTEXT_LOST_WEBGL' })).toBe('webgl');
+    expect(errorCategory('runtime', errorContextOf(new dom.window.RangeError('Private Range')))).toBe('range');
+    expect(errorCategory('runtime', errorContextOf(new dom.window.ReferenceError('Private variable')))).toBe('reference');
+    expect(errorCategory('script', { name: 'SyntaxError' })).toBe('syntax');
+    expect(errorCategory('resource', { target: document.createElement('img') })).toBe('image');
+    expect(errorCategory('resource', { target: { tagName: 'marquee' } })).toBe('other');
+    expect(errorCategory('resource')).toBe('other');
+    expect(errorCategory('network')).toBeUndefined();
+});
+
+test('в журнале у ошибки вид и категория, без текста; отказ обещания относится к типу исключения', async () => {
+    await restoreSession();
+    window.dispatchEvent(new dom.window.ErrorEvent('error', { message: 'Private Name', filename: 'pyodide.js' }));
+    recordGuestError('script', { name: 'SyntaxError' });
+    const rejection = new dom.window.Event('unhandledrejection');
+    Object.defineProperty(rejection, 'reason', { value: new dom.window.TypeError('Private is not a function') });
+    window.dispatchEvent(rejection);
+    // Поток одинаковых ошибок ограничен: десятая — последняя за десять секунд.
+    for (let i = 0; i < 15; i++) recordGuestError('runtime', { message: 'Private storm' });
+    await jest.advanceTimersByTimeAsync(3100);
+    const errors = bodies().flatMap(batch => batch.events).filter(event => event.name === 'error').map(event => event.detail);
+    expect(errors).toEqual(['runtime.python', 'script.syntax', 'runtime.type', ...Array<string>(7).fill('runtime.other')]);
+    expect(JSON.stringify(bodies())).not.toMatch(/private/i);
+});
+
+test('ошибка программы идёт в журнал и метрику категорией, шаблон — только в журнал и только без объяснения', async () => {
+    await restoreSession();
+    recordSimulatorAction('program_run', 'python-sdk2');
+    recordScriptFailure('python', 'syntax', 'py.syntax.missingDot', 2, "SyntaxError: invalid syntax (line 2)");
+    recordScriptFailure('python', 'runtime', null, 5, 'Traceback (most recent call last):\n  File "<user-script>", line 5, in <module>\nTypeError: PrivateName() got 98765432');
+    // Ошибка относится к открытой миссии, пока с неё не ушли; без миссии — к языку последнего запуска.
+    trackEvent('quest_open', { track: 'lua', questId: 'mission-3' });
+    recordScriptFailure('lua', 'syntax', null, 7, "[string \"...\"]:7: unexpected symbol near 'Тайна'");
+    trackEvent('mode_enter', { detail: 'free' });
+    recordScriptFailure('python', 'syntax', 'py.syntax.expectedColon', 1, "expected ':'");
+    await jest.advanceTimersByTimeAsync(4100);
+    const journal = bodies().flatMap(batch => batch.events).filter(event => event.name === 'script_error');
+    expect(journal.map(({ track, questId, detail, template }) => ({ track, questId, detail, template }))).toEqual([
+        { track: 'sdk2', questId: undefined, detail: 'py.syntax.missingDot', template: undefined },
+        { track: 'sdk2', questId: undefined, detail: 'py.runtime.other.typeerror', template: 'TypeError: *() got #' },
+        { track: 'lua', questId: 'mission-3', detail: 'lua.syntax.other', template: 'unexpected symbol near *' },
+        { track: 'sdk2', questId: undefined, detail: 'py.syntax.expectedColon', template: undefined }
+    ]);
+    const metrics = requests.mock.calls.filter(([path]) => path === '/api/metrics').map(([, init]) => JSON.parse(String(init?.body)).events);
+    expect(metrics.flat().filter((event: { name: string }) => event.name === 'script_error')).toEqual([
+        { name: 'script_error', track: 'sdk2', detail: 'py.syntax.missingDot' },
+        { name: 'script_error', track: 'sdk2', detail: 'py.runtime.other.typeerror' },
+        { name: 'script_error', track: 'lua', questId: 'mission-3', detail: 'lua.syntax.other' },
+        { name: 'script_error', track: 'sdk2', detail: 'py.syntax.expectedColon' }
+    ]);
+    // В метрике одни категории, в журнале — категории и шаблоны: ни текста программы, ни сырого сообщения.
+    expect(JSON.stringify(metrics)).not.toContain('template');
+    expect(JSON.stringify(bodies())).not.toMatch(/private|тайна|98765432/i);
+});
+
+test('повторяющаяся ошибка программы не захлестывает журнал: не больше двадцати за десять секунд', async () => {
+    await restoreSession();
+    for (let i = 0; i < 25; i++) recordScriptFailure('lua', 'syntax', null, 1, `unexpected symbol near '${i}'`);
+    // Через десять секунд лимит новый.
+    jest.setSystemTime(Date.now() + 10_000);
+    recordScriptFailure('lua', 'syntax', null, 1, 'unexpected symbol near x');
+    await jest.advanceTimersByTimeAsync(3100);
+    expect(bodies().flatMap(batch => batch.events).filter(event => event.name === 'script_error')).toHaveLength(21);
+});
+
+test('отметки времени не вытесняют действия из журнала визита, который не удаётся отправить', async () => {
+    await restoreSession();
+    await tick();
+    // Сеть пропала: каждые полминуты активная вкладка ставит отметку, и журнал копится в памяти.
+    requests.mockRejectedValue(new Error('offline'));
+    for (let i = 0; i < 140; i++) { document.dispatchEvent(new dom.window.Event('scroll')); session.now = (i + 1) * 30_000; await jest.advanceTimersByTimeAsync(30_000); }
+    trackEvent('quest_open', { track: 'lua', questId: 'mission-9' });
+    requests.mockResolvedValue(ok({}));
+    // Журнал уходит пакетами по 30 событий: пять пакетов добирают до последнего события.
+    const delivered = guestCalls().length;
+    for (let i = 0; i < 5; i++) await jest.advanceTimersByTimeAsync(3100);
+    const events = bodies().slice(delivered).flatMap(batch => batch.events);
+    expect(events.filter(event => event.name === 'heartbeat')).toHaveLength(127);
+    expect(events.at(-1)).toMatchObject({ name: 'quest_open', track: 'lua', questId: 'mission-9' });
+});
+
+test('страница, ставшая готовой после начала визита, сообщает время загрузки один раз', async () => {
+    await restoreSession();
+    expect(bodies()[0].events.map(event => event.name)).toEqual(['session_start']);
+    session.now = 2500;
+    markAppReady();
+    await jest.advanceTimersByTimeAsync(3100);
+    expect(bodies().at(-1)?.events.some(event => event.name === 'app_ready' && event.detail === '2500')).toBe(true);
+    // После получаса без действий начинается новый визит: время загрузки в нём не повторяется.
+    session.now = 31 * 60_000;
+    document.dispatchEvent(new dom.window.Event('pointermove'));
+    expect(bodies().at(-1)?.events).toEqual([{ seq: 1, name: 'session_start', at: expect.any(Number) }]);
 });
 
 test('считает только секунды видимой активной вкладки, включая время перед уходом', async () => {

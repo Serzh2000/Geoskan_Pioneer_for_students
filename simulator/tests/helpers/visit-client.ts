@@ -1,6 +1,7 @@
 import { jest } from '@jest/globals';
 // @ts-expect-error jsdom is supplied as a runtime dependency.
 import { JSDOM } from 'jsdom';
+import { flushMetrics } from '../../public/modules/learning/account.js';
 import { stopDiagnostics } from '../../public/modules/learning/guest-diagnostics.js';
 
 const pathname = '/api/guest-sessions';
@@ -10,7 +11,8 @@ const descriptors = new Map<string, PropertyDescriptor | undefined>();
 let dom: InstanceType<typeof JSDOM>;
 const session = { now: 0, signedIn: false };
 const guestCalls = () => requests.mock.calls.filter(([path]) => path === pathname);
-type Batch = { sid: string; proof: string; activeSeconds: number; events: { seq: number; name: string; at: number; detail?: string }[] };
+type Event = { seq: number; name: string; at: number; detail?: string; track?: string; questId?: string; template?: string };
+type Batch = { sid: string; proof: string; activeSeconds: number; events: Event[] };
 const bodies = (): Batch[] => guestCalls().map(([, init]) => JSON.parse(String(init?.body)));
 const ok = (data: unknown) => new Response(JSON.stringify(data), { status: 200 });
 const tick = () => new Promise(resolve => setImmediate(resolve));
@@ -42,6 +44,9 @@ export function setUpVisitTest() {
         });
     });
     afterEach(() => {
+        // Очередь метрики общая для всех проверок файла, а часы у каждой свои: номер её таймера в следующей проверке
+        // может достаться отсрочке журнала. Отправляем остаток, пока часы прежние.
+        flushMetrics();
         stopDiagnostics();
         dom.window.close();
         jest.useRealTimers();

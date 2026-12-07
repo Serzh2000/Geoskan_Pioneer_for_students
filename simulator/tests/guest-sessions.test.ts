@@ -155,3 +155,41 @@ test('повторы не увеличивают время, сохраняют�
         fs.rmSync(dir, { recursive: true, force: true });
     }
 });
+
+test('журнал принимает время загрузки, категорию ошибки и причины проверок только из закрытых списков', async () => {
+    const { app, sessions } = service();
+    const sid = randomUUID();
+    const quest = { track: 'blocks', questId: 'bk-takeoff-land' };
+    const events = [
+        { seq: 1, name: 'app_ready', detail: '4300' }, { seq: 2, name: 'error', detail: 'runtime.webgl' },
+        { seq: 3, name: 'error', detail: 'runtime.Текст ошибки' }, { seq: 4, name: 'error' },
+        { seq: 5, name: 'quest_blocked', ...quest, detail: 'empty' }, { seq: 6, name: 'quest_fail', ...quest, detail: 'nolift' },
+        { seq: 7, name: 'quest_fail', ...quest, detail: 'Дрон не взлетел' }, { seq: 8, name: 'app_ready', detail: 'secret' }
+    ];
+    expect((await request(app).post(postPath).send({ sid, events })).body.accepted).toBe(7);
+    expect(sessions.get(sid)?.events.map((event) => [event.seq, event.name, event.detail])).toEqual([
+        [1, 'app_ready', '4300'], [2, 'error', 'runtime.webgl'], [3, 'error', 'unknown'], [4, 'error', 'unknown'],
+        [5, 'quest_blocked', 'empty'], [6, 'quest_fail', 'nolift'], [7, 'quest_fail', undefined]
+    ]);
+});
+
+test('ошибка программы попадает в журнал категорией, а шаблон — только из слов закрытого списка и без кода', async () => {
+    const { app, sessions } = service();
+    const sid = randomUUID();
+    const quest = { track: 'lua', questId: 'academy-003' };
+    const events = [
+        { seq: 1, name: 'script_error', ...quest, detail: 'lua.syntax.missingEnd', template: 'secret template' },
+        { seq: 2, name: 'script_error', track: 'python', detail: 'py.runtime.other.typeerror', template: 'TypeError: *() got #' },
+        { seq: 3, name: 'script_error', track: 'python', detail: 'py.runtime.other.typeerror', template: "TypeError: ivan() got 'secret'" },
+        { seq: 4, name: 'script_error', track: 'python', detail: 'TypeError:ivan()' },
+        { seq: 5, name: 'script_error', track: 'python', detail: 'py.runtime.other.madeup', template: 'TypeError: *() got #' },
+        { seq: 6, name: 'program_run', track: 'lua', template: 'TypeError: *() got #' }
+    ];
+    expect((await request(app).post(postPath).send({ sid, events })).body.accepted).toBe(4);
+    expect(sessions.get(sid)?.events.map((event) => [event.seq, event.name, event.detail, event.template, 'code' in event])).toEqual([
+        [1, 'script_error', 'lua.syntax.missingEnd', undefined, false],
+        [2, 'script_error', 'py.runtime.other.typeerror', 'TypeError: *() got #', false],
+        [3, 'script_error', 'py.runtime.other.typeerror', undefined, false],
+        [6, 'program_run', undefined, undefined, false]
+    ]);
+});

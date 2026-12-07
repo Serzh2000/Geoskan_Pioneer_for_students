@@ -1,4 +1,4 @@
-/** Оболочка окна «Параметры автопилота»: шапка (назад, заголовок, подсказка, закрыть) и пустое тело, в которое рисуются экраны. */
+/** Оболочка окна «Параметры автопилота»: шапка с разделами по цели (симулятор или настоящий дрон), назад, закрыть и тело экрана. */
 export function renderParamsShell() {
     return `
         <div class="modal-content autopilot-params-modal" role="dialog" aria-modal="true" aria-labelledby="autopilot-params-title">
@@ -9,8 +9,8 @@ export function renderParamsShell() {
                     <div id="autopilot-params-subtitle" class="autopilot-params-modal__subtitle"></div></div>
                 </div>
                 <div class="autopilot-view-switch" role="group" aria-label="Раздел окна">
-                    <button type="button" id="autopilot-tab-editor" aria-pressed="true">Параметры</button>
-                    <button type="button" id="autopilot-tab-profile" aria-pressed="false">Файлы и плата</button>
+                    <button type="button" id="autopilot-tab-sim" aria-pressed="true">Симулятор</button>
+                    <button type="button" id="autopilot-tab-drone" aria-pressed="false">Настоящий дрон</button>
                 </div>
                 <button type="button" id="autopilot-params-close" class="autopilot-params-modal__close" aria-label="Закрыть"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
             </div>
