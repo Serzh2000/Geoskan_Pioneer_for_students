@@ -375,6 +375,9 @@ async function configureApp(app: express.Express, options: StartServerOptions, p
         // Готовые .br/.gz из сборки, если браузер умеет сжатие; хэшированные файлы кэшируются на год.
         app.use(precompressedStatic(publicPath));
         app.use(express.static(publicPath, { setHeaders: (res, file) => staticHeaders(res, file, publicPath) }));
+        // Файл сборки, которого нет (вкладка со старой версией просит удалённый чанк), — это 404, а не страница приложения:
+        // иначе браузер получает HTML вместо скрипта и ошибка выглядит как сбой синтаксиса или MIME-типа.
+        app.get(/^\/(?:assets|vendor|fonts)\/.*/, (_req: express.Request, res: express.Response) => { res.status(404).type('text').send('Not found'); });
         app.get(/^\/(?!api).*/, (_req: express.Request, res: express.Response) => {
             res.sendFile(path.join(publicPath, 'index.html'));
         });

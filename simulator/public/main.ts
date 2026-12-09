@@ -25,6 +25,7 @@ import { markAppReady } from './modules/learning/app-ready.js';
 import { recordSimulatorAction, timePythonPreparation } from './modules/learning/guest-diagnostics.js';
 import { initScriptLanguageSelector } from './modules/app/language-selector.js';
 import { initThemeToggle } from './modules/app/theme-toggle.js';
+import { installStaleBuildNotice } from './modules/app/stale-build-notice.js';
 import { registerGlobalErrorHandler } from './modules/app/global-error.js';
 import { startAnimationLoop } from './modules/app/animation-loop.js';
 import { isAnyExternalBridgeEnabled } from './modules/python/external-bridge.js';
@@ -97,6 +98,7 @@ async function init() {
             getSelectedId: () => getSelectedSceneObjectId()
         }
     };
+    installStaleBuildNotice();
     initUI(uiCallbacks);
 
     // Initialize Editor
