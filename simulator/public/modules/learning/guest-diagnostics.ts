@@ -2,7 +2,7 @@ import { accountChange, accountRevision, announceAccountChange, clearGuestNaviga
     readGuestNavigation, transferGuestNavigation, type Cursor, type VisitKey } from './guest-navigation.js';
 import { flushAppReady, setAppReadySender } from './app-ready.js';
 import { CHECK_BLOCK_REASONS, CHECK_FAILURE_REASONS } from './check-reasons.js';
-import { errorContextOf, recordGuestError, resetErrorWindow, setGuestErrorRecorder } from './guest-errors.js';
+import { codeLocation, errorContextOf, recordGuestError, resetErrorWindow, setGuestErrorRecorder } from './guest-errors.js';
 import { setScriptErrorRecorder } from './script-errors.js';
 
 /** Pending events stay in memory. A same-tab navigation may transfer the visit cursor once. */
@@ -109,7 +109,8 @@ function enqueue(name: string, fields: Fields = {}): boolean {
 }
 
 // Метка ошибки (например, `runtime.webgl`) и время загрузки страницы идут в журнал визита, а через enqueue — и в долговую метрику.
-setGuestErrorRecorder((detail) => { enqueue('error', { detail }); });
+// Место в коде (`файл-хеш.js:строка:столбец`) — только в журнал: по нему находится строка сборки, текст ошибки остаётся в браузере.
+setGuestErrorRecorder((detail, where) => { enqueue('error', where ? { detail, template: where } : { detail }); });
 setAppReadySender((ms) => enqueue('app_ready', { detail: String(ms) }));
 // Ошибка программы повторяется при каждом «Пуск»: в журнал и метрику — не больше двадцати за десять секунд.
 const SCRIPT_WINDOW_MS = 10_000, SCRIPT_WINDOW_MAX = 20;
@@ -358,7 +359,8 @@ function startVisit(owner: string | null, page?: Page, linked?: Visit) {
         if (e.target !== window && e.target !== document) recordGuestError('resource', { target: e.target });
         else if (!/^ResizeObserver loop/.test(e.message || '')) {
             const context = errorContextOf(e.error);
-            recordGuestError('runtime', { ...context, message: e.message || context.message, source: e.filename });
+            recordGuestError('runtime', { ...context, message: e.message || context.message, source: e.filename,
+                where: context.where ?? codeLocation(e.filename, e.lineno, e.colno) });
         }
     }, { ...options, capture: true });
     window.addEventListener('unhandledrejection', e => recordGuestError('runtime', errorContextOf(e.reason)), options);

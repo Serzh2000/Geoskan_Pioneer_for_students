@@ -2,7 +2,7 @@ import { jest } from '@jest/globals';
 import { login, logout, restoreSession, trackEvent } from '../public/modules/learning/account.js';
 import { markAppReady } from '../public/modules/learning/app-ready.js';
 import { setDiagnosticsIdentity, recordSimulatorAction, stopDiagnostics } from '../public/modules/learning/guest-diagnostics.js';
-import { errorCategory, errorContextOf, recordGuestError } from '../public/modules/learning/guest-errors.js';
+import { codeLocation, errorCategory, errorContextOf, recordGuestError } from '../public/modules/learning/guest-errors.js';
 import { recordScriptFailure } from '../public/modules/learning/script-errors.js';
 import { readGuestNavigation } from '../public/modules/learning/guest-navigation.js';
 import { dom, session, requests, guestCalls, bodies, ok, tick, userBatches, transferKey, setUpVisitTest } from './helpers/visit-client.js';
@@ -258,4 +258,13 @@ test('ошибка отправки повторяется с прежними �
     const [first, retry] = bodies();
     expect(retry.sid).toBe(first.sid);
     expect(retry.events).toEqual([first.events[0], { seq: 2, name: 'heartbeat', at: expect.any(Number) }]);
+});
+
+test('место ошибки в коде берётся только из файлов сборки: файл с хешем, строка и столбец', () => {
+    const stack = ['TypeError: Private is not a function', '    at f (https://simulator.example/assets/simulator-UpCzgqYl.js:1:23456)',
+        '    at https://simulator.example/assets/vendor-B4o0B2RW.js:2:3'].join('\n');
+    expect(errorContextOf({ name: 'TypeError', message: 'Private', stack }).where).toBe('simulator-UpCzgqYl.js:1:23456');
+    expect(codeLocation('https://simulator.example/assets/pyodide-loader-BKzIkQz6.js', 1, 777)).toBe('pyodide-loader-BKzIkQz6.js:1:777');
+    expect(codeLocation('chrome-extension://abc/content.js', 4, 5)).toBeUndefined();
+    expect(codeLocation('at <anonymous>:1:2')).toBeUndefined();
 });

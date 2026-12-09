@@ -79,6 +79,8 @@ function parseEvent(raw: unknown, start: number, now: number): GuestEvent | null
         // Вид и необязательная категория из закрытых списков; всё остальное — «причина неизвестна».
         const [kind, category, extra] = String(detail ?? '').split('.');
         result.detail = !extra && ERROR_KINDS.includes(kind!) && (category === undefined || ERROR_CATEGORIES.includes(category)) ? String(detail) : 'unknown';
+        // Место в коде сборки (файл с хешем, строка, столбец): ни имён, ни текста в нём быть не может.
+        if (typeof e.template === 'string' && /^[A-Za-z0-9_.-]{1,60}-[A-Za-z0-9_-]{8}\.js:\d{1,5}:\d{1,7}$/.test(e.template)) result.template = e.template;
     }
     else if (e.name === 'quest_blocked' && typeof detail === 'string' && (CHECK_BLOCK_REASONS as string[]).includes(detail)) result.detail = detail;
     else if (e.name === 'quest_fail' && typeof detail === 'string' && (CHECK_FAILURE_REASONS as string[]).includes(detail)) result.detail = detail;

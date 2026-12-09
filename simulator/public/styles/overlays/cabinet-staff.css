@@ -196,7 +196,7 @@
     .cabo-lesson__actions { width: 100%; }
     .cabo-lesson__actions label { width: 100%; }
     .cabo-lesson__actions .cab-btn { flex: 1 auto; justify-content: center; }
-    .cabo-workspace .cabo-invite__link { flex-wrap: wrap; }
+    .cabo-workspace .cabo-invite__link { flex-direction: row; flex-wrap: wrap; }
     .cabo-workspace .cabo-invite__link .cab-input { flex-basis: 100%; }
 }
 .cabo-directory .cabt-roster-tools { grid-template-columns: minmax(140px, 2fr) minmax(140px, 1fr); }

@@ -213,3 +213,20 @@ test('метка runtime.python из журнала до исправления 
         fs.rmSync(dir, { recursive: true, force: true });
     }
 });
+
+test('у ошибки сохраняется место в коде сборки, а чужой скрипт и произвольный текст отбрасываются', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pioneer-guest-'));
+    try {
+        const sessions = new GuestSessions(dir);
+        const sid = randomUUID();
+        sessions.record({ sid, events: [
+            { seq: 1, name: 'error', detail: 'runtime.type', template: 'simulator-UpCzgqYl.js:1:23456' },
+            { seq: 2, name: 'error', detail: 'runtime.type', template: 'https://evil.example/x.js:1:2' },
+            { seq: 3, name: 'error', detail: 'runtime.type', template: 'Иван Петров' },
+            { seq: 4, name: 'heartbeat', template: 'simulator-UpCzgqYl.js:1:23456' }
+        ] }, '127.0.0.1');
+        expect(sessions.get(sid)?.events.map(event => event.template)).toEqual(['simulator-UpCzgqYl.js:1:23456', undefined, undefined, undefined]);
+    } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+    }
+});

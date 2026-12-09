@@ -150,7 +150,7 @@ function sessionEvents(v: SessionDetail, titleOf?: MissionTitle): string {
             : e.name === 'quest_blocked' ? BLOCK_REASON_LABELS[e.detail ?? ''] ?? e.detail : undefined;
         const details = [TRACK_LABELS[track] ?? e.track, mission, time ?? check ?? named ?? labels[e.detail ?? ''] ?? e.detail].filter(Boolean).join(' · ');
         // Язык уже назван строкой выше; шаблон показывают только ошибки, для которых в словаре нет объяснения.
-        return { at: e.at, name: labels[e.name] ?? e.name, details: details + (e.name === 'script_error' && e.template ? ` · шаблон: ${e.template}` : ''), auth: false };
+        return { at: e.at, name: labels[e.name] ?? e.name, details: details + (e.template && e.name === 'script_error' ? ` · шаблон: ${e.template}` : e.template && e.name === 'error' ? ` · место: ${e.template}` : ''), auth: false };
     });
     if (v.user && v.authAt != null) {
         const at = v.authAt;
