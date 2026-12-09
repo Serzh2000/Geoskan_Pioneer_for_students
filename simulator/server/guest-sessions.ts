@@ -96,6 +96,15 @@ function parseEvent(raw: unknown, start: number, now: number): GuestEvent | null
 }
 
 type Visit = { sid: string; proof?: string; entryPath?: unknown; sourceHost?: unknown };
+/**
+ * До 10.12.2026 12:00 UTC клиент определял категорию ошибки и по имени файла, а общий чанк приложения (3D, Lua, редактор)
+ * назывался pyodide-loader-*.js, поэтому ошибка любого кода приложения получала метку `runtime.python` (см. guest-errors.ts).
+ * Сохранённые журналы не переписываем: при чтении такие метки получают категорию `python-legacy` («Python, до исправления»).
+ */
+const PYTHON_LABEL_FIXED_AT = Date.UTC(2026, 11, 10, 12);
+const relabelLegacy = (events: GuestEvent[]): GuestEvent[] => events.map(event =>
+    event.name === 'error' && event.detail === 'runtime.python' && event.at < PYTHON_LABEL_FIXED_AT ? { ...event, detail: 'runtime.python-legacy' } : event);
+
 type Batch = Visit & { activeSeconds?: unknown; events: unknown[] };
 type Audience = 'guest' | 'user';
 const audienceOf = (session: VisitSession): Audience => session.userId ? 'user' : 'guest';
@@ -295,7 +304,7 @@ export class GuestSessions {
     *analyticsVisits() {
         this.prune();
         for (const { id, userId, startedAt, activeSeconds, sourceHost, device, errorCount, events } of this.data.values()) {
-            yield { id, userId, startedAt, activeSeconds, sourceHost, browser: device?.browser, os: device?.os, errorCount, events };
+            yield { id, userId, startedAt, activeSeconds, sourceHost, browser: device?.browser, os: device?.os, errorCount, events: relabelLegacy(events) };
         }
     }
 
@@ -304,6 +313,6 @@ export class GuestSessions {
         const found = this.data.get(id.toLowerCase());
         if (!found || audienceOf(found) !== audience) return undefined;
         const { proofHash: _proof, ...session } = found;
-        return session;
+        return { ...session, events: relabelLegacy(session.events) };
     }
 }

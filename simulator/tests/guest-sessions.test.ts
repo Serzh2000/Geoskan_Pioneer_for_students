@@ -193,3 +193,23 @@ test('ошибка программы попадает в журнал кате�
         [6, 'program_run', undefined, undefined, false]
     ]);
 });
+
+test('метка runtime.python из журнала до исправления классификатора читается как python-legacy, после — как есть', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pioneer-guest-'));
+    const clock = jest.spyOn(Date, 'now');
+    try {
+        const sessions = new GuestSessions(dir);
+        const old = randomUUID(), fresh = randomUUID();
+        clock.mockReturnValue(Date.UTC(2026, 11, 9, 12));
+        sessions.record({ sid: old, events: [{ seq: 1, name: 'error', detail: 'runtime.python' }, { seq: 2, name: 'error', detail: 'runtime.webgl' }] }, '127.0.0.1');
+        clock.mockReturnValue(Date.UTC(2026, 11, 11));
+        sessions.record({ sid: fresh, events: [{ seq: 1, name: 'error', detail: 'runtime.python' }] }, '127.0.0.1');
+        expect(sessions.get(old)?.events.map(event => event.detail)).toEqual(['runtime.python-legacy', 'runtime.webgl']);
+        expect(sessions.get(fresh)?.events.map(event => event.detail)).toEqual(['runtime.python']);
+        expect([...sessions.analyticsVisits()].flatMap(visit => visit.events.map(event => event.detail)).sort())
+            .toEqual(['runtime.python', 'runtime.python-legacy', 'runtime.webgl']);
+    } finally {
+        clock.mockRestore();
+        fs.rmSync(dir, { recursive: true, force: true });
+    }
+});

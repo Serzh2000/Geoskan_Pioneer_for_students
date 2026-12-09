@@ -34,7 +34,10 @@ export function errorCategory(kind: GuestErrorKind, error?: ErrorContext): strin
         const tag = String((error?.target as Element | null)?.tagName ?? '').toUpperCase();
         return RESOURCE_KINDS[tag] ?? 'other';
     }
-    const text = `${error?.name ?? ''} ${error?.message ?? ''} ${error?.source ?? ''}`;
+    // Сборка называет общий чанк приложения (3D, Lua, редактор, ~7 МБ) по модулю pyodide-loader: по имени этого файла
+    // ошибка любого кода приложения выглядела бы ошибкой Python. Настоящий Pyodide живёт в vendor/pyodide/.
+    const source = (error?.source ?? '').replace(/pyodide-loader-[\w-]+\.js/gi, '');
+    const text = `${error?.name ?? ''} ${error?.message ?? ''} ${source}`;
     for (const [pattern, category] of ERROR_CATEGORIES) if (pattern.test(text)) return category;
     return (error?.name && ERROR_NAMES[error.name]) || 'other';
 }

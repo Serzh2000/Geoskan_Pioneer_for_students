@@ -60,6 +60,9 @@ test('категория ошибки узнаётся по типу, текст
     expect(errorCategory('runtime', { message: 'TypeError: Failed to fetch private data' })).toBe('network');
     expect(errorCategory('runtime', { message: 'Private Name', source: 'https://simulator.example/assets/vendor-monaco-B4o0B2RW.js' })).toBe('monaco');
     expect(errorCategory('runtime', { message: 'Private Name', source: 'pyodide.js' })).toBe('python');
+    expect(errorCategory('runtime', { message: 'Private Name', source: 'https://simulator.example/vendor/pyodide/pyodide.asm.js' })).toBe('python');
+    // Общий чанк приложения носит имя pyodide-loader, но это не Python.
+    expect(errorCategory('runtime', { name: 'TypeError', message: 'Private', source: 'https://simulator.example/assets/pyodide-loader-BBxgS81d.js' })).toBe('type');
     expect(errorCategory('runtime', { message: 'Failed to fetch dynamically imported module: …' })).toBe('chunk');
     expect(errorCategory('runtime', { message: 'WebGL: CONTEXT_LOST_WEBGL' })).toBe('webgl');
     expect(errorCategory('runtime', errorContextOf(new dom.window.RangeError('Private Range')))).toBe('range');
@@ -73,7 +76,7 @@ test('категория ошибки узнаётся по типу, текст
 
 test('в журнале у ошибки вид и категория, без текста; отказ обещания относится к типу исключения', async () => {
     await restoreSession();
-    window.dispatchEvent(new dom.window.ErrorEvent('error', { message: 'Private Name', filename: 'pyodide.js' }));
+    window.dispatchEvent(new dom.window.ErrorEvent('error', { message: 'Private Name', filename: 'https://simulator.example/vendor/pyodide/pyodide.js' }));
     recordGuestError('script', { name: 'SyntaxError' });
     const rejection = new dom.window.Event('unhandledrejection');
     Object.defineProperty(rejection, 'reason', { value: new dom.window.TypeError('Private is not a function') });

@@ -42,7 +42,8 @@ const ERROR_CATEGORY_LABELS: Record<string, string> = {
     python: 'Python', lua: 'Lua', webgl: 'WebGL и графика', chunk: 'загрузка части страницы', memory: 'нехватка памяти', timeout: 'тайм-аут',
     network: 'сеть', auth: 'вход и доступ', blockly: 'Blockly', monaco: 'редактор кода', type: 'TypeError', reference: 'ReferenceError',
     syntax: 'SyntaxError', range: 'RangeError', runtime: 'выполнение', script: 'файл сценария', stylesheet: 'стили', image: 'изображение',
-    media: 'видео и звук', iframe: 'встроенная страница', other: 'другое'
+    media: 'видео и звук', iframe: 'встроенная страница', other: 'другое',
+    'python-legacy': 'причина не определена (метка до 10.12.2026 ошибочно звалась Python)'
 };
 /** «runtime.webgl» → «Исполнение программы · WebGL и графика». */
 export function errorKindLabel(detail: string): string {
