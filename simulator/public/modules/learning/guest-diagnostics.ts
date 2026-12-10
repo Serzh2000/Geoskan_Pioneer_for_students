@@ -6,7 +6,7 @@ import { codeLocation, errorContextOf, recordGuestError, resetErrorWindow, setGu
 import { setScriptErrorRecorder } from './script-errors.js';
 
 /** Pending events stay in memory. A same-tab navigation may transfer the visit cursor once. */
-type Fields = { track?: string; questId?: string; detail?: string; template?: string };
+type Fields = { track?: string; questId?: string; detail?: string; template?: string; code?: string; line?: number };
 type GuestEvent = Fields & { seq: number; name: string; at: number };
 type Page = Fields & { entryPath: string };
 type Identity = { id: string; needsConsent?: boolean; viewAs?: unknown };
@@ -37,7 +37,11 @@ export function setGuestMetricSink(sink: (name: string, fields: Fields) => void)
     metricSink = sink;
 }
 /** Шаблон ошибки живёт только в журнале посещений (7 дней): в долговой метрике одна категория. */
-const withoutTemplate = ({ template: _template, ...fields }: Fields): Fields => fields;
+// Шаблон ошибки, код программы и номер строки остаются только в журнале визита: в долговую метрику они не идут.
+const withoutTemplate = ({ template: _template, code: _code, line: _line, ...fields }: Fields): Fields => fields;
+/** Код программы гостя в журнале администратора: не длиннее этого и только если изменился с прошлого запуска. */
+const MAX_CODE = 6000;
+let lastProgramCode = '';
 /** Миссия, открытая на странице, и язык последнего запуска: ошибка программы относится к ним. */
 let currentQuest: { track: string; questId: string } | null = null;
 let lastRunTrack: string | undefined;
@@ -115,29 +119,32 @@ setAppReadySender((ms) => enqueue('app_ready', { detail: String(ms) }));
 // Ошибка программы повторяется при каждом «Пуск»: в журнал и метрику — не больше двадцати за десять секунд.
 const SCRIPT_WINDOW_MS = 10_000, SCRIPT_WINDOW_MAX = 20;
 let scriptWindowStart = -Infinity, scriptWindowCount = 0;
-setScriptErrorRecorder(({ language, category, template }) => {
+setScriptErrorRecorder(({ language, category, template, line }) => {
     const now = Date.now();
     if (now - scriptWindowStart >= SCRIPT_WINDOW_MS) { scriptWindowStart = now; scriptWindowCount = 0; }
     if (++scriptWindowCount > SCRIPT_WINDOW_MAX) return;
-    recordScriptError(language, category, template ?? undefined);
+    recordScriptError(language, category, template ?? undefined, line);
 });
 /**
  * Ошибка программы Lua/Python: язык последнего запуска (так видны и Мини 2, и блоки) и открытая миссия, если она есть.
  * В метрику и журнал идёт категория — запись словаря объяснений или класс исключения; шаблон сообщения — только в журнал
  * и только для ошибок без объяснения (в нём нет ни имён ученика, ни его текста).
  */
-export function recordScriptError(language: 'lua' | 'python', category: string, template?: string): void {
+export function recordScriptError(language: 'lua' | 'python', category: string, template?: string, line?: number | null): void {
     const fields: Fields = { track: currentQuest?.track ?? lastRunTrack ?? language, detail: category };
     if (currentQuest) fields.questId = currentQuest.questId;
     if (template) fields.template = template;
+    if (line && Number.isSafeInteger(line) && line > 0 && line < 100_000) fields.line = line;
     enqueue('script_error', fields);
 }
 
-export function recordSimulatorAction(name: 'program_run' | 'program_stop' | 'example_open', track?: string, example?: string): void {
+export function recordSimulatorAction(name: 'program_run' | 'program_stop' | 'example_open', track?: string, example?: string, code?: string): void {
     const mapped = track === 'blocks-bricks' ? 'bricks' : track === 'python-sdk2' ? 'sdk2' : track === 'python-sdk1' ? 'python' : track;
     const fields: Fields = {};
     if (mapped && tracks.includes(mapped)) fields.track = mapped;
     if (name === 'program_run' && fields.track) lastRunTrack = fields.track;
+    // Код уходит, только если изменился с прошлого запуска; сервер хранит его лишь у гостей и с ограничением объёма.
+    if (name === 'program_run' && code?.trim() && code !== lastProgramCode) { lastProgramCode = code; fields.code = code.slice(0, MAX_CODE); }
     // Only the library sends example_open. The server checks its own catalogue before storing a path.
     if (name === 'example_open' && fields.track && example && example.length <= 240
         && /^(?:@tutorial\/)?[\p{L}\d_-][\p{L}\d_ ./-]*\.(lua|py|json|xml)$/iu.test(example) && !example.includes('..')) fields.detail = example;
@@ -292,6 +299,7 @@ function startVisit(owner: string | null, page?: Page, linked?: Visit) {
     // У нового визита свой лимит ошибок программ.
     scriptWindowStart = -Infinity;
     lastRunTrack = undefined;
+    lastProgramCode = '';
     if (!continuation) currentQuest = null;
     window.addEventListener('storage', event => {
         if ((event.key === accountChange || event.key === null) && accountRevision() !== v.revision) stopDiagnostics();

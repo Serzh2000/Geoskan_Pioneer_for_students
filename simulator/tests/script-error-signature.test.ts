@@ -112,8 +112,8 @@ test('первая ошибка проверки попадает в истор�
     forgetScriptFailure();
     expect(lastScriptFailure()).toBeNull();
     expect(signals).toEqual([
-        { language: 'python', category: 'py.runtime.nameError', template: null },
-        { language: 'lua', category: 'lua.syntax.other', template: 'unexpected symbol near *' },
-        { language: 'lua', category: 'lua.syntax.other', template: 'eof expected near end' }
+        { language: 'python', category: 'py.runtime.nameError', template: null, line: 4 },
+        { language: 'lua', category: 'lua.syntax.other', template: 'unexpected symbol near *', line: 7 },
+        { language: 'lua', category: 'lua.syntax.other', template: 'eof expected near end', line: 1 }
     ]);
 });

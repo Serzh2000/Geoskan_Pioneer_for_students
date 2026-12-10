@@ -1,5 +1,5 @@
 import { expect, test } from '@jest/globals';
-import { exampleName, offset, programRuns, sessionSteps, type Step } from '../public/modules/learning/guest-session-steps.js';
+import { exampleName, lineDiff, offset, programRuns, sessionSteps, type Step } from '../public/modules/learning/guest-session-steps.js';
 
 const start = 1_000_000;
 const steps: Step[] = [
@@ -27,6 +27,25 @@ test('шаги посещения: плитки, карточки запуско
     const html = sessionSteps(steps, start, (_track, id) => `<b>${id}</b>`);
     expect(html).toContain('Запуск 3');
     expect(html).toContain('&lt;b&gt;bk-takeoff-land&lt;/b&gt;');
-    expect(html).toContain('Код гостей не сохраняется');
+    expect(html).toContain('Код сохраняется только у посетителей без входа');
     expect(sessionSteps([{ seq: 1, at: start, name: 'page_open' }], start)).toContain('не запускали');
+});
+
+test('код запуска показывается с разницей к прошлому, строка ошибки подсвечена, без кода — пометка', () => {
+    const events: Step[] = [
+        { seq: 1, at: start, name: 'program_run', track: 'lua', code: 'a = 1\nb = 2\nc = <3>' },
+        { seq: 2, at: start + 1000, name: 'script_error', track: 'lua', detail: 'lua.syntax.other', line: 3 },
+        { seq: 3, at: start + 60_000, name: 'program_run', track: 'lua', code: 'a = 1\nb = 2\nc = 3\nd = 4' },
+        { seq: 4, at: start + 90_000, name: 'program_run', track: 'lua' }
+    ];
+    const runs = programRuns(events);
+    expect(runs[1]).toMatchObject({ changed: true, added: [3, 4], removed: 1, fresh: true });
+    expect(runs[2]).toMatchObject({ fresh: false, code: 'a = 1\nb = 2\nc = 3\nd = 4' });
+    expect(lineDiff('x\ny', 'y\nz')).toEqual({ added: [2], removed: 1 });
+    const html = sessionSteps(events, start);
+    expect(html).toContain('data-error data-n="3"');
+    expect(html).toContain('c = &lt;3&gt;');
+    expect(html).toContain('+2 −1');
+    expect(html).toContain('Код не менялся с прошлого запуска');
+    expect(sessionSteps([{ seq: 1, at: start, name: 'program_run', track: 'lua' }], start)).toContain('не сохранён');
 });

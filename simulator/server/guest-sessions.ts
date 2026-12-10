@@ -22,7 +22,9 @@ const features = new Set(['editor-panel', 'telemetry-panel', 'drones-panel', 'dr
     'gamepad-panel', 'settings-panel', 'account-panel', 'examples', 'autopilot']);
 
 /** template — обезличенный шаблон сообщения ошибки программы (только слова закрытого списка), лишь когда у ошибки нет объяснения. */
-type GuestEvent = { seq: number; at: number; name: string; track?: string; questId?: string; detail?: string; template?: string };
+type GuestEvent = { seq: number; at: number; name: string; track?: string; questId?: string; detail?: string; template?: string; code?: string; line?: number };
+/** Код программы гостя при запуске (только у посещений без входа): не длиннее MAX_CODE_CHARS, всего не больше MAX_CODE_TOTAL на посещение. */
+const MAX_CODE_CHARS = 6000, MAX_CODE_TOTAL = 60_000;
 type VisitSession = {
     id: string; startedAt: number; lastAt: number; activeSeconds: number; sourceHost: string | null;
     entryPath: string | null; ip: string | null; region: string | null; eventCount: number; errorCount: number; events: GuestEvent[];
@@ -55,7 +57,7 @@ function entryPath(raw: unknown, lessons: ReadonlySet<string>): string | null {
     return pages.has(canonical) || lessons.has(canonical) ? canonical : null;
 }
 
-function parseEvent(raw: unknown, start: number, now: number): GuestEvent | null {
+function parseEvent(raw: unknown, start: number, now: number, keepCode = false): GuestEvent | null {
     if (!raw || typeof raw !== 'object') return null;
     const e = raw as Partial<GuestEvent>;
     if (!Number.isSafeInteger(e.seq) || Number(e.seq) < 1 || !e.name || !names.has(e.name)) return null;
@@ -64,6 +66,7 @@ function parseEvent(raw: unknown, start: number, now: number): GuestEvent | null
     if (e.track && tracks.has(e.track)) result.track = e.track;
     if (typeof e.questId === 'string' && /^[a-z0-9][a-z0-9_-]{0,63}$/.test(e.questId)) result.questId = e.questId;
     const detail = e.detail;
+    if (keepCode && e.name === 'program_run' && typeof e.code === 'string' && e.code.trim()) result.code = e.code.replaceAll('\0', '').slice(0, MAX_CODE_CHARS);
     if (e.name === 'program_ready' || e.name === 'app_ready') {
         if (typeof detail !== 'string' || !/^\d{1,7}$/.test(detail) || Number(detail) >= 1_800_000) return null;
         return { ...result, detail: String(Number(detail)) };
@@ -73,7 +76,8 @@ function parseEvent(raw: unknown, start: number, now: number): GuestEvent | null
         const category = safeScriptErrorCategory(detail);
         if (!category) return null;
         const template = safeErrorTemplate(e.template);
-        return { ...result, detail: category, ...(template ? { template } : {}) };
+        const line = Number.isSafeInteger(e.line) && Number(e.line) > 0 && Number(e.line) < 100_000 ? Number(e.line) : undefined;
+        return { ...result, detail: category, ...(template ? { template } : {}), ...(line ? { line } : {}) };
     }
     if (e.name === 'error') {
         // Вид и необязательная категория из закрытых списков; всё остальное — «причина неизвестна».
@@ -106,6 +110,18 @@ type Visit = { sid: string; proof?: string; entryPath?: unknown; sourceHost?: un
 const PYTHON_LABEL_FIXED_AT = Date.UTC(2026, 11, 10, 12);
 const relabelLegacy = (events: GuestEvent[]): GuestEvent[] => events.map(event =>
     event.name === 'error' && event.detail === 'runtime.python' && event.at < PYTHON_LABEL_FIXED_AT ? { ...event, detail: 'runtime.python-legacy' } : event);
+
+/** Общий объём кода в посещении ограничен: сверх лимита самый старый код убирается, события остаются. */
+function limitCode(events: GuestEvent[]): GuestEvent[] {
+    let total = events.reduce((sum, event) => sum + (event.code?.length ?? 0), 0);
+    if (total <= MAX_CODE_TOTAL) return events;
+    return events.map(event => {
+        if (!event.code || total <= MAX_CODE_TOTAL) return event;
+        total -= event.code.length;
+        const { code: _code, ...rest } = event;
+        return rest;
+    });
+}
 
 type Batch = Visit & { activeSeconds?: unknown; events: unknown[] };
 type Audience = 'guest' | 'user';
@@ -252,14 +268,14 @@ export class GuestSessions {
         const droppedThrough = session.eventCount > retained.size ? session.events[0].seq - 1 : 0;
         let accepted = 0;
         for (const raw of batch.events) {
-            const e = parseEvent(raw, session.startedAt, now);
+            const e = parseEvent(raw, session.startedAt, now, !userId);
             if (!e || retained.has(e.seq) || e.seq <= droppedThrough) continue;
             retained.set(e.seq, e);
             accepted++;
             if (e.name === 'error') session.errorCount++;
         }
         session.eventCount += accepted;
-        session.events = [...retained.values()].sort((a, b) => a.seq - b.seq).slice(-MAX_EVENTS);
+        session.events = limitCode([...retained.values()].sort((a, b) => a.seq - b.seq).slice(-MAX_EVENTS));
         this.save(session);
         return accepted;
     }

@@ -149,7 +149,7 @@ async function startSimulation() {
     let prepared: (() => void) | undefined;
     if (selected) {
         const track = programTrack(selected);
-        recordSimulatorAction('program_run', track);
+        recordSimulatorAction('program_run', track, undefined, getEditorValue());
         if (currentScriptLanguage === 'python' && track) prepared = timePythonPreparation(track);
     }
     

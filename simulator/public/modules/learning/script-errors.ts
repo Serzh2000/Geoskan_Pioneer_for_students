@@ -15,7 +15,7 @@ export type ScriptFailureKind = 'syntax' | 'runtime';
 export type ScriptFailureRecord = {
     language: 'lua' | 'python'; kind: ScriptFailureKind; id: string | null; line: number | null; message: string; template: string | null;
 };
-export type ScriptErrorSignal = { language: 'lua' | 'python'; category: string; template: string | null };
+export type ScriptErrorSignal = { language: 'lua' | 'python'; category: string; template: string | null; line: number | null };
 
 /** Строка сообщения обрезается до той же длины, что и пояснение замечания проверки. */
 const MAX_MESSAGE = 400;
@@ -52,5 +52,5 @@ export function recordScriptFailure(language: 'lua' | 'python', kind: ScriptFail
         template: id ? null : errorTemplate(language, message)
     };
     if (checking) checkFailure ??= record;
-    recorder?.({ language, category: scriptErrorCategory(language, kind, id, message), template: record.template });
+    recorder?.({ language, category: scriptErrorCategory(language, kind, id, message), template: record.template, line });
 }

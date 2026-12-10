@@ -15,7 +15,7 @@ export type SessionSummary = {
     device?: Device; user?: SessionUser; authAt?: number; authKind?: 'login' | 'register';
 };
 /** template — обезличенный шаблон сообщения ошибки программы: только для ошибок без объяснения. */
-type SessionStep = { seq: number; at: number; name: string; track?: string; questId?: string; detail?: string; template?: string };
+type SessionStep = { seq: number; at: number; name: string; track?: string; questId?: string; detail?: string; template?: string; code?: string; line?: number };
 export type SessionDetail = SessionSummary & { events: SessionStep[] };
 export type SessionList = { sessions: SessionSummary[]; retentionDays: number };
 export type SessionFilters = {
@@ -189,14 +189,13 @@ export function sessionTimeline(v: SessionDetail, titleOf?: MissionTitle): strin
         <button class="cab-link" data-act="guest-back">${ICON.back} ${user ? 'К сессиям пользователей' : 'К гостевым сессиям'}</button>
         <div class="cabt-pagehead"><div><h3 tabindex="-1" data-guest-heading>${user ? esc(user.fullName) : `Посещение · ${esc(fmtDateTime(v.startedAt))}`}</h3>
             ${user ? `<small>${roles[user.role]} · ${esc(user.login)}</small>` : ''}</div><button class="cab-btn" data-act="guest-refresh">Обновить</button></div>
+        <dl class="session-meta">${fields.filter(([, value]) => value).map(([name, value]) => `<div><dt>${esc(name)}</dt><dd>${esc(value)}</dd></div>`).join('')}</dl>
+        ${geoSource}
         <h4>Что запускали</h4>
         ${sessionSteps(v.events, v.startedAt, titleOf)}
-        <div class="guest-report__detail"><div>
-            <h4>Сведения о сессии</h4>
-            <dl>${fields.filter(([, value]) => value).map(([name, value]) => `<div><dt>${esc(name)}</dt><dd>${esc(value)}</dd></div>`).join('')}</dl>
-            ${geoSource}</div><div><h4>Журнал действий</h4>
-            ${v.events.length < v.eventCount ? '<p>Показана последняя часть журнала.</p>' : ''}
-            ${sessionEvents(v, titleOf)}</div></div></section>`;
+        <h4>Журнал действий</h4>
+        ${v.events.length < v.eventCount ? '<p>Показана последняя часть журнала.</p>' : ''}
+        ${sessionEvents(v, titleOf)}</section>`;
 }
 
 export type AccountAccessEntry = {

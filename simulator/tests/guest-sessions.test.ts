@@ -230,3 +230,26 @@ test('у ошибки сохраняется место в коде сборки
         fs.rmSync(dir, { recursive: true, force: true });
     }
 });
+
+test('код запуска хранится только у гостей, не длиннее лимита, с общим потолком на посещение; номер строки — только целый', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pioneer-guest-'));
+    try {
+        const sessions = new GuestSessions(dir);
+        const guest = randomUUID(), member = randomUUID();
+        const run = (seq: number, code: string) => ({ seq, name: 'program_run', track: 'lua', code });
+        sessions.record({ sid: guest, events: [run(1, 'x'.repeat(7000)), run(2, 'print(1)\u0000'), { seq: 3, name: 'script_error', detail: 'lua.syntax.other', line: 4 }, { seq: 4, name: 'script_error', detail: 'lua.syntax.other', line: -5 }] }, '127.0.0.1');
+        const events = sessions.get(guest)!.events;
+        expect(events[0].code).toHaveLength(6000);
+        expect(events[1].code).toBe('print(1)');
+        expect(events.map(event => event.line)).toEqual([undefined, undefined, 4, undefined]);
+        sessions.record({ sid: member, events: [run(1, 'secret()')] }, '127.0.0.1', undefined, 'user-1');
+        expect(sessions.get(member, 'user')?.events[0].code).toBeUndefined();
+        const big = randomUUID();
+        sessions.record({ sid: big, events: Array.from({ length: 14 }, (_, i) => run(i + 1, 'y'.repeat(5000))) }, '127.0.0.1');
+        const kept = sessions.get(big)!.events.filter(event => event.code);
+        expect(kept.length * 5000).toBeLessThanOrEqual(60_000);
+        expect(sessions.get(big)!.events).toHaveLength(14);
+    } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+    }
+});
