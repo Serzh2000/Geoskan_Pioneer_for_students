@@ -2,6 +2,7 @@ import { esc, fmtDateTime, fmtDuration, ICON, TRACK_LABELS } from './cabinet-kit
 import type { AccountUser } from './account.js';
 import { BLOCK_REASON_LABELS, failReasonLabel } from './check-reasons.js';
 import { scriptErrorLabel } from '../shared/notice-messages/error-labels.js';
+import { offset, sessionSteps } from './guest-session-steps.js';
 
 type Device = {
     browser: string | null; os: string | null; deviceType: string | null; language: string | null; viewport?: string;
@@ -139,6 +140,12 @@ export function sessionReport(data: SessionList, page: number, filter: SessionFi
         ${geoSource}</section>`;
 }
 
+/** Цвет и значок строки журнала: запуск, ошибка, миссия, пример, прочее. */
+const eventKind = (name: string): string => name === 'program_run' || name === 'program_ready' || name === 'program_stop' ? 'run'
+    : name === 'error' || name === 'script_error' || name === 'quest_fail' || name === 'quest_blocked' ? 'error'
+    : name.startsWith('quest_') || name === 'hint_open' || name === 'solution_open' || name === 'predict' ? 'mission'
+    : name === 'example_open' ? 'example' : 'other';
+
 function sessionEvents(v: SessionDetail, titleOf?: MissionTitle): string {
     const events = v.events.filter(e => e.name !== 'heartbeat').map(e => {
         const check = e.name === 'quest_check' ? ({ pass: 'Пройдена', partial: 'Частично', fail: 'Не пройдена' }[e.detail?.split('.')[0] ?? '']) : undefined;
@@ -150,18 +157,18 @@ function sessionEvents(v: SessionDetail, titleOf?: MissionTitle): string {
             : e.name === 'quest_blocked' ? BLOCK_REASON_LABELS[e.detail ?? ''] ?? e.detail : undefined;
         const details = [TRACK_LABELS[track] ?? e.track, mission, time ?? check ?? named ?? labels[e.detail ?? ''] ?? e.detail].filter(Boolean).join(' · ');
         // Язык уже назван строкой выше; шаблон показывают только ошибки, для которых в словаре нет объяснения.
-        return { at: e.at, name: labels[e.name] ?? e.name, details: details + (e.template && e.name === 'script_error' ? ` · шаблон: ${e.template}` : e.template && e.name === 'error' ? ` · место: ${e.template}` : ''), auth: false };
+        return { at: e.at, kind: eventKind(e.name), name: labels[e.name] ?? e.name, details: details + (e.template && e.name === 'script_error' ? ` · шаблон: ${e.template}` : e.template && e.name === 'error' ? ` · место: ${e.template}` : ''), auth: false };
     });
     if (v.user && v.authAt != null) {
         const at = v.authAt;
         const index = events.findIndex(event => event.at > at || (event.at === at && event.name !== labels.session_start));
-        events.splice(index < 0 ? events.length : index, 0, { at, name: authLabel(v.authKind), details: v.user.login, auth: true });
+        events.splice(index < 0 ? events.length : index, 0, { at, kind: 'other', name: authLabel(v.authKind), details: v.user.login, auth: true });
     }
     if (!events.length) return '<p>В сохранённой части журнала пока есть только отметки времени.</p>';
     const format = sameDay(v.startedAt, v.lastAt) ? clock : preciseDate;
     return `<ol>${events.map(e => {
         const stamp = new Date(e.at);
-        return `<li${e.auth ? ' data-auth-event' : ''}><time datetime="${stamp.toISOString()}">${esc(format.format(e.at))}</time>
+        return `<li${e.auth ? ' data-auth-event' : ''} data-kind="${e.kind}"><time datetime="${stamp.toISOString()}">${esc(format.format(e.at))}<small>${esc(offset(e.at, v.startedAt))}</small></time>
             <div><strong>${esc(e.name)}</strong>${e.details ? `<small>${esc(e.details)}</small>` : ''}</div></li>`;
     }).join('')}</ol>`;
 }
@@ -182,6 +189,8 @@ export function sessionTimeline(v: SessionDetail, titleOf?: MissionTitle): strin
         <button class="cab-link" data-act="guest-back">${ICON.back} ${user ? 'К сессиям пользователей' : 'К гостевым сессиям'}</button>
         <div class="cabt-pagehead"><div><h3 tabindex="-1" data-guest-heading>${user ? esc(user.fullName) : `Посещение · ${esc(fmtDateTime(v.startedAt))}`}</h3>
             ${user ? `<small>${roles[user.role]} · ${esc(user.login)}</small>` : ''}</div><button class="cab-btn" data-act="guest-refresh">Обновить</button></div>
+        <h4>Что запускали</h4>
+        ${sessionSteps(v.events, v.startedAt, titleOf)}
         <div class="guest-report__detail"><div>
             <h4>Сведения о сессии</h4>
             <dl>${fields.filter(([, value]) => value).map(([name, value]) => `<div><dt>${esc(name)}</dt><dd>${esc(value)}</dd></div>`).join('')}</dl>
