@@ -65,6 +65,29 @@ const students = [
     studentRow({ id: 'nikita', fullName: 'Никита Волков', login: 'nikita.volkov' }, null, {}, 0, null)
 ];
 
+async function checkProfileLayout(page) {
+    const profile = page.locator('.student-profile');
+    const summary = profile.locator('summary');
+    for (const expanded of [false, true]) {
+        if (expanded) await summary.click();
+        const { width, boxes } = await profile.evaluate(element => ({
+            width: element.getBoundingClientRect().width,
+            boxes: [...element.children].map(child => child.getBoundingClientRect().toJSON())
+        }));
+        const [identity, security, actions] = boxes;
+        assert.equal(boxes.length, 3);
+        const diagnostic = 'Profile overlap: ' + JSON.stringify({ width, expanded, boxes });
+        if (width >= 650) {
+            assert.ok(identity.right <= security.left && actions.right <= security.left, diagnostic);
+            assert.ok(identity.bottom <= actions.top && identity.top === security.top, diagnostic);
+        } else {
+            assert.ok(identity.bottom <= security.top && security.bottom <= actions.top, diagnostic);
+        }
+        assert.equal(await profile.locator('details').evaluate(details => details.open), expanded);
+    }
+    await summary.click();
+}
+
 async function check(page, width, theme) {
     let user = learner;
     let adminScope;
@@ -78,7 +101,7 @@ async function check(page, width, theme) {
     const capture = async (role, surface = page) => {
         const directory = process.env.CABINET_SCREENSHOTS;
         if (!directory || !(organizationsOnly || [390, 1280].includes(width))) return;
-        if (deep && !['teacher-missions', 'teacher-chapter', 'admin-long-organization', 'admin-team', 'admin-scope'].includes(role)) return;
+        if (deep && !['student-profile', 'teacher-missions', 'teacher-chapter', 'admin-long-organization', 'admin-team', 'admin-scope'].includes(role)) return;
         await fs.mkdir(directory, { recursive: true });
         const suffix = page.viewportSize().height < 700 ? '-short' : '';
         await surface.screenshot({
@@ -281,6 +304,12 @@ async function check(page, width, theme) {
             assert.equal(teamScope, 'club');
             await page.locator('#cabo-team-h:focus').waitFor();
             await capture('admin-team');
+            for (const kind of ['student', 'teacher']) {
+                await page.locator(`[data-keep="invite-create-${kind}"]`).press('Enter');
+                await fits(`[data-form="invite-create"][data-kind="${kind}"] [name="maxUses"]`);
+                assert.ok(await page.locator('#cabt-content').evaluate(main => main.scrollWidth <= main.clientWidth + 1),
+                    `Invitation form for ${kind} overflows at ${width}px`);
+            }
             await page.locator('[data-act="admin-directory-back"]').press('Enter');
             await page.locator('[data-act="admin-team"][data-id="club"]:focus').waitFor();
             const scope = page.locator('[data-act="admin-scope"]');
@@ -359,6 +388,8 @@ async function check(page, width, theme) {
         await fits('#cab-main');
         await fits('[data-inbox-open]');
         if (tab === 'profile') {
+            await checkProfileLayout(page);
+            await capture('student-profile');
             await fits('[data-cab-name] input');
             const name = page.locator('[data-cab-name] input');
             await name.fill('Александра Смирнова');

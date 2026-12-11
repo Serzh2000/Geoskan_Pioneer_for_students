@@ -104,9 +104,11 @@ function renderOverview(cab: CabinetData): string {
     const next = nextQuest(missionTrack);
     const started = hasLearningHistory(cab);
     const allDone = !next && ACCOUNT_TRACKS.every((track) => !nextQuest(track));
+    const course = questsFor(missionTrack);
+    const courseDone = course.filter((quest) => cab.progress[missionTrack][quest.id]).length;
     const focus = next
-        ? `<h2 id="student-next-h">${esc(next.title)}</h2>
-            <p class="student-next__where">Миссия ${next.number} из ${questsFor(missionTrack).length} · ${esc(next.groupLabel)}</p>
+        ? `<p class="student-next__where">Миссия ${next.number} из ${course.length} · ${esc(next.groupLabel)}</p>
+            <h2 id="student-next-h">${esc(next.title)}</h2>
             <p class="student-next__goal">${esc(shortGoal(next.goal))}</p>
             <button type="button" class="cab-btn cab-btn--primary" data-cab-open="${missionTrack}:${esc(next.id)}">${ICON.play}<span>${started ? 'Продолжить миссию' : 'Начать первую миссию'}</span></button>`
         : `<h2 id="student-next-h">${allDone ? 'Все миссии пройдены' : 'Курс пройден'}</h2>
@@ -114,28 +116,37 @@ function renderOverview(cab: CabinetData): string {
     const tracks = ACCOUNT_TRACKS.map((key) => {
         const quests = questsFor(key);
         const count = quests.filter((quest) => cab.progress[key][quest.id]).length;
-        return `<li><span>${esc(TRACK_LABELS[key])}</span>
+        return `<li${key === missionTrack ? ' class="is-current"' : ''}><span>${esc(TRACK_LABELS[key])}</span>
             <progress class="student-meter" max="${quests.length}" value="${count}" aria-label="${esc(TRACK_LABELS[key])}"></progress>
             <span class="student-count">${count} из ${quests.length}</span></li>`;
     }).join('');
-    const overview = `<section class="student-next" aria-labelledby="student-next-h"><div class="student-next__body">${focus}</div>${trackPicker()}</section>`;
-    const progress = `<section class="student-tracks"><h3>Прогресс по курсам</h3><ul>${tracks}</ul></section>`;
+    const overview = `<section class="student-next" aria-labelledby="student-next-h">
+        <div class="student-next__body">${focus}</div>
+        <div class="student-next__course">${trackPicker()}
+            <div class="student-course-progress"><div><span>Пройдено</span><strong>${courseDone} из ${course.length}</strong></div>
+                <progress class="student-meter" max="${course.length}" value="${courseDone}" aria-label="Прогресс по выбранному курсу"></progress>
+            </div>
+        </div>
+    </section>`;
+    const progress = `<section class="student-tracks student-surface" aria-labelledby="student-tracks-title">
+        <h3 class="student-section-title" id="student-tracks-title">Прогресс по курсам</h3><ul>${tracks}</ul>
+    </section>`;
     if (!started) return `${overview}${progress}`;
 
     const comments = ACCOUNT_TRACKS.flatMap((key) => Object.entries(cab.progress[key]).filter(([, completion]) => completion.note).map(([id, completion]) => ({ key, id, completion })))
         .sort((a, b) => b.completion.at - a.completion.at).slice(0, 4);
-    const activity = `<section class="student-activity" aria-labelledby="cab-act-h"><h3 id="cab-act-h">Активность</h3>
-        ${renderCalendar(cab.activity.days, cab.activity.today)}
-        ${cab.activity.best > 0 ? `<p class="student-secondary">Текущая серия — ${cab.activity.current} ${plural(cab.activity.current, 'день', 'дня', 'дней')}. Лучшая — ${cab.activity.best} ${plural(cab.activity.best, 'день', 'дня', 'дней')}.</p>` : ''}</section>`;
-    const review = cab.recent.length ? `<section class="student-checks"><h3>Последние проверки</h3>
+    const activity = `<section class="student-activity student-surface" aria-labelledby="cab-act-h"><h3 class="student-section-title" id="cab-act-h">Активность</h3>
+        <div class="student-section-body">${renderCalendar(cab.activity.days, cab.activity.today)}
+        ${cab.activity.best > 0 ? `<p class="student-secondary">Текущая серия — ${cab.activity.current} ${plural(cab.activity.current, 'день', 'дня', 'дней')}. Лучшая — ${cab.activity.best} ${plural(cab.activity.best, 'день', 'дня', 'дней')}.</p>` : ''}</div></section>`;
+    const review = cab.recent.length ? `<section class="student-checks student-surface" aria-labelledby="student-checks-title"><h3 class="student-section-title" id="student-checks-title">Последние проверки</h3>
         <ul>${cab.recent.slice(0, 6).map((item, index) => `<li><button type="button" class="student-entry" data-cab-entry="recent-${index}" data-track="${esc(item.track)}" data-quest="${esc(item.questId)}">
             <span><strong>${esc(titleOf(item.track, item.questId))}</strong><small>${esc(TRACK_LABELS[item.track])} · ${esc(ago(item.at))}</small></span>
-            <span class="student-checks__result">${resultOf(item)}${!item.solved && item.titles[0] ? `<small>${esc(item.titles[0])}</small>` : ''}</span>${ICON.back}</button></li>`).join('')}</ul></section>` : '';
-    const notes = comments.length ? `<section class="student-notes"><h3>Комментарии учителя</h3>
+            <span class="student-checks__result"><span class="cab-chip ${item.solved ? 'cab-chip--ok' : item.partial ? 'cab-chip--plain' : 'cab-chip--warn'}">${resultOf(item)}</span>${!item.solved && item.titles[0] ? `<small>${esc(item.titles[0])}</small>` : ''}</span>${ICON.back}</button></li>`).join('')}</ul></section>` : '';
+    const notes = comments.length ? `<section class="student-notes student-surface" aria-labelledby="student-notes-title"><h3 class="student-section-title" id="student-notes-title">Комментарии учителя</h3>
         <ul>${comments.map(({ key, id, completion }, index) => `<li><button type="button" class="student-entry" data-cab-entry="note-${index}" data-track="${esc(key)}" data-quest="${esc(id)}">
             <span><strong>${esc(titleOf(key, id))}</strong><span class="student-entry__note">${esc(completion.note)}</span>
             <small>${esc(TRACK_LABELS[key])} · ${esc(fmtDate(completion.at))}</small></span>${ICON.back}</button></li>`).join('')}</ul></section>` : '';
-    return `${overview}<div class="student-overview-grid">${progress}${activity}</div>${notes}${review}`;
+    return `${overview}<div class="student-overview-grid">${progress}${activity}</div>${notes || review ? `<div class="student-overview-grid student-overview-grid--journal">${review}${notes}</div>` : ''}`;
 }
 
 /** Цель миссии для карточки «Продолжить»: без разметки и не длиннее двух предложений. */
@@ -208,14 +219,14 @@ function renderMissions(cab: CabinetData): string {
     const progress = { completed, currentId: '' };
     const groups = questGroups(quests);
     const group = groups.find((item) => item.id === openedGroup);
-    const head = `<header class="student-heading"><h2>${group ? esc(group.label) : 'Миссии'}</h2>${trackPicker()}</header>`;
+    const head = `<header class="student-heading"><h2 id="student-missions-title">${group ? esc(group.label) : 'Миссии'}</h2>${trackPicker()}</header>`;
     if (!group) {
         const next = nextQuest(missionTrack);
-        return `${head}<ul class="student-groups">${groups.map((entry) => {
+        return `${head}<ul class="student-groups student-surface" aria-labelledby="student-missions-title">${groups.map((entry) => {
             const count = entry.quests.filter((quest) => completed.includes(quest.id)).length;
             const available = entry.quests.some((quest) => questStatus(quests, progress, quest.id) === 'available');
             const label = count === entry.quests.length ? 'Пройдено' : next?.groupId === entry.id ? 'Текущая глава' : available ? 'Можно проходить' : 'Откроется позже';
-            return `<li><button type="button" data-cab-group="${esc(entry.id)}">
+            return `<li${next?.groupId === entry.id ? ' class="is-current"' : ''}><button type="button" data-cab-group="${esc(entry.id)}">
                 <span><strong>${esc(entry.label)}</strong><small>${label}</small></span>
                 <span class="student-count">${count} из ${entry.quests.length}</span>${ICON.back}</button></li>`;
         }).join('')}</ul>`;
@@ -226,7 +237,7 @@ function renderMissions(cab: CabinetData): string {
         const completion = cab.progress[missionTrack][quest.id];
         const open = openedMission === quest.id;
         const state = completion ? (completion.by === 'teacher' ? 'Засчитал учитель' : `Пройдена ${fmtDate(completion.at)}`) : status === 'locked' ? 'Откроется после предыдущей' : 'Можно проходить';
-        return `<li>
+        return `<li data-mission-state="${status}">
             <button type="button" class="student-missions__row" aria-expanded="${open}" data-cab-mission="${esc(quest.id)}">
                 <span class="student-count">${quest.number}.</span><strong>${esc(quest.title)}</strong>
                 <small>${esc(state)}</small>${ICON.back}</button>
@@ -237,7 +248,8 @@ function renderMissions(cab: CabinetData): string {
         </li>`;
     }).join('');
     return `<div class="student-return">${entry ? `<button type="button" class="cab-link" data-cab-entry-back>${ICON.back}К обзору</button>` : ''}<button type="button" class="cab-link" data-cab-group-back>${ICON.back}Все главы</button></div>
-        ${head}<p class="student-secondary">Пройдено ${groupDone} из ${group.quests.length} миссий</p><ol class="student-missions">${rows}</ol>`;
+        ${head}<section class="student-surface" aria-labelledby="student-missions-title">
+        <p class="student-section-title student-secondary">Пройдено ${groupDone} из ${group.quests.length} миссий</p><ol class="student-missions">${rows}</ol></section>`;
 }
 
 function renderAwards(cab: CabinetData): string {
@@ -256,27 +268,29 @@ function renderAwards(cab: CabinetData): string {
         <div><strong>${esc(item.title)}</strong><p>${esc(item.text)}</p>
         <small>${fresh.has(item.id) ? 'Новая награда' : item.earned ? 'Получено' : esc(item.progress)}</small></div></li>`;
     return `<header class="student-heading"><h2>Достижения</h2></header>
-        <section class="student-rank" aria-label="Ваше звание">${renderRankBadge(rank.index, 56)}<div><h3>${esc(rank.title)}</h3>
+        <section class="student-rank student-surface" aria-label="Ваше звание">${renderRankBadge(rank.index, 56)}<div><h3>${esc(rank.title)}</h3>
         <p>${points} ${plural(points, 'очко', 'очка', 'очков')} опыта${rank.next ? ` · До звания «${esc(rank.next.title)}» ещё ${rank.next.need}` : ' · Высшее звание'}</p></div></section>
         <details class="student-disclosure"><summary>Как начисляются очки</summary>
             <p>За пройденную миссию вы получаете одно очко. Ещё по одному — за решение без подсказки, за собственный код и за исправленную ошибку. Миссия по готовому решению засчитывается без очков опыта.</p></details>
-        ${earned.length ? `<section class="student-awards"><h3>Полученные награды <span>${earned.length} из ${list.length}</span></h3><ul>${earned.map(card).join('')}</ul></section>` : ''}
-        ${earned.length < list.length ? `<section class="student-awards"><h3>${earned.length ? 'Ещё можно получить' : 'Награды за занятия'}</h3><ul>${list.filter((item) => !item.earned).map(card).join('')}</ul></section>` : ''}`;
+        ${earned.length ? `<section class="student-awards student-surface"><h3 class="student-section-title">Полученные награды <span>${earned.length} из ${list.length}</span></h3><ul>${earned.map(card).join('')}</ul></section>` : ''}
+        ${earned.length < list.length ? `<section class="student-awards student-surface"><h3 class="student-section-title">${earned.length ? 'Ещё можно получить' : 'Награды за занятия'}</h3><ul>${list.filter((item) => !item.earned).map(card).join('')}</ul></section>` : ''}`;
 }
 
 function renderProfile(cab: CabinetData): string {
     const user = cab.user;
     const staff = isStaffUser(user);
     return `<header class="student-heading"><h2>Профиль</h2></header>
-    <div class="student-profile"><section aria-labelledby="cab-name-h">
-        <h3 id="cab-name-h">${staff ? 'Данные аккаунта' : 'Данные ученика'}</h3>
+    <div class="student-profile"><section class="student-profile__identity student-surface" aria-labelledby="cab-name-h">
+        <h3 class="student-section-title" id="cab-name-h">${staff ? 'Данные аккаунта' : 'Данные ученика'}</h3>
+        <div class="student-section-body">
         <dl class="student-account"><dt>Логин</dt><dd>${esc(user.login)}</dd>${cab.classGroup ? `<dt>Класс</dt><dd>${esc(cab.classGroup.name)}</dd>` : ''}</dl>
         <form class="cab-form" data-cab-name novalidate>
             <label class="cab-field"><span>${staff ? 'Имя и фамилия' : 'Фамилия и имя в журнале учителя'}</span><input class="cab-input" name="fullName" value="${esc(user.fullName)}" required autocomplete="name"></label>
             ${renderNotice('name')}
             <button type="submit" class="cab-btn">Сохранить имя</button>
-        </form>
-    </section><section aria-labelledby="cab-pass-h"><h3 id="cab-pass-h">Смена пароля</h3>
+        </form></div>
+    </section><section class="student-profile__security student-surface" aria-labelledby="cab-pass-h"><h3 class="student-section-title" id="cab-pass-h">Смена пароля</h3>
+        <div class="student-section-body">
         <form class="cab-form" data-cab-password novalidate>
             <label class="cab-field"><span>Текущий пароль</span><input class="cab-input" type="password" name="current" autocomplete="current-password" required></label>
             <label class="cab-field"><span>Новый пароль</span><input class="cab-input" type="password" name="password" autocomplete="new-password" required aria-describedby="student-password-hint"><small id="student-password-hint">Не короче 6 символов</small></label>
@@ -284,16 +298,17 @@ function renderProfile(cab: CabinetData): string {
             <p class="student-secondary">После смены пароля на других устройствах нужно будет войти снова.</p>
             ${renderNotice('password')}
             <button type="submit" class="cab-btn">Сменить пароль</button>
-        </form>
-    </section></div>
-    <details class="student-disclosure"><summary>Что сохраняется в кабинете</summary>
+        </form></div>
+    </section><div class="student-profile__actions">
+    <details class="student-disclosure student-disclosure--profile student-surface"><summary>Что сохраняется в кабинете</summary>
         <p>${staff
             ? 'Пока вы вошли в аккаунт, код ваших проверок и их результаты хранятся в этом аккаунте: их видите вы и администратор сервиса. В журнал учеников они не попадают.'
             : 'Пока вы вошли в аккаунт, код ваших попыток и результаты проверок сохраняются в журнале учителя. Без входа попытки в журнал не попадают.'}</p>
         <p>Анонимная статистика для улучшения уроков учитывает, какие миссии открывали, сколько времени они заняли и открывали ли готовое решение. Имён и кода в ней нет.</p>
         <p>Сеанс действует два часа после последнего действия. Пройденные миссии остаются в аккаунте и после выхода.</p>
     </details>
-    ${getUser()?.viewAs ? '' : '<div><button type="button" class="cab-btn cab-btn--ghost" data-cab-logout>Выйти из аккаунта</button></div>'}`;
+    ${getUser()?.viewAs ? '' : '<button type="button" class="cab-btn cab-btn--ghost" data-cab-logout>Выйти из аккаунта</button>'}
+    </div></div>`;
 }
 
 /* ---------- Каркас ---------- */

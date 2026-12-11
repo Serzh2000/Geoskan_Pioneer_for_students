@@ -86,7 +86,7 @@ async function checkAnalytics(report, pupil, shot) {
     }
     await report.setViewportSize({ width: 1579, height: 1013 });
     await report.locator('[data-view=analytics]').click();
-    await panel.locator('.analysis-totals').waitFor();
+    await panel.locator('.caba-overview').waitFor();
     await form.locator('[name=days]').selectOption('30');
     for (const q of [student.fullName, student.login]) {
         await input.fill(q);
@@ -114,8 +114,8 @@ async function checkAnalytics(report, pupil, shot) {
     assert.match(overview, /Ошибки в программах[\s\S]*Python — Имя не найдено[\s\S]*ImportError: cannot import \* from \*/);
     assert.match(overview, /Ошибка (программы|без объяснения): [^\n]* · 1/);
     // Учебные проверки, не пройдено, визиты, подготовка Python и открытие страницы.
-    assert.deepEqual(await panel.locator('.analysis-totals dd').allTextContents(), ['3', '2', '1', '13,9 с', '4,8 с']);
-    assert.match(await panel.locator('.analysis-problem').innerText(), /Красная маска[\s\S]*Позже пройдено/);
+    assert.deepEqual(await panel.locator('.caba-metrics dd > strong').allTextContents(), ['3', '2', '1', '13,9 с', '4,8 с']);
+    assert.match(await panel.locator('.caba-problem').innerText(), /Красная маска[\s\S]*Позже пройдено/);
     await verifyWidth();
     await shot(report, 'admin-analytics');
     async function back() {
@@ -130,7 +130,7 @@ async function checkAnalytics(report, pupil, shot) {
     assert.equal(await panel.locator('.cabt-attempt-code[open] pre').textContent(), code);
     await shot(report, 'admin-analytics-attempts');
     await back();
-    await panel.locator('.analysis-header [data-act=analysis-user]').click();
+    await panel.locator('.caba-person--single [data-act=analysis-user]').click();
     await panel.locator(`[data-act=guest-detail][data-id="${sid}"]`).waitFor();
     assert.equal(await panel.locator('[data-act=guest-detail]').count(), 1);
     await back();
@@ -249,7 +249,7 @@ try {
     await report.locator(`[data-act=guest-detail][data-id="${visitId}"]`).click();
     await report.locator('[data-guest-heading]').waitFor();
     assert.match(await report.locator('.guest-report ol').innerText(), /Страница курса[\s\S]+Страница урока[\s\S]+Симулятор/);
-    assert.match(await report.locator('.guest-report dl').innerText(), /learning\.example/);
+    assert.match(await report.locator('.guest-report .session-meta').innerText(), /learning\.example/);
     await shot(report, 'guest-session-detail');
     await report.locator('[data-act=guest-back]').click();
     assert.equal(await rows.count(), 25);
@@ -324,7 +324,7 @@ try {
     await rows.first().click();
     await report.locator('[data-auth-event]').waitFor();
     assert.match(await report.locator('.guest-report ol').innerText(), /barometer\.lua[\s\S]+Вход в аккаунт[\s\S]+программ/i);
-    assert.match(await report.locator('.guest-report dl').innerText(), /1380 × 920/);
+    assert.match(await report.locator('.guest-report .session-meta').innerText(), /1380 × 920/);
     await shot(report, 'user-session-detail');
     await report.setViewportSize({ width: 390, height: 844 });
     assert.ok(await report.locator('.guest-report').evaluate(el => el.scrollWidth <= el.clientWidth + 1));

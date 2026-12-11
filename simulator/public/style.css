@@ -21,6 +21,7 @@
 @import url('./styles/overlays/cabinet-frame.css');
 @import url('./styles/overlays/cabinet-student.css');
 @import url('./styles/overlays/cabinet-staff.css');
+@import url('./styles/overlays/cabinet-analytics.css');
 @import url('./styles/overlays/messages.css');
 @import url('./styles/panels/settings.css');
 @import url('./styles/overlays/hud-and-settings.css');

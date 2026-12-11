@@ -21,7 +21,7 @@ import { openOwnCabinet } from './account-ui.js';
 import { questGroups } from './quests.js';
 import { createQuestCache, trackTotals } from './tracks.js';
 import {
-    countByStatus, credentialsReport, filterStudents, matrixReport, sortStudents, STATUS_LABELS, studentStatus, summaryReport, troubleScore, copiedShare,
+    countByStatus, credentialsReport, filterStudents, matrixReport, sortStudents, startOfToday, STATUS_LABELS, studentStatus, summaryReport, troubleScore, copiedShare,
     type SortKey, type StatusFilter, type StudentFilter, type StudentStatus
 } from './teacher-report.js';
 import { activityLine, progressStrip, shownTracks } from './teacher-roster.js';
@@ -539,11 +539,21 @@ function renderClass(ov: Overview): string {
             <button type="button" class="cab-link" data-act="clear-selection">Снять выбор</button>
         </div>` : '';
     const activeFilters = Boolean(filter.search.trim() || filter.classId || filter.status !== 'all');
-    const title = '<div class="cabt-pagehead"><h3>Ученики</h3><button type="button" class="cab-btn cab-btn--primary" data-act="add-open">' + ICON.plus + '<span>Добавить учеников</span></button></div>';
+    const title = '<div class="cabt-pagehead"><h3 id="cabt-register-title">Ученики</h3><button type="button" class="cab-btn cab-btn--primary" data-act="add-open">' + ICON.plus + '<span>Добавить учеников</span></button></div>';
     if (!ov.students.length) return title + '<section class="cabt-blank"><h4>В журнале пока нет учеников</h4><p>Добавьте первого ученика или вставьте список класса. Для самостоятельной регистрации отправьте ссылку из раздела организации.</p></section>';
     const classLabel = filter.classId === 'none' ? 'Без класса' : className(filter.classId) || 'Все классы';
     const statusLabel = filter.status === 'all' ? `Все состояния (${candidates.length})` : `${STATUS_LABELS[filter.status]} (${counts[filter.status]})`;
-    return `${title}
+    const classStudents = filterStudents(ov.students, { classId: filter.classId, search: '', status: 'all' });
+    const today = startOfToday(Date.now());
+    const activeToday = classStudents.filter(item => (lastSeen(item) ?? 0) >= today).length;
+    const needHelp = classStudents.filter(item => item.stuck).length;
+    return `<section class="cabt-register-page" aria-labelledby="cabt-register-title">${title}
+        <dl class="cabt-class-summary cabt-summary-grid" aria-label="Сводка · ${esc(classLabel)}">
+            <div><dt>Учеников ${filter.classId && filter.classId !== 'none' ? 'в классе' : 'в списке'}</dt><dd>${classStudents.length}</dd></div>
+            <div><dt>Активны сегодня</dt><dd>${activeToday}</dd></div>
+            <div${needHelp ? ' class="has-attention"' : ''}><dt>Нужна помощь</dt><dd>${needHelp}</dd></div>
+        </dl>
+        <div class="cabt-surface">
         <div class="cabt-roster-tools" role="group" aria-label="Поиск и фильтры учеников">
             ${renderSearch()}
             <label class="cab-field"><span>Класс</span>${cabinetPicker(`<select class="cab-input" data-filter="classId" data-keep="roster-class">
@@ -567,7 +577,7 @@ function renderClass(ov: Overview): string {
                 ${ov.classes.length ? `<td data-label="Класс">${esc(className(item.classId) || 'Без класса')}</td>` : ''}
                 <td data-label="Зачтённые миссии">${progress(item)}</td><td data-label="Активность">${lastSeen(item) ? esc(ago(lastSeen(item))) : 'Ещё не заходил'}</td></tr>`).join('')}</tbody></table></div>`
             : '<section class="cabt-blank"><h4>Ученики не найдены</h4><p>Измените поиск, класс или состояние.</p></section>'}
-        ${activityLine(ov)}`;
+        </div>${activityLine(ov)}</section>`;
 
 }
 
@@ -608,17 +618,17 @@ function renderMatrix(ov: Overview): string {
     });
     return `<section class="cabt-journal" aria-labelledby="cabt-journal-title">
         <div class="cabt-pagehead"><h3 id="cabt-journal-title">Журнал миссий</h3></div>
-        <div class="cabt-journal-tools">
+        <div class="cabt-journal-tools cabt-surface">
             <div class="cab-field"><span>Курс</span><div class="cab-seg" role="tablist" aria-label="Язык">${seg}</div></div>
             <label class="cab-field"><span>Класс</span><select class="cab-input" data-filter="classId" data-keep="matrix-class">
             <option value="">Все классы</option><option value="none"${filter.classId === 'none' ? ' selected' : ''}>Без класса</option>${ov.classes.map(item => `<option value="${esc(item.id)}"${filter.classId === item.id ? ' selected' : ''}>${esc(item.name)}</option>`).join('')}</select></label>${renderSearch(Boolean(filter.search))}
         </div>
-        <div class="cabt-journal-layout"><div class="cabt-journal-sheet">
+        <div class="cabt-journal-layout"><div class="cabt-journal-sheet cabt-surface">
             <div class="cabt-journal-key"><span class="cabt-count" aria-live="polite">Строк: ${rows.length} из ${classSize}</span>
             <div class="cabt-legend">${[['is-done','Глава пройдена'],['is-part','Частично'],['is-stuck','Застрял'],['','Не начата']].map(([state,label]) => `<span><i class="cabt-key ${state}" aria-hidden="true"></i>${label}</span>`).join('')}</div></div>
             ${rows.length ? `<div class="cabt-tablewrap cabt-matrixwrap" role="region" aria-label="Успеваемость по главам" tabindex="0"><table class="cabt-gm" style="--chapters:${groups.length}"><caption class="cab-sr">Зачтённые миссии по главам · ${TRACK_LABELS[matrixTrack]}</caption><thead><tr><th class="cabt-g-name" scope="col">Ученик</th>${head}</tr></thead><tbody>${body}</tbody>${foot ? `<tfoot>${foot}</tfoot>` : ''}</table></div>`
-                : '<p class="cab-empty">По этим фильтрам учеников нет.</p>'}
-        </div>${help.length ? `<aside class="cabt-journal-help" aria-labelledby="cabt-journal-help"><h4 id="cabt-journal-help">Нужна помощь</h4><ul>${help.join('')}</ul></aside>` : ''}</div></section>`;
+                : '<section class="cabt-blank"><h4>Ученики не найдены</h4><p>Измените поиск или выберите другой класс.</p></section>'}
+        </div>${help.length ? `<aside class="cabt-journal-help cabt-surface" aria-labelledby="cabt-journal-help"><header><h4 id="cabt-journal-help">Нужна помощь</h4><span>${help.length}</span></header><ul>${help.join('')}</ul></aside>` : ''}</div></section>`;
 }
 
 /* ---------- Ученик ---------- */
@@ -720,17 +730,17 @@ function renderStudent(): string {
     const status = summary ? studentStatus(summary) : 'new';
     const seen = summary ? lastSeen(summary) : s.lastActiveAt;
     return `<div class="cabt-student">
-        <header class="cabt-student__head">
-            ${back}
+        ${back}
+        <header class="cabt-student__head cabt-surface">
             <div class="cabt-student__who"><span class="cab-avatar" aria-hidden="true">${esc(initials(s.fullName))}</span>
                 <div><h3 data-student-name tabindex="-1">${esc(s.fullName)}</h3><p class="cab-muted">${esc(s.login)} · ${s.classId ? esc(className(s.classId)) : 'Без класса'} · ${seen ? `активность ${esc(ago(seen))}` : 'входов ещё не было'}</p></div></div>
             <span class="cab-chip cab-chip--${status === 'stuck' ? 'danger' : status === 'away' ? 'warn' : status === 'today' ? 'ok' : 'plain'}">${STATUS_LABELS[status]}</span>
             ${canInspectSessions() ? '<button type="button" class="cab-btn cab-btn--ghost cab-btn--sm" data-act="student-sessions">Сессии ученика</button>' : ''}
+            <div class="cab-seg cabt-student-nav" role="group" aria-label="Карточка ученика">
+                ${(Object.entries(STUDENT_SECTIONS) as [StudentSection, string][]).map(([section, label]) =>
+                    `<button type="button" class="cab-seg__btn${studentSection === section ? ' is-active' : ''}" data-act="student-section" data-section="${section}" aria-pressed="${studentSection === section}" aria-controls="cabt-student-${section}">${label}</button>`).join('')}
+            </div>
         </header>
-        <div class="cab-seg cabt-student-nav" role="group" aria-label="Карточка ученика">
-            ${(Object.entries(STUDENT_SECTIONS) as [StudentSection, string][]).map(([section, label]) =>
-                `<button type="button" class="cab-seg__btn${studentSection === section ? ' is-active' : ''}" data-act="student-section" data-section="${section}" aria-pressed="${studentSection === section}" aria-controls="cabt-student-${section}">${label}</button>`).join('')}
-        </div>
         <section class="cabt-student-section cabt-student__main" id="cabt-student-study" data-student-section="study" aria-label="Миссии"${studentSection === 'study' ? '' : ' hidden'}>
             ${focus && (mission?.id !== focus.questId || mission?.track !== focus.track) ? `<div class="cabt-study-focus${stuck ? ' is-stuck' : ''}">
                 <div><strong>${stuck ? 'Нужна помощь' : 'Последняя проверка'}</strong>
@@ -814,10 +824,14 @@ function renderStuck(): string {
         <h5>Последние неудачные попытки</h5>
         ${stuckDetail.data.failures.map((item) => `<div class="cabt-failure"><div class="cab-muted">${esc(item.name)} · ${fmtDateTime(item.at)} · ${esc(item.titles.join('; ') || 'без замечаний')}</div>${attemptFailureLine(item.failure)}<pre class="cab-code-pre">${esc(item.code || '(код не передан)')}</pre></div>`).join('') || '<p class="cab-empty">Неудачных попыток нет.</p>'}`}
     </section>` : '';
-    return `<div class="cabt-pagehead"><h3>Трудные миссии</h3></div><div class="cabt-toolbar"><div class="cab-seg" role="tablist" aria-label="Язык">${seg}</div>
-            <label class="cabt-inline"><span class="cab-sr">Класс</span><select class="cab-input" data-filter="classId" data-reload="stuck"><option value="">Все классы</option><option value="none"${filter.classId === 'none' ? ' selected' : ''}>Без класса</option>${(overview?.classes ?? []).map((item) => `<option value="${item.id}"${filter.classId === item.id ? ' selected' : ''}>${esc(item.name)}</option>`).join('')}</select></label></div>
-        <p class="cab-lead">Сначала показаны миссии с наибольшим числом ошибок. Выберите миссию, чтобы открыть попытки учеников и их код. В графе «Опытов» учитываются успешные промежуточные проверки.</p>
-        ${table}${detail}`;
+    return `<section class="cabt-difficult" aria-labelledby="cabt-difficult-title">
+        <div class="cabt-pagehead"><div><h3 id="cabt-difficult-title">Трудные миссии</h3><p>Выберите миссию, чтобы разобрать попытки учеников и посмотреть их код.</p></div></div>
+        <div class="cabt-surface">
+            <div class="cabt-journal-tools"><div class="cab-field"><span>Курс</span><div class="cab-seg" role="tablist" aria-label="Язык">${seg}</div></div>
+            <label class="cab-field"><span>Класс</span><select class="cab-input" data-filter="classId" data-reload="stuck"><option value="">Все классы</option><option value="none"${filter.classId === 'none' ? ' selected' : ''}>Без класса</option>${(overview?.classes ?? []).map((item) => `<option value="${item.id}"${filter.classId === item.id ? ' selected' : ''}>${esc(item.name)}</option>`).join('')}</select></label></div>
+            ${table}
+        </div>${detail}
+    </section>`;
 }
 
 /* ---------- Что улучшить ---------- */
@@ -849,7 +863,7 @@ function renderImprove(): string {
     const periods = [7, 30, 90].map((days) => `<button type="button" class="cab-seg__btn${metricsDays === days ? ' is-active' : ''}" role="tab" aria-selected="${metricsDays === days}" data-act="metrics-days" data-days="${days}">${days} дн.</button>`).join('');
     let body: string;
     if (metrics === undefined) body = pendingSection('Считаем…');
-    else if (metrics === null || metrics.events === 0) body = '<p class="cab-empty">Данных пока нет. Метрика копится, пока ученики работают в симуляторе: открывают миссии, просят подсказки, уходят или проходят.</p>';
+    else if (metrics === null || metrics.events === 0) body = '<section class="cabt-blank"><h4>За этот период нет данных</h4><p>Здесь появится статистика после того, как ученики начнут открывать и проходить миссии.</p></section>';
     else {
         const m = metrics;
         const scored = m.quests.map((row) => ({ row, score: troubleScore(row) }));
@@ -864,9 +878,14 @@ function renderImprove(): string {
             .map(([track, count]) => `${TRACK_LABELS[track as AccountTrack] ?? track} — ${count}`).join(', ');
         const errors = Object.entries(m.errors ?? {}).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([label, count]) => `${errorKindLabel(label)} — ${count}`).join(', ');
         const load = m.loadMs?.count ? `Страница открывалась медиану ${fmtDuration(Math.round(m.loadMs.median / 1000))}, медленнее — до ${fmtDuration(Math.round(m.loadMs.p95 / 1000))} (95% случаев).` : '';
-        body = `<p class="cab-lead">За ${m.days} ${plural(m.days, 'день', 'дня', 'дней')}: ${m.sessions} ${plural(m.sessions, 'вкладка', 'вкладки', 'вкладок')} с работой в симуляторе${roles.length ? `. Запусков: ${roles.map((item) => `${item.label} — ${item.count}`).join(', ')}` : ''}. Карту заданий открывали ${m.mapOpens} ${plural(m.mapOpens, 'раз', 'раза', 'раз')}, личный кабинет — ${m.cabinetOpens}.</p>
-            ${runs || errors || load ? `<p class="cab-muted">${[runs ? `Запуски программ: ${runs}.` : '', load, errors ? `Ошибки в браузере: ${errors}.` : ''].filter(Boolean).join(' ')}</p>` : ''}
+        body = `<dl class="cabt-summary-grid" aria-label="Активность за ${m.days} ${plural(m.days, 'день', 'дня', 'дней')}">
+                <div><dt>Вкладок с работой в симуляторе</dt><dd>${m.sessions}</dd></div>
+                <div><dt>Открытий карты заданий</dt><dd>${m.mapOpens}</dd></div>
+                <div><dt>Открытий кабинета</dt><dd>${m.cabinetOpens}</dd></div>
+            </dl>
+            ${runs || errors || load || roles.length ? `<p class="cabt-improve-activity cab-muted">${[roles.length ? `Запуски по ролям: ${roles.map((item) => `${item.label} — ${item.count}`).join(', ')}.` : '', runs ? `Запуски программ: ${esc(runs)}.` : '', load, errors ? `Ошибки в браузере: ${esc(errors)}.` : ''].filter(Boolean).join(' ')}</p>` : ''}
             ${scriptErrorList(m.scriptErrors)}
+            <div class="cabt-improve-grid">
             <section class="cab-block" aria-labelledby="cabt-worst-h"><h3 id="cabt-worst-h">Что стоит переписать в первую очередь</h3>
             ${worst.length ? `<ol class="cabt-worst">${worst.map(({ row, score }) => `<li><div><strong>${TRACK_LABELS[row.track]} · ${esc(titleOf(row.track, row.questId))}</strong>
                 <p class="cab-muted">Открывали ${row.opens} ${plural(row.opens, 'раз', 'раза', 'раз')}, ушли без зачёта ${row.leaves}, подсказку открывали ${row.hints}. ${row.medianLeaveSeconds !== null ? `Уходят обычно через ${fmtDuration(row.medianLeaveSeconds)}.` : ''}</p></div>
@@ -877,13 +896,14 @@ function renderImprove(): string {
             ${copied.length ? `<ol class="cabt-worst">${copied.map(({ row, share }) => `<li><div><strong>${TRACK_LABELS[row.track]} · ${esc(titleOf(row.track, row.questId))}</strong>
                 <p class="cab-muted">Зачётов ${row.passes}, из них после показа решения ${row.passShown}; решение открывали ${row.solutionOpens} ${plural(row.solutionOpens, 'раз', 'раза', 'раз')}, неудачных проверок ${row.fails}.</p></div>
                 <span class="cabt-score" title="Доля зачётов после «Показать решение», %">${share}%</span></li>`).join('')}</ol>` : '<p class="cab-muted">Пока не видно: нужно хотя бы три зачёта на миссии после обновления метрики.</p>'}
-            </section>
+            </section></div>
             <section class="cab-block" aria-labelledby="cabt-all-h"><h3 id="cabt-all-h">Все миссии</h3>
             <div class="cabt-tablewrap"><table class="cabt-table cabt-table--plain"><thead><tr><th scope="col">Миссия</th><th scope="col">Открытий</th><th scope="col">Подсказки</th><th scope="col" title="Неверных ответов на вопрос перед проверкой из всех ответов">Прогноз: ошибок</th><th scope="col">Решение показано</th><th scope="col">Прошли</th><th scope="col">Своим кодом</th><th scope="col">Ушли</th><th scope="col" title="Самая частая категория первого замечания, самая частая ошибка программы и сколько проверок не запустились из-за пустой программы или нехватки блоков">Почему не проходит</th><th scope="col">Время до зачёта</th><th scope="col">Время до ухода</th><th scope="col">Трудность</th></tr></thead>
             <tbody>${sorted.map(({ row, score }) => `<tr><td>${TRACK_LABELS[row.track]} · ${esc(titleOf(row.track, row.questId))}</td><td class="cab-num">${row.opens}</td><td class="cab-num">${row.hints}</td><td class="cab-num">${row.predictRight + row.predictWrong ? `${row.predictWrong} из ${row.predictRight + row.predictWrong}` : '—'}</td><td class="cab-num">${row.solutionOpens}</td><td class="cab-num">${row.done}</td><td class="cab-num">${row.passOwn}</td><td class="cab-num">${row.leaves}</td><td>${whyNotPassed(row)}</td><td class="cab-num">${fmtDuration(row.medianDoneSeconds)}</td><td class="cab-num">${fmtDuration(row.medianLeaveSeconds)}</td><td class="cab-num">${score === null ? '<span class="cab-muted" title="Меньше трёх открытий">мало данных</span>' : score}</td></tr>`).join('')}</tbody></table></div></section>
             <p class="cab-hint">Метрика анонимна: в ней нет имён, логинов и кода, только название события, миссия, время и случайный номер вкладки; о проверке — исход, совпал ли код с эталоном или заготовкой и показывали ли решение (сам код и текст замечаний не передаются). «Почему не проходит» — категория первого замечания неудачной проверки (не взлетел, не долетел, ошибка запуска), самая частая ошибка программы и сколько раз проверка не запустилась. «Ошибки в программах» — категория ошибки Lua или Python: какая запись словаря объяснила её ученику. «Трудность» — доля тех, кто ушёл без зачёта, плюс доля открывших подсказку; для миссий, открытых меньше трёх раз, не считается.</p>`;
     }
-    return `<div class="cabt-pagehead"><h3>Анализ заданий</h3></div><div class="cabt-toolbar"><div class="cab-seg" role="tablist" aria-label="Период">${periods}</div></div>${body}`;
+    return `<section class="cabt-improve" aria-labelledby="cabt-improve-title"><div class="cabt-pagehead"><h3 id="cabt-improve-title">Анализ заданий</h3>
+        <div class="cab-field"><span>Период</span><div class="cab-seg" role="tablist" aria-label="Период">${periods}</div></div></div>${body}</section>`;
 }
 
 /* ---------- Окна ---------- */
@@ -1035,19 +1055,19 @@ function renderOrg(): string {
         ${actions ? `<details class="cabo-disclosure cabo-teacher-actions"><summary aria-label="Действия для ${esc(teacher.fullName)}">Действия</summary><div>${actions}</div></details>` : ''}
     </li>`;
     }).join('');
-    return `<div class="cabo-workspace"><div class="cabt-pagehead cabo-heading"><div><h3>${esc(org.name)}</h3>${org.blocked ? '<p class="cabo-org-blocked">Вход для учителей закрыт</p>' : ''}</div>${rename}</div>
+    return `<section class="cabo-workspace" aria-labelledby="cabo-workspace-title"><div class="cabt-pagehead cabo-heading"><div><h3 id="cabo-workspace-title">${esc(org.name)}</h3>${org.blocked ? '<p class="cabo-org-blocked">Вход для учителей закрыт</p>' : ''}</div>${rename}</div>
         ${renderClassShortcuts()}
         <div class="cabo-workspace__columns">
-        <section class="cabo-section cabo-student-invites" aria-labelledby="cabo-students-h">
-            <h3 id="cabo-students-h">Ссылки для учеников</h3>
+        <section class="cabo-section cabo-student-invites cabt-surface" aria-labelledby="cabo-students-h">
+            <header><h3 id="cabo-students-h">Ссылки для учеников</h3></header>
             ${canWrite ? renderInviteList(invites, 'student') + inviteForm('student') : '<p class="cab-muted">Ссылки доступны учителю в его аккаунте.</p>'}
         </section>
-        <section class="cabo-section cabo-team-section" aria-labelledby="cabo-team-h">
-            <h3 id="cabo-team-h" tabindex="-1">Преподаватели</h3>
+        <section class="cabo-section cabo-team-section cabt-surface" aria-labelledby="cabo-team-h">
+            <header><h3 id="cabo-team-h" tabindex="-1">Преподаватели</h3><span>${teachers.length}</span></header>
             ${team ? `<ul class="cabo-team">${team}</ul>` : '<p class="cab-muted">В команде пока нет преподавателей.</p>'}
             ${canManage ? `<div class="cabo-colleague-invites"><h4>Ссылки для коллег</h4>${renderInviteList(invites, 'teacher')}${inviteForm('teacher')}</div>` : ''}
         </section>
-    </div></div>`;
+    </div></section>`;
 }
 
 function organizationRow(org: AdminOrg): string {
@@ -1057,7 +1077,7 @@ function organizationRow(org: AdminOrg): string {
     const state = org.blocked ? '<span class="cabo-org-blocked">Вход для учителей закрыт</span>'
         : main ? '<span class="cabo-org-kind">Основная организация</span>' : '';
     const activity = org.lastActiveAt
-        ? `<span>Последняя активность</span> <time datetime="${new Date(org.lastActiveAt).toISOString()}" title="${esc(fmtDateTime(org.lastActiveAt))}">${esc(ago(org.lastActiveAt))}</time>`
+        ? `<span class="cabo-org-recent-label">Последняя активность</span> <time datetime="${new Date(org.lastActiveAt).toISOString()}" title="${esc(fmtDateTime(org.lastActiveAt))}">${esc(ago(org.lastActiveAt))}</time>`
         : 'Активности пока нет';
     return `<li class="cabo-org-row">
         <div class="cabo-org-identity"><h4>${name}</h4>${state}
@@ -1081,15 +1101,17 @@ function renderAdmin(): string {
         return terms.every(term => text.includes(term)) && (orgAccess === 'all' || org.blocked === (orgAccess === 'blocked'));
     });
     const rows = matches.map(organizationRow).join('');
-    return `<div class="cabo-directory" aria-busy="${Boolean(directoryLoad)}">
-        <div class="cabt-pagehead"><h3>Организации</h3></div>
+    return `<section class="cabo-directory" aria-busy="${Boolean(directoryLoad)}" aria-labelledby="cabo-directory-title">
+        <div class="cabt-pagehead"><h3 id="cabo-directory-title">Организации</h3></div>
+        <div class="cabt-surface">
         <div class="cabt-roster-tools"><label class="cab-field"><span>Поиск</span><input type="search" class="cab-input" placeholder="Название или владелец" data-filter="org-search" data-keep="org-search" value="${esc(orgSearch)}"></label>
         <label class="cab-field"><span>Доступ</span><select class="cab-input" data-filter="org-access" data-keep="org-access">${[['all', 'Все организации'], ['active', 'Действующие'], ['blocked', 'Заблокированные']].map(([key, label]) => `<option value="${key}"${orgAccess === key ? ' selected' : ''}>${label}</option>`).join('')}</select></label></div>
         <div class="cabt-register-meta"><span aria-live="polite">Показано ${matches.length} из ${adminOrgs.length}</span>
         ${orgSearch || orgAccess !== 'all' ? '<button type="button" class="cab-link" data-act="reset-org-filters">Сбросить фильтры</button>' : ''}</div>
-        ${rows ? `<ul class="cabo-org-list" aria-label="Список организаций">${rows}</ul>`
+        ${rows ? `<div class="cabo-org-labels" aria-hidden="true"><span>Организация</span><span>Участники</span><span>Последняя активность</span></div><ul class="cabo-org-list" aria-label="Список организаций">${rows}</ul>`
             : `<section class="cabt-blank"><h4>${adminOrgs.length ? 'Организации не найдены' : 'Пока нет организаций'}</h4><p>${adminOrgs.length ? 'Измените запрос или выберите другой доступ.' : 'Здесь появятся организации, созданные учителями при регистрации.'}</p></section>`}
-    </div>`;
+        </div>
+    </section>`;
 
 }
 

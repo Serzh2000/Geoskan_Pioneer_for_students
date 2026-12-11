@@ -1,207 +1,324 @@
-/* Учебный кабинет: одно ближайшее задание, затем журнал занятий. */
-.student-next,
-.student-heading {
-    display: flex;
-    align-items: start;
-    justify-content: space-between;
-    flex-wrap: wrap;
-    gap: 16px 28px;
+/* Учебный кабинет. */
+#cab-main {
+    container: student-work / inline-size;
+    --student-inset: 20px;
 }
-.student-next {
-    padding: clamp(18px, 2.5vw, 32px);
-    color: var(--text-strong);
+.student-next,
+.student-surface,
+.student-record__result {
+    min-width: 0;
+    color: var(--text-color);
     background: var(--card-bg);
     border: 1px solid var(--border-color);
-    border-radius: 12px;
+    border-radius: var(--cab-radius);
 }
-.student-next__body { flex: 1 1 26rem; min-width: 0; }
+.student-next {
+    --student-next-inset: clamp(20px, 3.2cqi, 38px);
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(16rem, 33%);
+}
+.student-next__body,
+.student-next__course { min-width: 0; padding: var(--student-next-inset); }
+.student-next__body { align-self: center; }
+.student-next__course {
+    display: grid;
+    align-content: center;
+    gap: 20px;
+    border-inline-start: 1px solid var(--border-color);
+    border-start-end-radius: inherit;
+    border-end-end-radius: inherit;
+    background: color-mix(in srgb, var(--panel-bg-strong) 45%, var(--card-bg));
+}
+.student-heading {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    justify-content: space-between;
+    gap: 14px 24px;
+}
 .student-next h2,
 .student-heading h2 {
     margin: 0;
     color: var(--text-strong);
-    font-size: clamp(23px, 2.1vw, 32px);
-    font-weight: 650;
-    line-height: 1.16;
-    letter-spacing: -.028em;
+    font-size: clamp(26px, 3.2cqi, 36px);
+    font-weight: 680;
+    line-height: 1.13;
+    letter-spacing: -.025em;
     overflow-wrap: anywhere;
     text-wrap: balance;
 }
 .student-next__where,
 .student-picker,
-.student-secondary { color: var(--text-muted); font-size: 13px; line-height: 1.5; }
-.student-next__where { margin: 7px 0 0; }
-.student-next__goal { margin: 15px 0 0; max-width: 62ch; color: var(--text-color); font-size: 15px; line-height: 1.65; }
-.student-next .cab-btn { margin-top: 18px; min-height: 42px; }
-.student-picker { display: grid; gap: 4px; min-width: min(100%, 10.25rem); }
-.student-picker select { min-height: 38px; }
-.student-picker span { font-weight: 550; }
-.student-heading { align-items: end; }
-.student-heading h2 { padding-bottom: 4px; }
-.student-secondary { margin: 0; }
-.student-overview-grid,
-.student-profile {
+.student-secondary { color: var(--text-muted); font-size: 13px; line-height: 1.45; }
+.student-next__where { margin: 8px 0 0; }
+.student-next__body .student-next__where { margin: 0 0 10px; font-weight: 550; }
+.student-next__goal {
+    margin: 13px 0 0;
+    max-width: 62ch;
+    color: var(--text-color);
+    font-size: 15px;
+    line-height: 1.6;
+    overflow-wrap: anywhere;
+}
+.student-next .cab-btn {
+    min-height: 42px;
+    max-width: 100%;
+    margin-top: 20px;
+    white-space: normal;
+    text-align: start;
+}
+.student-picker {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
-    align-items: start;
-    gap: clamp(18px, 3vw, 44px);
+    gap: 6px;
+    min-width: 0;
+    width: min(100%, 17rem);
+    font-weight: 600;
 }
-.student-tracks,
-.student-activity,
-.student-checks,
-.student-notes,
-.student-awards,
-.student-profile section { min-width: 0; }
-.student-tracks h3, .student-activity h3, .student-checks h3, .student-notes h3,
-.student-awards h3, .student-profile h3, .student-rank h3 {
-    margin: 0 0 14px;
+.student-next__course .student-picker { width: 100%; }
+.student-picker select { min-width: 0; width: 100%; min-height: 40px; }
+.student-course-progress { display: grid; gap: 7px; }
+.student-course-progress > div {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 3px 12px;
+    color: var(--text-muted);
+    font-size: 13px;
+}
+.student-course-progress strong { color: var(--text-strong); font-variant-numeric: tabular-nums; }
+.student-secondary { margin: 0; }
+
+.student-overview-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.04fr) minmax(0, .96fr);
+    gap: 16px;
+}
+.student-overview-grid--journal { grid-template-columns: minmax(0, 1.17fr) minmax(0, .83fr); align-items: start; }
+.student-overview-grid > :only-child { grid-column: 1 / -1; }
+.student-section-title {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+    margin: 0;
+    padding: 14px var(--student-inset);
+    border-bottom: 1px solid var(--border-color);
     color: var(--text-strong);
-    font-size: 18px;
-    font-weight: 650;
-    letter-spacing: -.015em;
+    font-size: 17px;
+    font-weight: 660;
+    letter-spacing: -.012em;
     line-height: 1.3;
+    overflow-wrap: anywhere;
 }
+p.student-section-title {
+    color: var(--text-muted);
+    font-size: 13px;
+    letter-spacing: normal;
+    font-weight: 600;
+}
+.student-section-body { min-width: 0; padding: 16px var(--student-inset) var(--student-inset); }
 .student-tracks ul, .student-checks ul, .student-notes ul, .student-groups,
 .student-missions, .student-awards ul { margin: 0; padding: 0; list-style: none; }
 .student-tracks li {
     display: grid;
     align-items: center;
-    grid-template-columns: minmax(7.4em, 1fr) minmax(2.5em, 1fr) 5.2em;
-    gap: 12px;
-    min-height: 37px;
-    font-size: 14px;
-    border-bottom: 1px solid var(--border-color);
+    grid-template-columns: minmax(6.5em, 1.1fr) minmax(1.75em, 1fr) 5em;
+    gap: 8px 12px;
+    min-height: 39px;
+    padding: 7px var(--student-inset);
+    font-size: 13.5px;
+    overflow-wrap: anywhere;
 }
+.student-tracks li.is-current { background: color-mix(in srgb, var(--accent-soft) 53%, var(--card-bg)); }
+.student-tracks li.is-current > span:first-child { color: var(--text-strong); font-weight: 650; }
 .student-count { color: var(--text-muted); font-size: 13px; font-variant-numeric: tabular-nums; }
-.student-tracks .student-count { text-align: right; }
+.student-tracks .student-count { text-align: end; }
 .student-meter {
     appearance: none;
     width: 100%;
-    height: 5px;
+    height: 6px;
     overflow: hidden;
     border: 0;
     border-radius: 6px;
     background: var(--panel-bg-strong);
-    color: var(--accent-color-strong);
+    color: var(--accent-color);
 }
-.student-meter::-webkit-progress-bar { background: var(--panel-bg-strong); }
-.student-meter::-webkit-progress-value { background: var(--accent-color-strong); border-radius: inherit; }
-.student-meter::-moz-progress-bar { background: var(--accent-color-strong); border-radius: inherit; }
-.student-activity .cab-cal { margin: 0 0 10px; }
-.student-activity .student-secondary { margin-top: 5px; }
-.student-checks li, .student-notes li, .student-awards li {
-    padding: 12px 0;
-    border-bottom: 1px solid var(--border-color);
+.student-course-progress .student-meter { height: 7px; background: var(--border-color); }
+.student-meter::-webkit-progress-bar { background: transparent; }
+.student-meter::-webkit-progress-value { background: var(--accent-color); border-radius: inherit; }
+.student-meter::-moz-progress-bar { background: var(--accent-color); border-radius: inherit; }
+.student-activity .cab-cal { width: fit-content; max-width: 100%; margin: 0 0 10px; }
+.student-activity .cab-cal__cell { width: clamp(12px, 2.5cqi, 20px); height: auto; aspect-ratio: 1; }
+.student-activity .cab-hint { margin: 0; }
+.student-activity .student-secondary { margin-top: 8px; }
+
+.student-tracks li + li, .student-checks li + li, .student-notes li + li,
+.student-groups li + li, .student-missions > li + li { border-top: 1px solid var(--border-color); }
+.student-tracks li:last-child,
+.student-groups li:last-child button,
+.student-missions li:last-child .student-missions__row:not([aria-expanded=true]),
+.student-checks li:last-child .student-entry,
+.student-notes li:last-child .student-entry {
+    border-end-start-radius: var(--cab-radius);
+    border-end-end-radius: var(--cab-radius);
 }
-.student-checks li { display: flex; justify-content: space-between; align-items: baseline; gap: 8px 20px; }
+.student-groups li:first-child button {
+    border-start-start-radius: var(--cab-radius);
+    border-start-end-radius: var(--cab-radius);
+}
 .student-checks strong, .student-notes strong, .student-awards strong, .student-groups strong, .student-missions strong {
-    color: var(--text-strong); font-size: 14px; font-weight: 600; overflow-wrap: anywhere;
+    color: var(--text-strong);
+    font-size: 14px;
+    font-weight: 620;
+    overflow-wrap: anywhere;
 }
 .student-checks small, .student-notes small, .student-awards small, .student-groups small, .student-missions small {
-    display: block; margin-top: 3px; color: var(--text-muted); font-size: 12.5px; line-height: 1.5;
+    display: block;
+    margin-top: 3px;
+    color: var(--text-muted);
+    font-size: 12.5px;
+    line-height: 1.45;
+    overflow-wrap: anywhere;
 }
-.student-checks__result { max-width: 47%; font-size: 13px; text-align: right; }
-.student-notes p, .student-awards p, .student-disclosure p { margin: 5px 0; max-width: 72ch; font-size: 14px; line-height: 1.6; overflow-wrap: anywhere; }
-.student-groups li, .student-missions li { border-bottom: 1px solid var(--border-color); }
-.student-groups li:first-child, .student-missions > li:first-child { border-top: 1px solid var(--border-color); }
-.student-groups button, .student-missions__row {
+.student-groups button,
+.student-missions__row,
+.student-entry {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto 16px;
     align-items: center;
-    gap: 4px 16px;
+    gap: 4px 14px;
     width: 100%;
-    padding: 13px 8px;
-    border: none;
-    background: transparent;
+    min-height: 52px;
+    padding: 12px var(--student-inset);
     color: var(--text-color);
     font: inherit;
-    text-align: left;
+    text-align: start;
+    background: transparent;
+    border: 0;
     cursor: pointer;
 }
-.student-groups button:hover, .student-missions__row:hover, .student-missions__row[aria-expanded=true] { background: var(--panel-bg-strong); }
-.student-groups button:focus-visible, .student-missions__row:focus-visible, .student-disclosure summary:focus-visible {
-    outline: 2px solid var(--accent-color-strong); outline-offset: -2px;
+.student-groups .is-current button { background: color-mix(in srgb, var(--accent-soft) 53%, var(--card-bg)); }
+.student-groups .is-current small,
+.student-missions [data-mission-state='available'] .student-missions__row small { color: var(--accent-color-strong); font-weight: 600; }
+.student-groups button:hover, .student-missions__row:hover, .student-entry:hover,
+.student-missions__row[aria-expanded=true] { background: var(--panel-bg-strong); }
+.student-groups button:focus-visible, .student-missions__row:focus-visible,
+.student-entry:focus-visible, .student-disclosure summary:focus-visible {
+    outline: 2px solid var(--accent-color-strong);
+    outline-offset: -2px;
 }
-.student-groups button > svg, .student-missions__row > svg { width: 16px; color: var(--text-muted); transform: rotate(180deg); }
+.student-groups button > svg, .student-missions__row > svg, .student-entry > svg {
+    width: 16px;
+    color: var(--text-muted);
+    transform: rotate(180deg);
+}
 .student-missions__row[aria-expanded=true] > svg { transform: rotate(-90deg); }
-.student-missions__row { grid-template-columns: 2em minmax(0, 1fr) auto 16px; min-height: 48px; }
+.student-missions__row { grid-template-columns: 2em minmax(0, 1fr) minmax(7em, auto) 16px; }
 .student-missions__row small { margin-top: 0; }
-.student-return button { display: inline-flex; align-items: center; gap: 5px; min-height: 34px; color: var(--text-color); }
 .student-return { display: flex; flex-wrap: wrap; gap: 4px 14px; }
-.student-missions__detail { display: grid; justify-items: start; gap: 12px; padding: 12px 12px 24px; }
+.student-return button { display: inline-flex; align-items: center; gap: 5px; min-height: 34px; color: var(--text-color); }
+.student-missions__detail {
+    display: grid;
+    justify-items: start;
+    gap: 12px;
+    padding: 16px var(--student-inset) 22px;
+    border-top: 1px solid var(--border-color);
+}
 .student-missions__detail > div { width: 100%; min-width: 0; }
 .student-missions__detail h4 { margin: 0; font-size: 14px; }
 .student-missions__detail .cab-code { max-width: 100%; }
 .student-missions__detail .cab-empty { padding: 0; }
 .student-comment { display: grid; gap: 4px; margin: 0; overflow-wrap: anywhere; }
-.student-rank { display: flex; gap: 14px; align-items: center; }
-.student-rank h3 { margin: 0; }
-.student-rank p { margin: 4px 0 0; color: var(--text-muted); font-size: 14px; }
-.student-awards h3 span { margin-left: 8px; color: var(--text-muted); font-size: 13px; font-weight: 500; }
-.student-awards ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); gap: 0 24px; }
-.student-awards li { display: grid; align-content: start; grid-template-columns: 52px minmax(0, 1fr); gap: 12px; }
-.student-awards p { color: var(--text-color); }
-.student-profile { max-width: 58rem; }
-.student-profile .cab-form { max-width: 27rem; }
-.student-profile form button { justify-self: start; }
-.student-account { display: grid; grid-template-columns: auto 1fr; gap: 5px 14px; margin: 0 0 18px; font-size: 14px; }
-.student-account dt { color: var(--text-muted); }
-.student-account dd { margin: 0; overflow-wrap: anywhere; }
-.student-disclosure { padding: 12px 0; border-block: 1px solid var(--border-color); }
-.student-disclosure summary { width: fit-content; color: var(--text-strong); font-size: 14px; font-weight: 600; line-height: 1.6; cursor: pointer; }
-.student-disclosure[open] p { margin-top: 10px; }
-@media (max-width: 650px) {
-    .student-next, .student-heading { flex-direction: column; }
-    .student-next__body { flex: none; width: 100%; }
-    .student-next .student-picker { width: 100%; order: -1; }
-    .student-heading { align-items: stretch; }
-    .student-missions__row { grid-template-columns: 1.5em minmax(0, 1fr) 16px; }
-    .student-missions__row small { grid-row: 2; grid-column: 2; }
-    .student-missions__row > svg { grid-row: 1 / 3; grid-column: 3; }
-}
-@media (max-width: 420px) {
-    .student-tracks li { gap: 8px; grid-template-columns: minmax(6em, 1fr) minmax(1.8em, .6fr) auto; }
-    .student-checks__result { max-width: none; text-align: left; }
-}
-.student-checks li, .student-notes li { display: block; padding: 0; }
-.student-entry {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, .65fr) 16px;
-    align-items: center;
-    gap: 6px 16px;
-    width: 100%;
-    padding: 13px 8px;
-    text-align: left;
-    font: inherit;
-    color: var(--text-color);
-    background: transparent;
-    border: 0;
-    cursor: pointer;
-}
-.student-entry:hover { background: var(--panel-bg-strong); }
-.student-entry:focus-visible { outline: 2px solid var(--accent-color-strong); outline-offset: -2px; }
-.student-entry > svg { width: 16px; color: var(--text-muted); transform: rotate(180deg); }
-.student-entry__note { display: block; max-width: 74ch; margin-top: 5px; line-height: 1.6; font-size: 14px; overflow-wrap: anywhere; }
+
+.student-entry { grid-template-columns: minmax(0, 1fr) minmax(0, .72fr) 16px; }
 .student-notes .student-entry { grid-template-columns: minmax(0, 1fr) 16px; }
-.student-entry .student-checks__result { max-width: none; overflow-wrap: anywhere; }
-.student-record { display: grid; align-content: start; gap: 22px; max-width: 66rem; }
+.student-checks__result { text-align: end; }
+.student-checks__result .cab-chip { white-space: normal; text-align: start; }
+.student-checks__result .cab-chip::before { flex: none; }
+.student-entry__note {
+    display: block;
+    max-width: 74ch;
+    margin-top: 5px;
+    font-size: 14px;
+    line-height: 1.55;
+    overflow-wrap: anywhere;
+}
+.student-record { display: grid; align-content: start; gap: 20px; }
 .student-record .student-heading { align-items: start; }
 .student-record .student-heading > div { flex: 1 1 20rem; min-width: 0; }
-.student-record h3, .student-record h4 { margin: 0 0 10px; font-size: 16px; line-height: 1.45; color: var(--text-strong); }
+.student-record h3, .student-record h4 { margin: 0 0 8px; color: var(--text-strong); font-size: 16px; line-height: 1.45; }
 .student-record h2:focus { outline: none; }
-.student-record .student-heading h2 { padding: 0; }
-.student-record__result { padding: 18px 0; border-block: 1px solid var(--border-color); }
+.student-record__result { padding: 17px var(--student-inset); }
 .student-record__result p { margin: 0; }
 .student-record__note, .student-feedback { max-width: 74ch; font-size: 15px; line-height: 1.6; overflow-wrap: anywhere; }
 .student-verdict { font-size: 15px; font-weight: 650; }
-.student-verdict[data-result='solved'] { color: var(--text-strong); }
+.student-verdict[data-result='solved'] { color: var(--cab-ok); }
 .student-feedback { margin: 7px 0 0; padding-inline-start: 22px; }
 .student-record [data-cab-history] { min-width: 0; }
 .student-record .cab-code { max-width: 100%; }
 .student-record__actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 18px; }
-@media (max-width: 650px) {
-    .student-record .student-heading > div { flex-basis: auto; }
-    .student-record .student-picker { width: 100%; }
+
+.student-rank { display: flex; align-items: center; gap: 16px; padding: var(--student-inset); }
+.student-rank > svg { flex: none; }
+.student-rank h3 { margin: 0; color: var(--text-strong); font-size: 21px; font-weight: 650; line-height: 1.3; }
+.student-rank p { margin: 4px 0 0; color: var(--text-muted); font-size: 14px; line-height: 1.45; }
+.student-awards h3 span { color: var(--text-muted); font-size: 13px; font-weight: 550; }
+.student-awards ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); }
+.student-awards li {
+    display: grid;
+    align-content: start;
+    grid-template-columns: 52px minmax(0, 1fr);
+    gap: 12px;
+    padding: 15px var(--student-inset);
+}
+.student-awards p, .student-disclosure p {
+    max-width: 72ch;
+    margin: 5px 0;
+    color: var(--text-color);
+    font-size: 14px;
+    line-height: 1.55;
+    overflow-wrap: anywhere;
+}
+.student-disclosure { padding: 0 var(--student-inset) 13px; border-bottom: 1px solid var(--border-color); }
+.student-disclosure summary { width: fit-content; color: var(--text-strong); font-size: 14px; font-weight: 600; line-height: 1.6; cursor: pointer; }
+.student-disclosure[open] p { margin-top: 10px; }
+.student-profile {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: max-content 1fr;
+    align-items: start;
+    gap: 16px;
+    max-width: 58rem;
+}
+.student-profile__security { grid-column: 2; grid-row: 1 / span 2; }
+.student-profile__actions { display: grid; justify-items: start; min-width: 0; gap: 16px; }
+.student-disclosure--profile { width: 100%; padding: 13px var(--student-inset); }
+.student-profile .cab-form { max-width: 27rem; }
+.student-profile form button { justify-self: start; }
+.student-account { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 5px 14px; margin: 0 0 18px; font-size: 14px; }
+.student-account dt { color: var(--text-muted); }
+.student-account dd { margin: 0; overflow-wrap: anywhere; }
+
+@container student-work (width < 650px) {
+    .student-next, .student-overview-grid, .student-profile { grid-template-columns: minmax(0, 1fr); }
+    .student-profile__security { grid-column: auto; grid-row: auto; }
+    .student-next__course {
+        border-inline-start: 0;
+        border-block-start: 1px solid var(--border-color);
+        border-start-end-radius: 0;
+        border-end-start-radius: inherit;
+    }
+    .student-record .student-heading > div { flex-basis: 100%; }
+}
+@container student-work (width < 440px) {
+    .student-next { --student-next-inset: 16px; }
+    .student-surface, .student-record { --student-inset: 14px; }
+    .student-picker { width: 100%; }
+    .student-tracks li { gap: 8px; grid-template-columns: minmax(5.5em, 1.3fr) minmax(1em, 1fr) 4.8em; }
+    .student-missions__row { grid-template-columns: 1.6em minmax(0, 1fr) 16px; }
+    .student-missions__row small { grid-row: 2; grid-column: 2; }
+    .student-missions__row > svg { grid-row: 1 / 3; grid-column: 3; }
     .student-checks .student-entry { grid-template-columns: minmax(0, 1fr) 16px; }
-    .student-checks__result { grid-row: 2; grid-column: 1; text-align: left; }
+    .student-checks__result { grid-row: 2; grid-column: 1; text-align: start; }
     .student-checks .student-entry > svg { grid-column: 2; grid-row: 1 / 3; }
 }

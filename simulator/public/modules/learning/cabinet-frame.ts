@@ -1,4 +1,4 @@
-import { esc, ICON, inboxButton } from './cabinet-kit.js';
+import { esc, ICON, inboxButton, initials } from './cabinet-kit.js';
 
 type Section = { id: string; label: string; icon: string };
 type Frame = {
@@ -38,20 +38,28 @@ export function renderCabinetFrame(frame: Frame): string {
         `<option value="@${tool.action}">${tool.label}</option>`).join('')}</optgroup>` : '';
     const picker = cabinetPicker(`<select class="cab-input" aria-label="Раздел кабинета" data-cab-section${disabled}>${options}${toolOptions}</select>`,
         frame.sections.find(section => section.id === frame.active)?.label ?? '');
+    const [name, ...identityDetails] = frame.identity;
+    const detail = identityDetails.filter(Boolean).join(' · ');
+    const identity = name || detail;
     return `<div class="cab-frame" role="dialog" aria-modal="true" aria-labelledby="${prefix}-title"${frame.inert ? ' inert aria-hidden="true"' : ''}>
         <header class="cab-frame-head">
-            <div class="cab-frame-title"><img src="/favicon.svg" alt="" width="38" height="38"><div>
-                <h2 id="${prefix}-title">${frame.title}</h2>
-                <p>${frame.identity.filter(Boolean).map(esc).join(' · ')}</p>
-            </div></div>
-            <div class="cab-frame-actions">${inboxButton()}<button type="button" class="cab-btn cab-btn--ghost cab-btn--icon" ${frame.staff ? 'data-act="close"' : 'data-cab-close'} aria-label="Закрыть кабинет" title="Закрыть кабинет">${ICON.close}</button></div>
+            <div class="cab-frame-title">
+                <img src="/favicon.svg" alt="" width="32" height="32">
+                <div><h2 id="${prefix}-title">${esc(frame.title)}</h2>${identity ? `<p>${esc(identity)}</p>` : ''}</div>
+            </div>
+            <div class="cab-frame-actions">${inboxButton()}<button type="button" class="cab-btn cab-btn--ghost cab-btn--sm cab-frame-exit" ${frame.staff ? 'data-act="close"' : 'data-cab-close'} aria-label="В симулятор" title="В симулятор">${ICON.back}<span>В симулятор</span></button></div>
         </header>
         <aside class="cab-frame-side">
+            <div class="cab-frame-brand"><img src="/favicon.svg" alt="" width="34" height="34"><span>Пионер</span></div>
             ${frame.scope ?? ''}
             <nav class="cab-frame-links" role="tablist" aria-label="Разделы кабинета" aria-orientation="vertical">${sections.join('')}</nav>
             <label class="cab-frame-picker"><span>Раздел</span>${picker}</label>
             ${frame.staff ? `<div class="cab-frame-tools">${tools.map(tool =>
                 `<button type="button" class="cab-frame-link" data-act="${tool.action}"${disabled}>${tool.icon}<span>${tool.label}</span></button>`).join('')}</div>` : ''}
+            ${identity ? `<div class="cab-frame-account">
+                <span class="cab-frame-account-mark" aria-hidden="true">${esc(initials(identity))}</span>
+                <div><strong>${esc(identity)}</strong>${name && detail ? `<p>${esc(detail)}</p>` : ''}</div>
+            </div>` : ''}
         </aside>
         <main class="cab-frame-main ${frame.staff ? 'cabt-content' : 'cab-main'}" id="${contentId}" tabindex="0" role="tabpanel" aria-labelledby="${prefix}-nav-${frame.active}" data-cab-current="${frame.active}">${frame.body}</main>
     </div>`;
