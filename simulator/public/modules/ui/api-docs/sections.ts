@@ -40,19 +40,19 @@ export type ApiSection = {
 const categoryMeta: Record<ApiCategoryId, { title: string; description: string }> = {
     autopilot: {
         title: 'Автопилот',
-        description: 'Команды взлета, посадки, полета к точке и переходов состояний автопилота.'
+        description: 'Взлёт, посадка, поворот и полёт к точке.'
     },
     timers: {
         title: 'Таймеры и планирование',
-        description: 'Отложенный запуск действий и периодические колбэки для сценариев миссии.'
+        description: 'Выполнить действие позже или повторять его через заданный интервал.'
     },
     sensors: {
         title: 'Сенсоры и телеметрия',
-        description: 'Позиция, скорость, дальномер, батарея и другие данные состояния дрона.'
+        description: 'Координаты, скорость, заряд батареи и показания датчиков.'
     },
     camera: {
         title: 'Камера',
-        description: 'Съемка, видеопоток и доступ к кадрам симулятора.'
+        description: 'Получение кадров, съёмка и видеопоток.'
     },
     ai: {
         title: 'Нейросети (RKNN)',
@@ -64,7 +64,7 @@ const categoryMeta: Record<ApiCategoryId, { title: string; description: string }
     },
     leds: {
         title: 'LED и индикация',
-        description: 'Управление светодиодами и цветовой индикацией дрона.'
+        description: 'Цвет и яркость светодиодов.'
     },
     control: {
         title: 'Управление и RC',
@@ -80,11 +80,11 @@ const categoryMeta: Record<ApiCategoryId, { title: string; description: string }
     },
     events: {
         title: 'События FSM',
-        description: 'Константы событий автопилота, которые приходят в `callback(event)`.'
+        description: 'Что автопилот сообщает о взлёте, посадке и достижении точки через `callback(event)`.'
     },
     vehicles: {
         title: 'Транспорт (симулятор)',
-        description: 'Машины и поезда на сцене: запуск, остановка, скорость. Только в симуляторе - на реальном полигоне дрон ими не управляет.'
+        description: 'Движение машин и поездов на сцене симулятора.'
     },
     ros2: {
         title: 'ROS 2: rclpy',
@@ -181,16 +181,22 @@ function classifyEntry(name: string, language: ScriptLanguage, doc?: ApiDoc): Ap
     return 'misc';
 }
 
-function buildSearchText(name: string, doc: ApiDoc, scopeLabel: string): string {
+function normalizeSearchText(value: string): string {
+    return value.toLowerCase().replace(/ё/gu, 'е').replace(/\s+/gu, ' ').trim();
+}
+
+function buildSearchText(entry: ApiEntryView): string {
+    const { name, doc, scopeLabel, categoryId } = entry;
     const directionSearchTerms = doc.direction === 'to-autopilot'
         ? ['в автопилот', 'автопилоту', 'отправить', 'команда']
         : doc.direction === 'from-autopilot'
             ? ['от автопилота', 'из автопилота', 'приходит', 'событие']
             : [];
 
-    return [
+    return normalizeSearchText([
         name,
         scopeLabel,
+        categoryMeta[categoryId].title,
         doc.desc,
         doc.syntax,
         doc.params,
@@ -201,16 +207,26 @@ function buildSearchText(name: string, doc: ApiDoc, scopeLabel: string): string 
         ...directionSearchTerms
     ]
         .filter(Boolean)
-        .join(' ')
-        .toLowerCase();
+        .join(' '));
 }
 
 export function getPreviewScenario(name: string): ApiPreviewScenario | null {
     return previewScenarios[name] || null;
 }
 
+function matchRank(entry: ApiEntryView, query: string): number {
+    if (!query) return 0;
+    const normalizedName = normalizeSearchText(entry.name);
+    if (normalizedName === query) return 0;
+    if (normalizedName.startsWith(query)) return 1;
+    if (normalizedName.includes(query)) return 2;
+    if (entry.doc.aliases?.some(alias => normalizeSearchText(alias).includes(query))) return 3;
+    return 4;
+}
+
 export function buildSections(docs: Record<string, ApiDoc>, language: ScriptLanguage, query: string): ApiSection[] {
-    const normalizedQuery = query.trim().toLowerCase();
+    const normalizedQuery = normalizeSearchText(query).replace(/\s*\(\s*\)$/u, '');
+    const queryWords = normalizedQuery ? normalizedQuery.split(' ') : [];
     const entries = Object.entries(docs)
         .map(([name, doc]) => {
             const scopeLabel = getScopeLabel(name, language);
@@ -221,9 +237,9 @@ export function buildSections(docs: Record<string, ApiDoc>, language: ScriptLang
                 scopeLabel,
                 previewScenario: getPreviewScenario(name)
             };
-            return { entry, searchText: buildSearchText(name, doc, scopeLabel) };
+            return { entry, searchText: buildSearchText(entry) };
         })
-        .filter(({ searchText }) => !normalizedQuery || searchText.includes(normalizedQuery))
+        .filter(({ searchText }) => queryWords.every(word => searchText.includes(word)))
         .map(({ entry }) => entry);
 
     const grouped = new Map<ApiCategoryId, ApiEntryView[]>();
@@ -257,7 +273,13 @@ export function buildSections(docs: Record<string, ApiDoc>, language: ScriptLang
             id,
             title: categoryMeta[id].title,
             description: categoryMeta[id].description,
-            entries: (grouped.get(id) || []).sort((left, right) => left.name.localeCompare(right.name))
+            entries: (grouped.get(id) || []).sort((left, right) => (
+                matchRank(left, normalizedQuery) - matchRank(right, normalizedQuery)
+                || left.name.localeCompare(right.name)
+            ))
         }))
-        .filter((section) => section.entries.length > 0);
+        .filter((section) => section.entries.length > 0)
+        .sort((left, right) => (
+            matchRank(left.entries[0], normalizedQuery) - matchRank(right.entries[0], normalizedQuery)
+        ));
 }

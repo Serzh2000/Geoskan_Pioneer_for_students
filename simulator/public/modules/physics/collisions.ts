@@ -248,8 +248,16 @@ function meshesHit(node: THREE.Object3D, samples: THREE.Vector3[], ignore: THREE
         if (!propBounds.applyMatrix4(node.matrixWorld).intersectsBox(sweptBounds)) return false;
     }
     const indexed = solidMaps.get(node);
-    if (indexed) return mapCollision(node, indexed, samples, footprint.wallRadius, ignore) ||
-        (node instanceof IndexedLandscape && streetActorsHit(node, samples, footprint));
+    if (indexed) {
+        if (mapCollision(node, indexed, samples, footprint.wallRadius, ignore)) return true;
+        if (node instanceof IndexedLandscape) {
+            for (const section of node.streamedSections) {
+                if (meshesHit(section, samples, ignore, footprint)) return true;
+            }
+            return streetActorsHit(node, samples, footprint);
+        }
+        return false;
+    }
     if (isGateObject(node)) return gateHasCollision(node, samples, footprint.radius);
     if (isFpvCubeObject(node)) return fpvCubeHasCollision(node, samples, footprint.radius);
     if (shouldSkipCollisionForObject(node)) return false;

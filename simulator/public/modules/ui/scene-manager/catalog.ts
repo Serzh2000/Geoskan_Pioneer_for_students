@@ -1,7 +1,7 @@
 export type CatalogCategory = 'all' | 'flight' | 'markers' | 'landscape' | 'equipment';
 
 export function getCatalogCategory(type: string): CatalogCategory {
-    if (type === 'map-kudrovo' || type.startsWith('training-')) return 'landscape';
+    if (type === 'map-kudrovo' || type === 'map-petersburg' || type.startsWith('training-')) return 'landscape';
     if (['aruco', 'aruco-map', 'apriltag', 'apriltag-map'].includes(type)) return 'markers';
     if (['gate', 'fpv-cube', 'pylon', 'flag', 'start-position', 'heliport', 'pad-h', 'pad-charge', 'charge-station'].includes(type)) return 'flight';
     if (['building', 'road', 'rail', 'hill', 'arena-hills', 'tree', 'forest-patch', 'settlement', 'transport', 'car', 'train'].includes(type)) return 'landscape';

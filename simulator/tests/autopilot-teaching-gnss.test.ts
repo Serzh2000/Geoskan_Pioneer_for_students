@@ -48,8 +48,32 @@ afterEach(() => {
         state.removeDroneState(drone.id);
     }
     map.visible = true;
+    map.userData.presetName = 'map-kudrovo';
+    map.rotation.set(0, 0, 0);
     map.position.set(0, 0, 0);
     syncAutopilotRuntimeFromValues({});
+});
+
+test('Petersburg SDK readings and global commands use Palace Square after moving and rotating the map', () => {
+    syncAutopilotRuntimeFromValues({ Flight_com_navSystem: 0 });
+    const drone = droneAt(12);
+    map.userData.presetName = 'map-petersburg';
+    navigation.enableTeachingGnss(drone);
+    expect(sdk.pioneer2_gps_position(drone.id)).toEqual([
+        expect.closeTo(59.9395, 8), expect.closeTo(30.3145, 8), 12
+    ]);
+    map.position.set(20, -60, 2);
+    map.rotation.z = Math.PI / 2;
+    const expected = map.localToWorld(new THREE.Vector3(250, 80, 10));
+    Object.assign(drone.pos, expected);
+    advanceSimClock(1);
+    const [lat, lon, height] = sdk.pioneer2_gps_position(drone.id)!;
+    expect(lat).toBeCloseTo(59.940218, 5);
+    expect(lon).toBeCloseTo(30.318972, 4);
+    expect(navigation.requestTeachingGnssTarget(drone, lat, lon, height)).toEqual({
+        x: expect.closeTo(expected.x, 5), y: expect.closeTo(expected.y, 5), z: expected.z
+    });
+    expect(navigation.requestTeachingGnssTarget(drone, 59.9022, 30.5012, 3)).toBeNull();
 });
 
 test('diagnostic getters and passive ROS collection never install a receiver or select its altitude', () => {

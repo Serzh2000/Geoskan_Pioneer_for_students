@@ -70,16 +70,26 @@ test.each(examples.flatMap(example => (['toast', 'center'] as const).map(surface
     '%s / %s / %s opens the expanded reference example', (surface, model, label, reference, example) => {
         const scroll = jest.fn();
         Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { value: scroll });
+        const editor = page.getElementById('editor-panel')!;
+        if (surface === 'toast') editor.classList.remove('active');
+        Object.assign(window, {
+            openPanel: () => editor.classList.add('active')
+        });
         emitAltitudeSourceNotice('Учебный дрон', model);
-        if (surface === 'center') page.getElementById('editor-notifications-toggle-btn')!.click();
+        if (surface === 'center') {
+            expect(page.querySelector('#simulation-toast-stack .simulation-toast')).toBeNull();
+            expect(page.getElementById('editor-notice-preview')!.hidden).toBe(false);
+            page.getElementById('editor-notice-details-btn')!.click();
+        }
         clickAction(surface === 'center' ? '#editor-notifications-center' : '#simulation-toast-stack', label);
 
         expect(page.getElementById('editor-docs')!.hidden).toBe(false);
         expect(page.getElementById('editor-notifications-center')!.hidden).toBe(true);
-        const expanded = page.querySelectorAll('#editor-docs .api-entry.is-expanded');
+        const expanded = page.querySelectorAll('#editor-docs details.api-entry[open]');
         expect(expanded).toHaveLength(1);
-        expect(expanded[0].querySelector('[aria-expanded="true"]')?.getAttribute('data-entry-toggle')).toBe(reference);
-        expect(expanded[0].querySelector('.api-code--example code')?.textContent).toContain(example);
+        expect(expanded[0].querySelector('summary')?.textContent).toContain(reference);
+        const copy = expanded[0].querySelector('button[aria-label="Копировать пример"]');
+        expect(copy?.closest('.api-code')?.querySelector('code')?.textContent).toContain(example);
         expect(scroll).toHaveBeenCalledWith({ block: 'nearest' });
     }
 );
@@ -108,7 +118,7 @@ test('one live Lua route exposes both actions and opening them preserves the act
     expect(Array.from(page.querySelectorAll(`${center} .editor-notifications__item-title`), item => item.textContent))
         .toEqual(expect.arrayContaining(['Долгий перелёт', 'Как измерить высоту выше 4 м']));
     clickAction(center, 'Пример с барометром');
-    expect(page.querySelector('#editor-docs [data-entry-toggle="Sensors.altitude"]')?.getAttribute('aria-expanded')).toBe('true');
+    expect(page.querySelector('#editor-docs details.api-entry[open] summary')?.textContent).toContain('Sensors.altitude');
     bell.click();
     clickAction(center, 'Открыть параметры АП');
     const overlay = page.getElementById('autopilot-params-overlay')!;

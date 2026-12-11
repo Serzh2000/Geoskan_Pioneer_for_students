@@ -37,23 +37,44 @@ export function initFileControls(callbacks: UICallbacks) {
     });
 
     const fileInput = document.getElementById('file-input') as HTMLInputElement | null;
+    const fileError = document.getElementById('editor-file-error');
+    const clearFileError = () => {
+        if (fileError) fileError.textContent = '';
+    };
     if (fileInput) {
-        const error = document.getElementById('editor-file-error');
         let pending: AbortController | null = null;
+        const resetFileLoad = () => {
+            pending?.abort();
+            pending = null;
+            clearFileError();
+        };
+        let droneId = currentDroneId;
+        let model = drones[droneId]?.model;
+        const handleDroneChange = () => {
+            const nextModel = drones[currentDroneId]?.model;
+            // The model event is also emitted when the controls refresh after a language change.
+            if (droneId === currentDroneId && model === nextModel) return;
+            droneId = currentDroneId;
+            model = nextModel;
+            resetFileLoad();
+        };
+        window.addEventListener('drone-selection-changed', handleDroneChange);
+        window.addEventListener('drone-model-changed', handleDroneChange);
         fileInput.addEventListener('change', async () => {
             const file = fileInput.files?.[0];
             if (!file) return;
             fileInput.value = '';
-            pending?.abort();
+            resetFileLoad();
             pending = new AbortController();
             const { signal } = pending;
             const id = currentDroneId;
-            if (error) error.textContent = '';
             try {
                 const content = await file.text();
                 if (!signal.aborted && currentDroneId === id) await callbacks.onLocalFileLoad(file.name, content, signal);
             } catch (reason) {
-                if (!signal.aborted && error) error.textContent = reason instanceof Error ? reason.message : 'Не удалось открыть файл.';
+                if (!signal.aborted && fileError) fileError.textContent = reason instanceof Error ? reason.message : 'Не удалось открыть файл.';
+            } finally {
+                if (pending?.signal === signal) pending = null;
             }
         });
     }
@@ -69,7 +90,10 @@ export function initFileControls(callbacks: UICallbacks) {
     window.addEventListener('drone-selection-changed', syncBricksButton);
     window.addEventListener('drone-model-changed', syncBricksButton);
     // Режим Blockly переключается тем же списком языка; его обработчик отрабатывает раньше этой проверки.
-    document.getElementById('script-language-select')?.addEventListener('change', () => window.setTimeout(syncBricksButton, 0));
+    document.getElementById('script-language-select')?.addEventListener('change', () => {
+        clearFileError();
+        window.setTimeout(syncBricksButton, 0);
+    });
     bricksBtn?.addEventListener('click', () => {
         const project = exportMainBricksProject(scriptFileName('xml').replace(/\.xml$/, ''));
         if (!project) return;

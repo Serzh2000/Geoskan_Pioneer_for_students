@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { log } from '../../shared/logging/logger.js';
 import { transformControl, controls, droneMeshes, selectedObject, multiSelectedObjects, toggleMultiSelectObject } from '../core/scene-init.js';
 import { drones, currentDroneId } from '../../core/state.js';
-import { activeSceneLandscape, envGroup, addObjectToScene, sceneReplacements, updateSceneObjectPoints, updateSceneObjectValue } from '../../environment/index.js';
+import { activeSceneLandscape, envGroup, addObjectToScene, isFixedCityMap, sceneReplacements, updateSceneObjectPoints, updateSceneObjectValue } from '../../environment/index.js';
 import { randomTrainingSeed } from '../../environment/training/layout.js';
 import { MarkerMapOptions, SceneObjectOptions, ScenePathPoint, updateMarkerMapSettings } from '../../environment/obstacles.js';
 import { handleDeselection } from '../interaction/selection.js';
@@ -258,7 +258,7 @@ export type AddObjectOptions = {
 };
 
 export function addObject(type: string, options: AddObjectOptions = {}): string | null {
-    const isMap = type === 'map-kudrovo' || type.startsWith('training-');
+    const isMap = isFixedCityMap(type) || type.startsWith('training-');
     const previous = isMap && !options.stagingSceneFile ? activeSceneLandscape() : null;
     if (previous && !options.replaceTraining) {
         log('На сцене уже есть учебный полигон. Используйте «Заменить карту».', 'warn');
@@ -279,7 +279,7 @@ export function addObject(type: string, options: AddObjectOptions = {}): string 
         closed: options.closed
     };
     const obj = addObjectToScene(type, controls?.camera || null, objectOptions, previous ? replacement => {
-        if (type !== 'map-kudrovo' && previous.userData.presetName !== 'map-kudrovo') {
+        if (!isFixedCityMap(type) && !isFixedCityMap(previous.userData.presetName)) {
             replacement.position.copy(previous.position);
             replacement.quaternion.copy(previous.quaternion);
             replacement.scale.copy(previous.scale);
@@ -291,7 +291,7 @@ export function addObject(type: string, options: AddObjectOptions = {}): string 
         // models and lays decals flush with the ground: stand the bottom on
         // the surface instead. A scene import overwrites this right after
         // with the saved transform, so saved scenes load as before.
-        if (!previous && type !== 'map-kudrovo') placeNewObject(obj, null);
+        if (!previous && !isFixedCityMap(type)) placeNewObject(obj, null);
         handleDeselection();
         const viewportCenter = getViewportCenterSelectionPoint();
         handleSelection(obj, viewportCenter.x, viewportCenter.y, false, false);

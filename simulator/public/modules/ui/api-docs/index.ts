@@ -4,18 +4,14 @@
  * и подключает раскрывающиеся 3D-визуализации для методов автопилота.
  */
 import { apiDocs, pythonApiDocs } from '../../docs/api-docs.js';
+import type { ApiDoc } from '../../docs/api-docs-types.js';
 import { pythonSdk2ApiDocs } from '../../docs/python-sdk2-api-docs.js';
 import { pythonRos2ApiDocs } from '../../docs/python-ros2-api-docs.js';
 import { pythonSwarmApiDocs } from '../../docs/python-swarm-api-docs.js';
 import { pythonRknnApiDocs } from '../../docs/python-rknn-api-docs.js';
 import { bricksBlocksApiDocs } from '../../docs/bricks-blocks-docs.js';
-import { currentDroneId, drones } from '../../core/state.js';
+import { currentDroneId, currentScriptLanguage, drones } from '../../core/state.js';
 import { droneSdk, type PythonSdkId } from '../../core/drone-models.js';
-
-/** Справочник Python зависит от выбранной библиотеки дрона: pioneer_sdk или pioneer_sdk2. */
-function pythonSdkOfCurrentDrone() {
-    return droneSdk(drones[currentDroneId]);
-}
 import { ApiMethodPreview } from './preview/index.js';
 import {
     buildSections,
@@ -28,24 +24,22 @@ import {
 
 const uiState: {
     language: ScriptLanguage;
+    sdk: PythonSdkId | null;
     query: string;
     category: ApiCategoryId | 'all';
+    listAll: boolean;
     expanded: Set<string>;
-    openPreviewKey: string | null;
-    previews: Map<string, ApiMethodPreview>;
+    docs: Record<string, ApiDoc>;
+    preview: { entry: HTMLDetailsElement; component: ApiMethodPreview | null } | null;
 } = {
     language: 'lua',
+    sdk: null,
     query: '',
     category: 'all',
+    listAll: false,
     expanded: new Set(),
-    openPreviewKey: null,
-    previews: new Map()
-};
-
-type SearchSelectionState = {
-    start: number;
-    end: number;
-    direction?: 'forward' | 'backward' | 'none';
+    docs: apiDocs,
+    preview: null
 };
 
 function escapeHtml(value: string): string {
@@ -78,32 +72,15 @@ function highlightApiCode(value: string): string {
     return escapedValue.replace(accentPattern, '<span class="api-code-token api-code-token--accent">$1</span>');
 }
 
-function destroyPreviews(): void {
-    for (const preview of uiState.previews.values()) {
-        preview.destroy();
-    }
-    uiState.previews.clear();
+function formatDescription(value: string): string {
+    return escapeHtml(value).replace(/`([^`]+)`/gu, '<code>$1</code>');
 }
 
-function renderToolbar(language: ScriptLanguage, sections: ApiSection[], totalCount: number, sdk: PythonSdkId): string {
-    const label = language === 'lua' ? 'Lua' : `Python · ${sdk}`;
-    // Справочник зависит от выбранной библиотеки дрона (язык выбирается в панели «Рой»).
-    const sdk2 = language === 'python' && sdk === 'pioneer_sdk2';
-    const modelBadge = sdk2
-        ? '<span class="api-model-badge api-model-badge--mini2" title="Методы pioneer_sdk2: Пионер Мини 2 или Базовый с Radxa Zero 3W. Язык выбирается в панели «Рой».">pioneer_sdk2 · Мини 2 / Базовый с Radxa</span>'
-        : '<span class="api-model-badge" title="Для pioneer_sdk2 выберите язык «Python · SDK2» в панели «Рой».">pioneer_sdk</span>';
-    const escapedQuery = escapeHtml(uiState.query);
-    const chips = [
-        { id: 'all' as const, title: 'Все', count: totalCount },
-        ...sections.map((section) => ({ id: section.id, title: section.title, count: section.entries.length }))
-    ];
-
+function renderToolbar(): string {
     return `
         <div class="api-toolbar">
-            <div class="api-toolbar__intro"><strong>Каталог ${label}</strong>${modelBadge}<span>Методы, события и примеры</span></div>
-            <div class="api-searchbar">
             <div class="api-search">
-                <svg class="api-search__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                <svg class="api-search__icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
                     stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <circle cx="10" cy="10" r="7" />
                     <path d="M21 21l-6 -6" />
@@ -112,39 +89,23 @@ function renderToolbar(language: ScriptLanguage, sections: ApiSection[], totalCo
                     id="api-docs-search"
                     class="api-search__input"
                     type="text"
-                    placeholder="Найти метод, событие или пример..."
-                    value="${escapedQuery}"
+                    placeholder="Функция, команда или задача"
                     autocomplete="off"
                     spellcheck="false"
                     aria-label="Поиск по API"
                 />
+                <button type="button" class="api-search-clear" data-clear-search aria-label="Очистить поиск" title="Очистить поиск" hidden>
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+                </button>
             </div>
-            <button type="button" class="api-search-clear" data-clear-search aria-label="Очистить поиск" title="Очистить поиск" ${uiState.query ? '' : 'disabled'}>
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
-            </button>
+            <div class="api-filter-row">
+                <div class="api-context" data-api-context></div>
+                <select id="api-category-select" aria-label="Раздел справочника API" hidden></select>
             </div>
-            <label class="api-category-select">Раздел
-                <select id="api-category-select" aria-label="Раздел справочника API">
-                    ${chips.map(chip => `<option value="${chip.id}" ${uiState.category === chip.id ? 'selected' : ''}>${escapeHtml(chip.title)} · ${chip.count}</option>`).join('')}
-                </select>
-            </label>
-            <div class="api-filters" role="group" aria-label="Категории API">
-                ${chips
-                    .map(
-                        (chip) => `
-                            <button
-                                type="button"
-                                class="api-chip ${uiState.category === chip.id ? 'is-active' : ''}"
-                                data-category="${chip.id}"
-                                aria-pressed="${uiState.category === chip.id}">
-                                ${escapeHtml(chip.title)}
-                                <span class="api-chip__count">${chip.count}</span>
-                            </button>
-                        `
-                    )
-                    .join('')}
-            </div>
+            <div class="api-announcement" role="status" data-api-results-status></div>
         </div>
+        <div class="api-results" role="region" aria-label="Результаты справочника" tabindex="0"></div>
+        <div class="api-announcement" role="status" data-api-copy-status></div>
     `;
 }
 
@@ -157,41 +118,34 @@ function renderFact(label: string, value: string): string {
     `;
 }
 
-function renderEntryBody(entry: ApiEntryView): string {
-    const isInteractive = !!entry.previewScenario;
-    const isPreviewOpen = uiState.openPreviewKey === entry.name && isInteractive;
-    // Direction is shown as a plain tag in the entry head (renderDirectionTag).
+function renderEntryBody(entry: Pick<ApiEntryView, 'name' | 'doc' | 'previewScenario'>): string {
     const facts = [
         entry.doc.params ? renderFact('Аргументы', highlightApiCode(entry.doc.params)) : '',
         entry.doc.returns ? renderFact('Возвращает', highlightApiCode(entry.doc.returns)) : ''
     ].join('');
 
     return `
-        <div class="api-entry__body" id="api-detail-${encodeURIComponent(entry.name)}">
-            ${entry.doc.syntax
-                ? `<div class="api-code pk-device">
-                       <div class="api-code__label">Синтаксис</div>
-                       <code class="api-code__text">${highlightApiCode(entry.doc.syntax)}</code>
-                   </div>`
-                : ''}
-            ${facts ? `<dl class="api-facts">${facts}</dl>` : ''}
-            ${entry.doc.example
-                ? `<div class="api-code api-code--example pk-device">
-                       <div class="api-code__label">
-                           Пример
-                           <button type="button" class="api-copy btn-secondary btn--sm" data-copy="${escapeHtml(entry.doc.example)}">Копировать</button>
-                       </div>
-                       <code class="api-code__text">${highlightApiCode(entry.doc.example)}</code>
-                   </div>`
-                : ''}
-            ${isInteractive
-                ? `<button type="button" class="api-preview-toggle btn-secondary btn--sm ${isPreviewOpen ? 'is-open' : ''}"
-                       data-preview-toggle="${escapeHtml(entry.name)}" aria-expanded="${isPreviewOpen}">
-                       ${isPreviewOpen ? 'Скрыть 3D-анимацию' : 'Показать 3D-анимацию'}
-                   </button>`
-                : ''}
-            ${isPreviewOpen ? renderPreviewShell(entry) : ''}
-        </div>
+        ${entry.doc.syntax
+            ? `<div class="api-code">
+                   <div class="api-code__label">Синтаксис</div>
+                   <code class="api-code__text">${highlightApiCode(entry.doc.syntax)}</code>
+               </div>`
+            : ''}
+        ${facts ? `<dl class="api-facts">${facts}</dl>` : ''}
+        ${entry.doc.example
+            ? `<div class="api-code">
+                   <div class="api-code__label">
+                       Пример
+                       <button type="button" class="api-copy btn-secondary btn--sm" data-copy="${escapeHtml(entry.doc.example)}" aria-label="Копировать пример">Копировать</button>
+                   </div>
+                   <code class="api-code__text">${highlightApiCode(entry.doc.example)}</code>
+               </div>`
+            : ''}
+        ${entry.previewScenario
+            ? `<button type="button" class="api-preview-toggle btn-secondary btn--sm"
+                   data-preview-toggle aria-expanded="false" aria-controls="api-preview-${encodeURIComponent(entry.name)}">Показать 3D-анимацию</button>
+               <div id="api-preview-${encodeURIComponent(entry.name)}" data-preview-slot hidden></div>`
+            : ''}
     `;
 }
 
@@ -200,44 +154,38 @@ function renderEntryBody(entry: ApiEntryView): string {
 // callback(event)? The two look alike (both are Ev.*) and are easy to mix up.
 function renderDirectionTag(direction: ApiEntryView['doc']['direction']): string {
     if (direction === 'to-autopilot') {
-        return '<span class="api-tag api-tag--to" title="Команда: скрипт отправляет её автопилоту">→ автопилот</span>';
+        return '<span class="api-tag" title="Скрипт отправляет команду автопилоту">Команда</span>';
     }
     if (direction === 'from-autopilot') {
-        return '<span class="api-tag api-tag--from" title="Событие: автопилот присылает его в callback(event)">← от автопилота</span>';
+        return '<span class="api-tag" title="Автопилот присылает событие в callback(event)">Событие</span>';
     }
     return '';
 }
 
 function renderEntry(entry: ApiEntryView): string {
-    const isInteractive = !!entry.previewScenario;
     const isExpanded = uiState.expanded.has(entry.name);
+    const direction = renderDirectionTag(entry.doc.direction);
+    const id = encodeURIComponent(entry.name);
 
     return `
-        <article class="api-entry ${isExpanded ? 'is-expanded' : ''}">
-            <button
-                type="button"
-                class="api-entry__head"
-                data-entry-toggle="${escapeHtml(entry.name)}"
-                aria-expanded="${isExpanded}" aria-controls="api-detail-${encodeURIComponent(entry.name)}">
-                <span class="api-name">${escapeHtml(entry.name)}</span>
-                <span class="api-entry__tags">
-                    ${renderDirectionTag(entry.doc.direction)}
-                    ${isInteractive ? '<span class="api-tag api-tag--3d" title="Есть 3D-анимация метода">3D</span>' : ''}
-                </span>
-                <span class="api-entry__desc">${entry.doc.desc || 'Описание пока не добавлено.'}</span>
+        <details class="api-entry ${isExpanded ? 'is-expanded' : ''}" data-api-entry="${escapeHtml(entry.name)}" ${isExpanded ? 'open' : ''}>
+            <summary class="api-entry__head" aria-labelledby="api-name-${id}" aria-describedby="api-description-${id}">
+                <span id="api-name-${id}" class="api-name">${escapeHtml(entry.name)}</span>
+                ${direction}
+                <span id="api-description-${id}" class="api-entry__desc">${formatDescription(entry.doc.desc || 'Описание пока не добавлено.')}</span>
                 <svg class="api-entry__chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor"
                     stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <path d="M6 9l6 6l6 -6" />
                 </svg>
-            </button>
-            ${isExpanded ? renderEntryBody(entry) : `<div id="api-detail-${encodeURIComponent(entry.name)}" hidden></div>`}
-        </article>
+            </summary>
+            <div class="api-entry__body">${isExpanded ? renderEntryBody(entry) : ''}</div>
+        </details>
     `;
 }
 
-function renderPreviewShell(entry: ApiEntryView): string {
+function renderPreviewShell(): string {
     return `
-        <div class="api-preview pk-device" data-api-preview-root="${escapeHtml(entry.name)}">
+        <div class="api-preview" data-api-preview-root>
             <div class="api-preview__stage" data-api-preview-stage>
                 <div class="api-preview__legend">
                     <span class="api-preview__legend-item"><span class="api-preview__swatch api-preview__swatch--start"></span>Старт</span>
@@ -247,201 +195,249 @@ function renderPreviewShell(entry: ApiEntryView): string {
                 <div class="api-preview__phase" data-api-preview-phase>Подготовка...</div>
             </div>
             <div class="api-preview__meta">
-                <div class="api-preview__title">Визуализация метода</div>
                 <div class="api-preview__status" data-api-preview-status>Подготовка сцены...</div>
-                <div class="api-preview__hint" data-api-preview-hint>Используется существующая модель дрона из симулятора.</div>
+                <div class="api-preview__hint" data-api-preview-hint></div>
             </div>
         </div>
     `;
 }
 
-function renderSections(sections: ApiSection[]): string {
+const forwardIcon = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>';
+
+function renderSectionIndex(sections: ApiSection[]): string {
+    return `
+        <div class="api-results-heading">
+            <h3 class="api-results-title" tabindex="-1">Разделы</h3>
+            <button type="button" class="api-text-button" data-browse-all>Все записи</button>
+        </div>
+        <ul class="api-section-index">
+            ${sections.map(section => `
+                <li>
+                    <button type="button" class="api-section-link" data-browse-section="${section.id}">
+                        <span class="api-section-link__title">${section.title}</span>
+                        <span class="api-section-link__description">${formatDescription(section.description)}</span>
+                        ${forwardIcon}
+                    </button>
+                </li>
+            `).join('')}
+        </ul>
+    `;
+}
+
+function renderSections(sections: ApiSection[], count: number): string {
     if (sections.length === 0) {
+        const filtered = uiState.category !== 'all';
         return `
             <div class="api-empty-state">
-                <div class="api-empty-state__title">Ничего не найдено</div>
-                <div class="api-empty-state__text">Проверьте название метода или попробуйте более короткий запрос.</div>
-                <button type="button" class="btn-secondary" data-reset-search>Показать весь каталог</button>
+                <strong>Ничего не найдено</strong>
+                <p>${filtered ? 'Попробуйте поискать во всех разделах.' : 'Проверьте написание или попробуйте более короткий запрос.'}</p>
+                ${filtered ? '<button type="button" class="btn-secondary" data-search-all>Искать во всех разделах</button>' : ''}
             </div>
         `;
     }
 
-    return `
-        <div class="api-results">
-            ${sections
-                .map((section) => `
-                    <section class="api-category pk-section">
-                        <div class="api-category-head">
-                            <div class="api-category-heading"><h3 class="api-category-title pk-section__title">${section.title}</h3><span class="api-category-count">${section.entries.length}</span></div>
-                            <p class="api-category-description pk-section__hint">${section.description}</p>
-                        </div>
-                        <div class="api-category-list">
-                            ${section.entries.map(renderEntry).join('')}
-                        </div>
-                    </section>
-                `)
-                .join('')}
-        </div>
-    `;
+    const heading = uiState.query.trim()
+        ? `<p class="api-result-summary">Найдено: ${count}</p>`
+        : `<div class="api-results-heading">
+                <button type="button" class="api-text-button api-back-button" data-browse-index>${forwardIcon}К разделам</button>
+            </div>`;
+    return heading + sections.map((section) => `
+        <section class="api-category">
+            <h3 class="api-category-title${uiState.category === section.id ? ' api-category-title--selected' : ''}" tabindex="-1">${section.title}</h3>
+            ${uiState.category === section.id ? `<p class="api-category-description">${formatDescription(section.description)}</p>` : ''}
+            ${section.entries.map(renderEntry).join('')}
+        </section>
+    `).join('');
 }
 
-function restoreSearchSelection(container: HTMLElement, selection: SearchSelectionState | null): void {
-    if (!selection) return;
+function closeApiDocsPreview(): void {
+    const preview = uiState.preview;
+    if (!preview) return;
+    preview.component?.destroy();
+    const slot = preview.entry.querySelector<HTMLElement>('[data-preview-slot]')!;
+    const button = preview.entry.querySelector<HTMLButtonElement>('[data-preview-toggle]')!;
+    slot.replaceChildren();
+    slot.hidden = true;
+    button.setAttribute('aria-expanded', 'false');
+    button.textContent = 'Показать 3D-анимацию';
+    uiState.preview = null;
+}
 
-    const searchInput = container.querySelector('#api-docs-search') as HTMLInputElement | null;
-    if (!searchInput) return;
+function togglePreview(button: HTMLButtonElement): void {
+    const entry = button.closest<HTMLDetailsElement>('.api-entry')!;
+    const wasOpen = uiState.preview?.entry === entry;
+    closeApiDocsPreview();
+    if (wasOpen) return;
+    const scenario = getPreviewScenario(entry.dataset.apiEntry!);
+    if (!scenario) return;
 
-    searchInput.focus();
-    searchInput.setSelectionRange(selection.start, selection.end, selection.direction);
+    const slot = entry.querySelector<HTMLElement>('[data-preview-slot]')!;
+    slot.innerHTML = renderPreviewShell();
+    slot.hidden = false;
+    button.setAttribute('aria-expanded', 'true');
+    button.textContent = 'Скрыть 3D-анимацию';
+    try {
+        uiState.preview = { entry, component: new ApiMethodPreview(slot.firstElementChild as HTMLElement, scenario) };
+    } catch {
+        slot.innerHTML = '<p class="api-preview-error" role="status">Не удалось запустить 3D-анимацию. Синтаксис и пример доступны выше.</p>';
+        uiState.preview = { entry, component: null };
+    }
+}
+
+async function copyExample(button: HTMLButtonElement, status: HTMLElement): Promise<void> {
+    try {
+        await navigator.clipboard.writeText(button.dataset.copy!);
+        button.textContent = 'Скопировано';
+        status.textContent = 'Пример скопирован';
+    } catch {
+        button.textContent = 'Не удалось';
+        status.textContent = 'Не удалось скопировать пример. Выделите и скопируйте код вручную.';
+    }
+    window.setTimeout(() => {
+        button.textContent = 'Копировать';
+    }, 1600);
+}
+
+function renderResults(container: HTMLElement): void {
+    const results = container.querySelector<HTMLElement>('.api-results')!;
+    const status = container.querySelector<HTMLElement>('[data-api-results-status]')!;
+    const category = container.querySelector<HTMLSelectElement>('#api-category-select')!;
+    const clear = container.querySelector<HTMLButtonElement>('[data-clear-search]')!;
+    const sections = buildSections(uiState.docs, uiState.language, uiState.query);
+    const visibleSections = uiState.category === 'all'
+        ? sections
+        : sections.filter(section => section.id === uiState.category);
+    const count = visibleSections.reduce((total, section) => total + section.entries.length, 0);
+    const searching = Boolean(uiState.query.trim());
+    const showIndex = !searching && uiState.category === 'all' && !uiState.listAll;
+    category.hidden = showIndex;
+    clear.hidden = !uiState.query;
+    status.textContent = searching ? `Найдено: ${count}` : '';
+    closeApiDocsPreview();
+    results.innerHTML = showIndex ? renderSectionIndex(visibleSections) : renderSections(visibleSections, count);
+    results.scrollTop = 0;
 }
 
 function attachInteractions(container: HTMLElement): void {
-    const searchInput = container.querySelector('#api-docs-search') as HTMLInputElement | null;
-    if (searchInput) {
-        searchInput.addEventListener('input', () => {
-            uiState.query = searchInput.value;
-            renderApiDocs(uiState.language, {
-                searchSelection: {
-                    start: searchInput.selectionStart ?? searchInput.value.length,
-                    end: searchInput.selectionEnd ?? searchInput.value.length,
-                    direction: searchInput.selectionDirection ?? 'none'
-                }
-            });
-        });
-    }
-
-    const resetSearch = () => {
-        uiState.query = '';
-        uiState.category = 'all';
-        renderApiDocs(uiState.language, { searchSelection: { start: 0, end: 0 } });
-    };
-    container.querySelector('[data-clear-search]')?.addEventListener('click', resetSearch);
-    container.querySelector('[data-reset-search]')?.addEventListener('click', resetSearch);
-    container.querySelector<HTMLSelectElement>('#api-category-select')?.addEventListener('change', event => {
-        uiState.category = (event.target as HTMLSelectElement).value as ApiCategoryId | 'all';
-        renderApiDocs(uiState.language);
-        container.querySelector<HTMLSelectElement>('#api-category-select')?.focus({ preventScroll: true });
-        const scroller = container.closest<HTMLElement>('.editor-docs__body');
-        if (scroller) scroller.scrollTop = 0;
+    const search = container.querySelector<HTMLInputElement>('#api-docs-search')!;
+    const category = container.querySelector<HTMLSelectElement>('#api-category-select')!;
+    const copyStatus = container.querySelector<HTMLElement>('[data-api-copy-status]')!;
+    search.addEventListener('input', () => {
+        uiState.query = search.value;
+        renderResults(container);
     });
-
-    container.querySelectorAll<HTMLElement>('[data-category]').forEach((chip) => {
-        chip.addEventListener('click', () => {
-            uiState.category = (chip.dataset.category || 'all') as ApiCategoryId | 'all';
-            renderApiDocs(uiState.language);
-        });
+    search.addEventListener('keydown', event => {
+        if (event.key !== 'Enter' || event.isComposing || event.ctrlKey || event.metaKey || event.altKey || !search.value.trim()) return;
+        const first = container.querySelector<HTMLDetailsElement>('.api-entry');
+        if (!first) return;
+        event.preventDefault();
+        first.open = true;
+        first.querySelector<HTMLElement>('summary')?.focus();
     });
-
-    container.querySelectorAll<HTMLElement>('[data-entry-toggle]').forEach((trigger) => {
-        trigger.addEventListener('click', () => {
-            const key = trigger.dataset.entryToggle;
-            if (!key) return;
-            if (uiState.expanded.has(key)) {
-                uiState.expanded.delete(key);
-                if (uiState.openPreviewKey === key) uiState.openPreviewKey = null;
-            } else {
-                uiState.expanded.add(key);
+    category.addEventListener('change', () => {
+        uiState.category = category.value as typeof uiState.category;
+        uiState.listAll = uiState.category === 'all' && !uiState.query.trim();
+        renderResults(container);
+    });
+    container.addEventListener('toggle', event => {
+        const entry = event.target as HTMLDetailsElement;
+        const key = entry.dataset.apiEntry;
+        if (!key) return;
+        const body = entry.querySelector<HTMLElement>('.api-entry__body')!;
+        entry.classList.toggle('is-expanded', entry.open);
+        if (entry.open) {
+            uiState.expanded.add(key);
+            if (!body.childElementCount) {
+                body.innerHTML = renderEntryBody({
+                    name: key,
+                    doc: uiState.docs[key],
+                    previewScenario: getPreviewScenario(key)
+                });
             }
-            renderApiDocs(uiState.language);
-        });
+        } else {
+            uiState.expanded.delete(key);
+            if (uiState.preview?.entry === entry) closeApiDocsPreview();
+        }
+    }, true);
+    container.addEventListener('click', event => {
+        const button = (event.target as Element).closest<HTMLButtonElement>('button');
+        if (!button) return;
+        if (button.hasAttribute('data-clear-search')) {
+            search.focus({ preventScroll: true });
+            search.value = uiState.query = '';
+            renderResults(container);
+        } else if (button.hasAttribute('data-search-all')) {
+            category.value = uiState.category = 'all';
+            category.focus({ preventScroll: true });
+            renderResults(container);
+        } else if (button.hasAttribute('data-browse-section') || button.hasAttribute('data-browse-all')) {
+            uiState.category = (button.dataset.browseSection as ApiCategoryId | undefined) ?? 'all';
+            uiState.listAll = button.hasAttribute('data-browse-all');
+            category.value = uiState.category;
+            renderResults(container);
+            container.querySelector<HTMLElement>('.api-category-title')?.focus();
+        } else if (button.hasAttribute('data-browse-index')) {
+            const previous = uiState.category;
+            uiState.listAll = false;
+            category.value = uiState.category = 'all';
+            renderResults(container);
+            const restore = previous === 'all' ? '[data-browse-all]' : `[data-browse-section="${previous}"]`;
+            container.querySelector<HTMLElement>(restore)?.focus();
+        } else if (button.hasAttribute('data-copy')) {
+            void copyExample(button, copyStatus);
+        } else if (button.hasAttribute('data-preview-toggle')) {
+            togglePreview(button);
+        }
     });
-
-    container.querySelectorAll<HTMLElement>('[data-preview-toggle]').forEach((trigger) => {
-        trigger.addEventListener('click', () => {
-            const key = trigger.dataset.previewToggle || null;
-            uiState.openPreviewKey = uiState.openPreviewKey === key ? null : key;
-            renderApiDocs(uiState.language);
-        });
-    });
-
-    container.querySelectorAll<HTMLButtonElement>('[data-copy]').forEach((button) => {
-        button.addEventListener('click', async () => {
-            try {
-                await navigator.clipboard.writeText(button.dataset.copy || '');
-                button.textContent = 'Скопировано';
-                button.classList.add('is-done');
-                window.setTimeout(() => {
-                    button.textContent = 'Копировать';
-                    button.classList.remove('is-done');
-                }, 1600);
-            } catch {
-                button.textContent = 'Не удалось';
-                window.setTimeout(() => {
-                    button.textContent = 'Копировать';
-                }, 1600);
-            }
-        });
-    });
-}
-
-function mountOpenPreview(container: HTMLElement): void {
-    const previewRoot = container.querySelector<HTMLElement>('[data-api-preview-root]');
-    if (!previewRoot) return;
-
-    const key = previewRoot.dataset.apiPreviewRoot || '';
-    const scenario = getPreviewScenario(key);
-    if (!scenario) return;
-
-    const preview = new ApiMethodPreview(previewRoot, scenario);
-    uiState.previews.set(key, preview);
 }
 
 export function renderApiDocs(
     language: ScriptLanguage = 'lua',
-    options: { searchSelection?: SearchSelectionState | null; entry?: string; sdk?: PythonSdkId } = {}
+    options: { entry?: string; sdk?: PythonSdkId } = {}
 ) {
     const container = document.getElementById('api-docs');
     if (!container) return;
 
-    if (uiState.language !== language) {
-        uiState.openPreviewKey = null;
+    const sdk = language === 'python' ? options.sdk ?? droneSdk(drones[currentDroneId]) : null;
+    const contextChanged = uiState.language !== language || uiState.sdk !== sdk;
+    const needsMount = !container.querySelector('.api-toolbar');
+    if (needsMount) {
+        container.innerHTML = renderToolbar();
+        attachInteractions(container);
+        const panel = document.getElementById('editor-docs');
+        panel?.addEventListener('editor-docs:closed', closeApiDocsPreview);
+        panel?.addEventListener('editor-docs:opened', () => renderApiDocs(currentScriptLanguage));
+    }
+    if (!contextChanged && !needsMount && !options.entry) return;
+
+    if (contextChanged) {
+        uiState.language = language;
+        uiState.sdk = sdk;
+        uiState.docs = sdk === 'pioneer_sdk2'
+            ? { ...pythonSdk2ApiDocs, ...pythonRos2ApiDocs, ...pythonSwarmApiDocs, ...pythonRknnApiDocs, ...bricksBlocksApiDocs }
+            : sdk ? pythonApiDocs : apiDocs;
+        uiState.query = '';
+        uiState.category = 'all';
+        uiState.listAll = false;
         uiState.expanded.clear();
     }
-    uiState.language = language;
     if (options.entry) {
         uiState.query = options.entry;
         uiState.category = 'all';
+        uiState.listAll = false;
         uiState.expanded = new Set([options.entry]);
-        uiState.openPreviewKey = null;
     }
 
-    const sdk = options.sdk ?? pythonSdkOfCurrentDrone();
-    const docs = language === 'python'
-        ? (sdk === 'pioneer_sdk2' ? { ...pythonSdk2ApiDocs, ...pythonRos2ApiDocs, ...pythonSwarmApiDocs, ...pythonRknnApiDocs, ...bricksBlocksApiDocs } : pythonApiDocs)
-        : apiDocs;
-    const sections = buildSections(docs, language, uiState.query);
-    const totalEntries = sections.reduce((count, section) => count + section.entries.length, 0);
-
-    // Выбранная категория может опустеть после нового запроса — тогда
-    // показываем всё, иначе экран остался бы пустым без объяснения.
-    if (uiState.category !== 'all' && !sections.some((section) => section.id === uiState.category)) {
-        uiState.category = 'all';
+    const context = container.querySelector<HTMLElement>('[data-api-context]')!;
+    const category = container.querySelector<HTMLSelectElement>('#api-category-select')!;
+    const search = container.querySelector<HTMLInputElement>('#api-docs-search')!;
+    if (contextChanged || needsMount) {
+        context.innerHTML = sdk ? `Python · ${sdk === 'pioneer_sdk2' ? 'SDK2' : 'SDK1'} <code>${sdk}</code>` : 'Lua';
+        const sections = buildSections(uiState.docs, language, '');
+        category.innerHTML = '<option value="all">Все разделы</option>' + sections
+            .map(section => `<option value="${section.id}">${escapeHtml(section.title)}</option>`).join('');
     }
-    const visibleSections = uiState.category === 'all'
-        ? sections
-        : sections.filter((section) => section.id === uiState.category);
-
-    const focused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    const searchSelection = options.searchSelection ?? (focused?.id === 'api-docs-search'
-        ? { start: uiState.query.length, end: uiState.query.length }
-        : null);
-    const focusAttribute = ['data-category', 'data-entry-toggle', 'data-preview-toggle'].find(name => focused?.hasAttribute(name));
-    const focusValue = focusAttribute ? focused?.getAttribute(focusAttribute) : null;
-    const scroller = container.closest<HTMLElement>('.editor-docs__body');
-    const scrollTop = scroller?.scrollTop ?? 0;
-    destroyPreviews();
-    container.innerHTML = `
-        ${renderToolbar(language, sections, totalEntries, sdk)}
-        <div class="api-result-summary" role="status" aria-live="polite">${uiState.query ? 'Найдено' : 'Записей'}: ${visibleSections.reduce((count, section) => count + section.entries.length, 0)}</div>
-        ${renderSections(visibleSections)}
-    `;
-
-    attachInteractions(container);
-    if (focusAttribute && focusValue !== null) {
-        [...container.querySelectorAll<HTMLElement>(`[${focusAttribute}]`)]
-            .find(element => element.getAttribute(focusAttribute) === focusValue)?.focus({ preventScroll: true });
-    }
-    if (scroller) scroller.scrollTop = options.searchSelection || focusAttribute === 'data-category' ? 0 : scrollTop;
-    restoreSearchSelection(container, searchSelection);
-    mountOpenPreview(container);
+    category.value = uiState.category;
+    search.value = uiState.query;
+    renderResults(container);
 }

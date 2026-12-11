@@ -1,3 +1,4 @@
+import { isFixedCityMap } from '../../environment/city-maps.js';
 import * as THREE from 'three';
 import { log } from '../../shared/logging/logger.js';
 import { camera, mouse, raycaster, renderer, scene, selectedObject } from '../../scene/core/scene-init.js';
@@ -9,7 +10,7 @@ import { setSelectedObjectTransform } from '../../scene/objects/object-transform
 import { groundSurfaceZAt, isGridSnapEnabled, placeNewObject, snapPointToGrid } from '../../scene/objects/placement.js';
 import { matchesCatalogFilter, type CatalogCategory } from '../scene-manager/catalog.js';
 import { getSceneTypePreviewConfig } from '../scene-manager/support/type-preview-config.js';
-import { selectKudrovo, beginMapSelection } from '../../environment/kudrovo/loader.js';
+import { selectCityMap, beginMapSelection } from '../../environment/kudrovo/loader.js';
 import { openTrainingMapPicker } from '../scene-manager/training-map-picker.js';
 import { isConfigurableMarker, openMarkerSettings } from '../marker-settings.js';
 import { getLinearFeatureCurve } from '../../environment/obstacles.js';
@@ -315,9 +316,9 @@ function buildItemCard(option: HTMLOptionElement): HTMLButtonElement {
         <span class="scene-hotbar__item-label">${label}</span>
     `;
     card.addEventListener('click', () => {
-        if (type === 'map-kudrovo') {
+        if (isFixedCityMap(type)) {
             setArmed(null);
-            void selectKudrovo(card, () => {
+            void selectCityMap(type, card, () => {
                 if (!addObject(type, { replaceTraining: true })) throw new Error('Карта недоступна');
                 window.updateSceneManager?.();
             });
@@ -353,7 +354,7 @@ export function initSceneHotbar(): void {
     if (!toggleBtn || !closeBtn || !grid || !categoryRow || !sourceSelect) return;
 
     // The preset library owns the list of full-map profiles.
-    const mapProfiles = document.querySelectorAll<HTMLOptionElement>('#scene-preset-type option[value^="training-"], #scene-preset-type option[value="map-kudrovo"]');
+    const mapProfiles = document.querySelectorAll<HTMLOptionElement>('#scene-preset-type option[value^="training-"], #scene-preset-type option[value^="map-"]');
 
     armedGrid = grid;
     registerPlacementInterceptor();

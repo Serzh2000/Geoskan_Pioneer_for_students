@@ -134,7 +134,7 @@ export function initMessages(): void {
             if (!dialog.open) return;
             if (initialSelection) {
                 initialSelection = false;
-                const preferred = data.threads.find(t => personal(t) && t.unread > 0) ?? data.threads.find(personal);
+                const preferred = data.threads.find(thread => thread.unread > 0) ?? data.threads.find(personal);
                 if (preferred) selected = preferred.id;
             }
             drawList();

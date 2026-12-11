@@ -28,7 +28,7 @@ export function initRailA11y(): void {
         const panel = editorPanel();
         return !!panel && panel.classList.contains('active') && !panel.classList.contains('is-closing');
     };
-    const drawerIsOpen = () => drawerButton()?.getAttribute('aria-pressed') === 'true';
+    const drawerIsOpen = () => drawerButton()?.getAttribute('aria-expanded') === 'true';
 
     const syncCurrent = () => {
         for (const tab of panelTabs()) {
@@ -77,7 +77,7 @@ export function initRailA11y(): void {
         const panel = editorPanel();
         if (panel) classObserver.observe(panel, { attributes: true, attributeFilter: ['class'] });
         const drawer = drawerButton();
-        if (drawer) new MutationObserver(syncDocs).observe(drawer, { attributes: true, attributeFilter: ['aria-pressed'] });
+        if (drawer) new MutationObserver(syncDocs).observe(drawer, { attributes: true, attributeFilter: ['aria-expanded'] });
         if (themeButton) new MutationObserver(syncTheme).observe(themeButton, { attributes: true, attributeFilter: ['aria-label'] });
     }
     window.addEventListener('sidebar-panel-change', syncAll);

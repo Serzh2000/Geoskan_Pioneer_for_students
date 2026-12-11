@@ -16,7 +16,7 @@ jest.unstable_mockModule('../public/modules/editor/index.js', () => ({
 jest.unstable_mockModule('../public/modules/python/prepare-program.js', () => ({ prepareBrowserPythonProgram: async () => {} }));
 jest.unstable_mockModule('../public/modules/environment/kudrovo/loader.js', () => ({
     prepareKudrovo: async () => {}, isKudrovoPrepared: () => true, isKudrovoSnapshot: () => true,
-    beginMapSelection: () => new AbortController().signal, createPreparedKudrovo: () => undefined, selectKudrovo: async () => {}
+    beginMapSelection: () => new AbortController().signal, createPreparedKudrovo: () => undefined, createPreparedPetersburg: () => undefined, prepareCityMap: async () => {}, selectCityMap: async () => {}
 }));
 jest.unstable_mockModule('fengari-web', () => ({ lua: {}, lauxlib: {}, lualib: {} }));
 jest.unstable_mockModule('../server/mavlink-bridge.js', () => ({ registerMavlinkBridgeRoutes() {}, stopAllMavlinkBridges() {} }));

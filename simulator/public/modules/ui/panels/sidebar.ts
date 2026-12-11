@@ -12,7 +12,7 @@ export function initSidebar(callbacks: UICallbacks) {
     const ACTIVE_PANEL_STORAGE_KEY = 'geoskan_sidebar_active_panel_v1';
     const CLOSED_PANEL_SENTINEL = '__closed__';
     const DEFAULT_SIDEBAR_WIDTH = 360;
-    const WORLD_PANEL_WIDTH = 384;
+    const WORKSPACE_TOOL_WIDTH = 384;
     const MIN_SIDEBAR_WIDTH = 320;
     const MAX_SIDEBAR_WIDTH = 1000;
     // Keep in sync with --scene-min-width in styles/layout/container.css: on desktop
@@ -22,10 +22,12 @@ export function initSidebar(callbacks: UICallbacks) {
     // Column width a panel opens with until the user drags it to another one.
     const PANEL_DEFAULT_WIDTHS: Record<string, number> = {
         'editor-panel': 520,
-        'telemetry-panel': WORLD_PANEL_WIDTH,
-        'drones-panel': WORLD_PANEL_WIDTH,
-        'drone-link-panel': 360,
-        'manager-panel': WORLD_PANEL_WIDTH,
+        'telemetry-panel': WORKSPACE_TOOL_WIDTH,
+        'drones-panel': WORKSPACE_TOOL_WIDTH,
+        'drone-link-panel': WORKSPACE_TOOL_WIDTH,
+        'manager-panel': WORKSPACE_TOOL_WIDTH,
+        'account-panel': WORKSPACE_TOOL_WIDTH,
+        'settings-panel': WORKSPACE_TOOL_WIDTH,
         'gamepad-panel': 440
     };
     const PANEL_MIN_WIDTHS: Record<string, number> = {
@@ -103,6 +105,10 @@ export function initSidebar(callbacks: UICallbacks) {
         window.cancelAnimationFrame(viewportRefreshFrame);
         viewportRefreshFrame = window.requestAnimationFrame(() => {
             window.dispatchEvent(new Event('resize'));
+            if (panels.querySelector('#editor-panel.active')) {
+                callbacks.onEditorResize?.();
+                return;
+            }
             window.setTimeout(() => window.dispatchEvent(new Event('resize')), 180);
             window.setTimeout(() => window.dispatchEvent(new Event('resize')), 360);
         });
@@ -225,9 +231,6 @@ export function initSidebar(callbacks: UICallbacks) {
         });
         window.setTimeout(() => logPanelOpenDiagnostics('timeout-250ms', panelId, panel), 250);
 
-        if (panelId === 'editor-panel' && callbacks.onEditorResize) {
-            setTimeout(callbacks.onEditorResize, 350);
-        }
         refreshViewportLayout();
     };
 
@@ -256,7 +259,6 @@ export function initSidebar(callbacks: UICallbacks) {
         panels.style.width = `${newWidth}px`;
         if (activePanelId) saveWidth(activePanelId, `${newWidth}px`);
         syncSidebarCollapsedState();
-        if (callbacks.onEditorResize) callbacks.onEditorResize();
         refreshViewportLayout();
     });
 
@@ -311,9 +313,6 @@ export function initSidebar(callbacks: UICallbacks) {
         syncActiveTabButton();
         syncSidebarCollapsedState();
         syncResponsiveSidebarState();
-        if (savedPanelId === 'editor-panel' && callbacks.onEditorResize) {
-            setTimeout(callbacks.onEditorResize, 350);
-        }
         refreshViewportLayout();
     };
 

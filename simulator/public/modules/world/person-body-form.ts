@@ -55,6 +55,26 @@ function warpGeometry(result: THREE.BufferGeometry, warp: Warp, step: number) {
     return result;
 }
 
+/** Fit the lower silhouette before adding details or baking a crowd pose. */
+export function fitCivilianHips(name: string, geometry: THREE.BufferGeometry, coarse = false) {
+    const match = /^(\w+)_(torso|thigh_[LR])$/.exec(name);
+    if (!match || !Object.hasOwn(kit.meta.outfits, match[1])) return geometry;
+    const outfit = kit.meta.outfits[match[1] as keyof typeof kit.meta.outfits];
+    const profile = kit.meta.profiles[outfit.profile as Profile], width = profile.width;
+    const torso = match[2] === 'torso';
+    const sideReduction = torso ? (outfit.silhouette === 'female' ? .089 : .112) : .07;
+    // The far thigh has a single ring halfway down the leg. Keep the knee pole fixed.
+    const thighFalloff = coarse ? .96 : .52;
+    return warpGeometry(geometry, (x, y, z, out) => {
+        // Leave the flared hem and the knee intact. Smoothly fit the glutes and the outside of the upper thigh.
+        const weight = torso ? smooth(z / width, -.24, -.05) * (1 - smooth(z / width, .035, .22))
+            : 1 - smooth(-z / profile.lengths.thigh, .05, thighFalloff);
+        const rear = Math.max(0, -x - .017 * width);
+        return out.set(x + .22 * rear * smooth(rear / width, .003, .055) * weight,
+            y * (1 - sideReduction * weight), z);
+    }, width * .0001);
+}
+
 // Both rigid sleeves overlap at the elbow. Give the two exposed rings the same rounded highlight.
 function elbowNormals(geometry: THREE.BufferGeometry, jointZ: number, width: number) {
     const positions = geometry.getAttribute('position'), normals = geometry.getAttribute('normal');
@@ -72,7 +92,7 @@ function elbowNormals(geometry: THREE.BufferGeometry, jointZ: number, width: num
 
 /** LOD0 only. All dimensions below are local to the outfit's own Blender skeleton. */
 export function civilianBodyForm(name: string, geometry: THREE.BufferGeometry): THREE.BufferGeometry {
-    const match = /^(\w+)_(torso|(?:upperArm|foreArm)_([LR]))$/.exec(name);
+    const match = /^(\w+)_(torso|(?:upperArm|foreArm|thigh|shin)_([LR]))$/.exec(name);
     if (!match || !Object.hasOwn(kit.meta.outfits, match[1])) return geometry;
     const outfit = kit.meta.outfits[match[1] as keyof typeof kit.meta.outfits];
     const profile = kit.meta.profiles[outfit.profile as Profile];
@@ -83,6 +103,8 @@ export function civilianBodyForm(name: string, geometry: THREE.BufferGeometry): 
         const torso = torsoWithoutNeck(geometry, zones, length - .058 * w);
         const elder = outfit.profile === 'Elder', child = outfit.profile === 'Child';
         const male = outfit.silhouette === 'male';
+        const coat = 'bottom' in outfit && (outfit.bottom === 'longCoat' || outfit.bottom === 'longPuffer');
+        const thigh = profile.lengths.thigh;
         return warpGeometry(torso, (x, y, z, out) => {
             const height = z / length, flank = smooth(Math.abs(y) / w, .054, .16);
             // Cloth hangs from the rib cage across the waist. Smaller children and older
@@ -91,10 +113,22 @@ export function civilianBodyForm(name: string, geometry: THREE.BufferGeometry): 
             const abdomen = smooth(x / w, .015, .105) * waist;
             const shoulder = smooth(height, .61, .90) * (1 - smooth(height, .93, 1));
             const underarm = smooth(height, .50, .72) * (1 - smooth(height, .74, .90));
+            const hem = coat ? smooth(-z / thigh, .08, .5) : 0;
+            const hemEdge = coat ? smooth(-z / thigh, .57, .92) : 0;
+            const drape = hem * (.90 + .065 * Math.cos(Math.atan2(y, x) * 4));
             return out.set(x + w * abdomen * (elder ? .032 : child ? .025 : male ? .019 : .009),
-                y + Math.sign(y) * w * flank * (.039 * shoulder + .010 * underarm + (elder || child ? .027 : male ? .020 : .007) * waist),
-                z - (elder || child ? .017 : .011) * w * shoulder * flank);
+                y * (1 - hem + drape) + Math.sign(y) * w * flank * (.047 * shoulder + .017 * underarm + (elder || child ? .027 : male ? .020 : .007) * waist),
+                z - (elder || child ? .017 : .011) * w * shoulder * flank + .023 * w * hemEdge * smooth(Math.abs(y) / w, .09, .22));
         }, w * .0001);
+    }
+    if (match[2].startsWith('thigh') || match[2].startsWith('shin')) {
+        const upper = match[2].startsWith('thigh');
+        const pivot = upper ? -profile.lengths.thigh : 0;
+        return elbowNormals(warpGeometry(geometry.clone(), (x, y, z, out) => {
+            const joint = 1 - smooth(Math.abs(z - pivot) / w, .012, .084);
+            return out.set(x * (1 + .10 * joint), y * (1 + .08 * joint),
+                z + (z - pivot) * .42 * joint);
+        }, w * .0001), pivot, w);
     }
     if (match[2].startsWith('foreArm')) return elbowNormals(geometry.clone(), 0, w);
     const side = match[3] === 'L' ? 1 : -1;
@@ -104,7 +138,7 @@ export function civilianBodyForm(name: string, geometry: THREE.BufferGeometry): 
         const across = y * side / w;
         // The outer deltoid slopes down from the neck; the top rim overlaps the moving shoulder.
         const arch = .018 - .27 * (across + .024) - 2.5 * (x / w) ** 2;
-        return out.set(x * (1 + .055 * cap), y - side * w * cap * .021, z + w * cap * arch);
+        return out.set(x * (1 + .055 * cap), y - side * w * cap * .036, z + w * cap * (arch + .014));
     }, w * .0001);
     return elbowNormals(arm, -length, w);
 }

@@ -188,9 +188,14 @@ test.each(['teacher', 'admin'] as const)('учитель и просмотр о�
 
 test('старые записи без времени входа, регистрация и сведения об устройстве отображаются безопасно', () => {
     const device = { ...signedIn.device!, browser: '<img src=x>', os: 'Windows 11' };
-    const noLogin = sessionTimeline({ ...signedIn, authAt: undefined, device: undefined });
+    const noLogin = sessionTimeline({ ...signedIn, authAt: undefined, device: undefined, lastAt: 10_000 });
     expect(noLogin).toContain('Вход в этой сессии не зафиксирован');
     expect(noLogin).not.toContain('data-auth-event');
+    expect(noLogin).toContain('<dt>Между сохранёнными событиями</dt><dd>7 с</dd>');
+    expect(noLogin).toContain('<dt>Активное время</dt><dd>4 с</dd>');
+    const partialDevice = sessionTimeline({ ...signedIn, device: { ...device, language: null, viewport: undefined } });
+    expect(partialDevice).toContain('<dt>Язык браузера</dt><dd>Нет данных</dd>');
+    expect(partialDevice).toContain('<dt>Размер окна в CSS-пикселях</dt><dd>Нет данных</dd>');
     const register = sessionTimeline({ ...signedIn, authKind: 'register', device });
     expect(register).toContain('<strong>Регистрация</strong>');
     const history = accountAccessReport('anna', 'Анна', [{ ...signedIn, at: 4000, kind: 'login', device }], '', false);

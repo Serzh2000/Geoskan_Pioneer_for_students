@@ -1,7 +1,8 @@
+import { isFixedCityMap } from '../environment/city-maps.js';
 import { getAutopilotRuntimeConfig, setLibraryExampleAutopilot } from '../autopilot/params-runtime.js';
 import type { DroneModelId, ExamplesSet } from '../core/drone-models.js';
 import { currentDroneId, drones, resetState } from '../core/state.js';
-import { beginMapSelection, prepareKudrovo } from '../environment/kudrovo/loader.js';
+import { beginMapSelection, prepareCityMap } from '../environment/kudrovo/loader.js';
 import { recordSimulatorAction } from '../learning/guest-diagnostics.js';
 import { describeExample } from '../ui/controls/example-metadata.js';
 import type { UICallbacks } from '../ui/index.js';
@@ -27,8 +28,8 @@ export async function openLibraryScenario(callbacks: UICallbacks, path: string, 
     const selection = beginMapSelection();
     const pending = signal ? AbortSignal.any([selection, signal]) : selection;
     const data = sceneForLibraryExample(path, set, model);
-    const map = data.objects.find(entry => entry.sceneType === 'map-kudrovo');
-    if (map) await prepareKudrovo(map.mapVersion);
+    const map = data.objects.find(entry => isFixedCityMap(entry.sceneType));
+    if (map && isFixedCityMap(map.sceneType)) await prepareCityMap(map.sceneType, map.mapVersion);
     const peers = swarm ? await prepareSwarmPeers(id, model, path, pending) : undefined;
     pending.throwIfAborted();
     checkWorkspace(id, keepScene());

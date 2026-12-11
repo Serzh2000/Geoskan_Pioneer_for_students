@@ -58,11 +58,10 @@ To regenerate (replace the source path with the local `.blend` path):
 node tools/optimize_pioneer_glb.mjs exported.glb public/assets/models/pioneer/pioneer-basic.glb
 ```
 
-The raw export is far too heavy for a browser (513 000 triangles, 16 MB, transmission materials), so the exported file
-goes through `tools/optimize_pioneer_glb.mjs` before it replaces `pioneer-basic.glb`: it welds and simplifies the
-heavy primitives (the motor windings alone are 248 000 triangles) and drops `KHR_materials_transmission`, which makes
-three.js render the whole scene a second time. The result is ~140 000 triangles and 4.7 MB. The header of the script
-says how to run it; keep it in the pipeline, because a plain re-export brings the 16 MB back.
+The raw export is far too heavy for a browser (513 000 triangles and 16 MB). The optimizer reduces the enclosed motor
+windings and other heavy primitives, and removes the extra transmission render pass. The guard, frame, fasteners,
+motor casings, connector housings and propellers use topology-aware simplification with a 0.05 mm physical error limit.
+Normals are stored in 8 bits and positions retain their precision. The result is about 186 000 triangles and 5.6 MB.
 
 The LED glow is an emissive material plus a sprite, never a `PointLight`: a light, even at zero intensity, is
 evaluated for every pixel of every material in the scene, and each drone would add five.

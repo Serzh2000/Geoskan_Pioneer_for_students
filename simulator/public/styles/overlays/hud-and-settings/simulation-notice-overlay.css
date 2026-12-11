@@ -23,8 +23,7 @@
     --notice-line: rgba(255, 255, 255, 0.12);
 }
 
-/* Upper right, below the editor's toolbar: errors stay until closed, so the stack must not cover the toolbar's buttons
-   (notifications, reference, terminal, close) at the top, nor the terminal and the run buttons at the bottom. */
+/* Tools outside the code editor use transient notices over the scene. */
 .simulation-toast-stack {
     position: fixed;
     top: var(--toast-top, 72px);
@@ -36,6 +35,7 @@
     width: min(380px, calc(100vw - 2 * var(--panel-pad-x)));
     pointer-events: none;
 }
+body:has(#editor-panel.active) > .simulation-toast-stack { display: none; }
 
 .simulation-toast {
     --notice-accent: var(--notice-info);

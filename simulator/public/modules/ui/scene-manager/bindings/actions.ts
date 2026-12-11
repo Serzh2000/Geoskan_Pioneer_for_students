@@ -1,10 +1,11 @@
+import { isFixedCityMap } from '../../../environment/city-maps.js';
 import { appendIncidentEntry, clampFloors, clearIncidentEntries } from '../support.js';
 import type { TransformMode } from '../types.js';
 import type { BindingOptions } from './shared.js';
 import { bindGridSnapToggle } from '../../../scene/objects/placement.js';
 import { activeSceneLandscape } from '../../../environment/index.js';
 import type { TrainingLayout } from '../../../environment/training/layout.js';
-import { selectKudrovo, beginMapSelection } from '../../../environment/kudrovo/loader.js';
+import { selectCityMap, beginMapSelection } from '../../../environment/kudrovo/loader.js';
 import { openTrainingMapPicker } from '../training-map-picker.js';
 
 export function registerIncidentBindings({ elements }: BindingOptions) {
@@ -46,7 +47,8 @@ export function registerCreationBindings({ callbacks, elements, tree, render }: 
             const add = (trainingPlan?: TrainingLayout) => {
                 // Loading a preset is a hierarchy action: keep the freshly added group in view.
                 tree.suppressInspectorJump = true;
-                const id = callbacks.sceneManager?.add(type, trainingPlan ? { trainingPlan, replaceTraining: true } : type === 'map-kudrovo' ? { replaceTraining: true } : undefined);
+                const id = callbacks.sceneManager?.add(type, trainingPlan ? { trainingPlan, replaceTraining: true } :
+                    isFixedCityMap(type) ? { replaceTraining: true } : undefined);
                 if (id) {
                     tree.expandedIds.add(id);
                     callbacks.sceneManager?.focus(id);
@@ -54,7 +56,7 @@ export function registerCreationBindings({ callbacks, elements, tree, render }: 
                 render();
                 return !!id;
             };
-            if (type === 'map-kudrovo') { void selectKudrovo(elements.presetBtn as HTMLButtonElement, () => { if (!add()) throw new Error('Карта недоступна'); }); return; }
+            if (isFixedCityMap(type)) { void selectCityMap(type, elements.presetBtn as HTMLButtonElement, () => { if (!add()) throw new Error('Карта недоступна'); }); return; }
             beginMapSelection();
             if (type.startsWith('training-')) openTrainingMapPicker(type, add, !!activeSceneLandscape());
             else add();

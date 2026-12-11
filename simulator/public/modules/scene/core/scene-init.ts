@@ -153,6 +153,16 @@ export function focusOrbitControlsOnObject(obj: THREE.Object3D | null, applyView
     if (applyViewChange) { camera.updateProjectionMatrix(); controls.update(); }
 }
 
+export function focusCityLocation(map:THREE.Object3D, [x,y]:[number,number]) {
+    if(!controls) return;
+    const target=new THREE.Object3D();
+    target.position.copy(map.localToWorld(new THREE.Vector3(x,y,10)));
+    focusOrbitControlsOnObject(target);
+    controls.radius=190;
+    controls.elevation=Math.PI/4;
+    controls.update();
+}
+
 function configureTransformHelperVisuals(helper: THREE.Object3D) {
     helper.renderOrder = 10000;
     helper.frustumCulled = false;

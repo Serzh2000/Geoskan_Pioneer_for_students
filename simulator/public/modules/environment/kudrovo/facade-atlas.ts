@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createFacadeDetails, facadeDetailColor, facadeDetailFunctions, FACADE_BAY_TEXELS, FACADE_BRICK, type FacadeBay, type FacadeLayout } from './facade-detail.js';
 
 export interface FacadeStyle {
     id: string;
@@ -20,14 +21,53 @@ export interface FacadeStyle {
 
 const CELL = 256,
     GRID = 8,
-    BAY = 32;
+    BAY = FACADE_BAY_TEXELS;
+const { length: brickLength, course, joint } = FACADE_BRICK;
+const distantBrickLift = Math.round(11 * (1 - (1 - joint / brickLength) * (1 - joint / course)));
+const layoutByMaterial = new WeakMap<THREE.Material, FacadeLayout>();
+export const facadeWindowLayout = (material: THREE.Material) => layoutByMaterial.get(material);
 export const isClassroom = (style?: FacadeStyle) => style?.id === 'classroom' || style?.id === 'classroom-blue';
 const shade = (hex: string, by: number) => {
     const rgb = parseInt(hex.slice(1), 16);
-    return 'rgb(' + [16, 8, 0].map((s) => Math.max(0, Math.min(255, ((rgb >> s) & 255) + by))).join(',') + ')';
+    return 'rgb(' + [16, 8, 0].map((s) => Math.max(0, Math.min(255, Math.round(((rgb >> s) & 255) + by)))).join(',') + ')';
 };
 
-function drawCell(ctx: CanvasRenderingContext2D, style: FacadeStyle) {
+function printFacadeSign(ctx: CanvasRenderingContext2D, style: FacadeStyle) {
+    ctx.font = 'bold 23px Arial, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = style.secondary;
+    ctx.fillText(style.sign!, CELL / 2, BAY / 2 + 1, CELL - 16);
+}
+
+function detailedSigns(styles: FacadeStyle[]) {
+    const signed = styles.flatMap((style, i) => style.sign ? [{ style, i }] : []);
+    if (!signed.length) return;
+    const scale = Math.min(3, Math.floor(2048 / (BAY * signed.length)));
+    const canvas = document.createElement('canvas');
+    canvas.width = CELL * scale;
+    canvas.height = BAY * scale * signed.length;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    const rows = new Float32Array(styles.length).fill(-1);
+    signed.forEach(({ style, i }, row) => {
+        ctx.save();
+        ctx.translate(0, row * BAY * scale);
+        ctx.scale(scale, scale);
+        ctx.fillStyle = style.accent;
+        ctx.fillRect(0, 0, CELL, BAY);
+        printFacadeSign(ctx, style);
+        ctx.restore();
+        rows[i] = signed.length - 1 - row;
+    });
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    texture.anisotropy = 4;
+    texture.name = 'Крупные вывески Кудрово';
+    return { texture, rows, count: signed.length };
+}
+
+function drawCell(ctx: CanvasRenderingContext2D, style: FacadeStyle, record?: (column: number, row: number, bay: FacadeBay) => void) {
     function rect(x: number, y: number, w: number, h: number, fill: string) {
         ctx.fillStyle = fill;
         ctx.fillRect(x, y, w, h);
@@ -77,9 +117,13 @@ function drawCell(ctx: CanvasRenderingContext2D, style: FacadeStyle) {
             if (ground) wall = style.base;
             if (classroom) wall = ground ? style.base : (col === 3 || col === 4) ? style.secondary : style.wall;
             if (industrial && crown) wall = style.accent;
-            rect(x, y, BAY, BAY, wall);
+            const band = ground ? shade(style.base, -17) : style.accent;
+            const pier = col === 0 || col === 5;
+            const bay: FacadeBay = { wall, surface: style.surface, seam: shade(wall, style.surface === 'brick' ? 11 : -13),
+                classroom: classroom ? { band, pier: pier ? style.accent : undefined } : undefined };
+            rect(x, y, BAY, BAY, record && style.surface === 'brick' ? shade(wall, distantBrickLift) : wall);
             if (style.surface === 'brick') {
-                for (let line = 0; line < 8; line++) {
+                for (let line = 0; !record && line < 8; line++) {
                     rect(x, y + 4 * line, 32, 0.65, shade(wall, 11));
                     for (let j = (line % 2) * 4; j < 32; j += 8) rect(x + j, y + line * 4, 0.6, 4, shade(wall, 10));
                 }
@@ -90,8 +134,8 @@ function drawCell(ctx: CanvasRenderingContext2D, style: FacadeStyle) {
             }
             if (classroom) {
                 // Narrow masonry piers join the storeys. The horizontal sill band spans the bays.
-                if (col === 0 || col === 5) rect(x, y, 3, BAY, style.accent);
-                rect(x, y + 28, BAY, 2.7, ground ? shade(style.base, -17) : style.accent);
+                if (pier) rect(x, y, 3, BAY, style.accent);
+                rect(x, y + 28, BAY, 2.7, band);
                 rect(x, y + 28, BAY, .8, shade(wall, 17));
             }
             const church = style.family === 'church',
@@ -106,27 +150,40 @@ function drawCell(ctx: CanvasRenderingContext2D, style: FacadeStyle) {
             const shop =
                 (ground && ['retail', 'office', 'shopfront'].includes(style.family)) ||
                 (row === 6 && style.family === 'home');
-            if (style.family === 'utility' && (col % 4 !== 1 || !ground)) continue;
-            if (industrial && !ground) continue;
-            if (church && col % 2 === 1) continue;
+            if ((style.family === 'utility' && (col % 4 !== 1 || !ground)) || (industrial && !ground) || (church && col % 2 === 1)) {
+                record?.(col, row, bay);
+                continue;
+            }
             const width = church ? 12 : school ? 25 : balcony || shop ? 28 : 16;
             const height = church ? 23 : classroom ? (ground ? 21 : 22) : ground ? 23 : balcony ? 25 : 17;
             if (style.family === 'fire' && ground && col % 2 === 0) {
                 rect(x + 2, y + 5, 28, 27, shade(style.base, -28));
                 for (let i = 0; i < 6; i++) rect(x + 4, y + 7 + i * 4, 24, 3, style.accent);
                 rect(x + 5, y + 11, 22, 4, style.glass);
+                record?.(col, row, { ...bay, keepAtlas: true });
                 continue;
             }
             const left = x + Math.floor((32 - width) / 2),
                 top = y + (shop ? 4 : 5);
             const apartment = style.family === 'home' && !ground && !shop;
             const bayTone = (row * 13 + col * 7 + row * col * 3) % 17;
+            const tint = apartment ? (bayTone - 8) * 3 : classroom ? (bayTone - 8) * 1.4 : 0;
+            const glass: [string, string, string] = [shade(style.glass, (classroom ? 46 : 28) + tint),
+                shade(style.glass, (classroom ? 6 : 0) + tint), shade(style.glass, (classroom ? -12 : -21) + tint)];
+            const frame = balcony ? style.accent : style.frame;
+            const recess = shade(wall, -36), sill = shade(wall, 24);
+            const quarterPanes = balcony || shop || (school && !classroom);
+            const curtains = apartment && bayTone % 4 === 1;
+            const railing = balcony ? shade(style.secondary, -9) : undefined;
+            record?.(col, row, { ...bay, keepAtlas: church, window: {
+                bounds: [left - x, top - y, width, height], frame, glass, recess, sill,
+                classroom, quarterPanes, apartment, curtains, balcony: railing,
+            } });
             const pane = (px: number, py: number, pw: number, ph: number) => {
                 const grad = ctx.createLinearGradient(px, py, px + pw * 0.4, py + ph);
-                const tint = apartment ? (bayTone - 8) * 3 : classroom ? (bayTone - 8) * 1.4 : 0;
-                grad.addColorStop(0, shade(style.glass, (classroom ? 46 : 28) + tint));
-                grad.addColorStop(0.48, shade(style.glass, (classroom ? 6 : 0) + tint));
-                grad.addColorStop(1, shade(style.glass, (classroom ? -12 : -21) + tint));
+                grad.addColorStop(0, glass[0]);
+                grad.addColorStop(0.48, glass[1]);
+                grad.addColorStop(1, glass[2]);
                 ctx.fillStyle = grad;
                 ctx.fillRect(px, py, pw, ph);
             };
@@ -140,12 +197,12 @@ function drawCell(ctx: CanvasRenderingContext2D, style: FacadeStyle) {
                 ctx.closePath();
                 ctx.clip();
             }
-            rect(left - 1, top - 1, width + 2, height + 2, shade(wall, -36));
-            rect(left, top, width, height, balcony ? style.accent : style.frame);
+            rect(left - 1, top - 1, width + 2, height + 2, recess);
+            rect(left, top, width, height, frame);
             pane(left + 1.5, top + 1.5, width - 3, height - 3);
             if (apartment) {
                 rect(left + 1.5, top + 1.5, width - 3, 1.8, 'rgba(48,53,52,.28)');
-                if (bayTone % 4 === 1) {
+                if (curtains) {
                     rect(left + width * .51, top + 2, width * .37, height - 4, 'rgba(224,219,199,.58)');
                 }
             }
@@ -153,40 +210,36 @@ function drawCell(ctx: CanvasRenderingContext2D, style: FacadeStyle) {
                 rect(left + width / 3, top + 1, 1.1, height - 2, style.frame);
                 rect(left + width * 2 / 3, top + 1, 1.1, height - 2, style.frame);
             } else rect(left + width * 0.5, top + 1, 1.3, height - 2, style.frame);
-            if (balcony || shop || (school && !classroom)) {
+            if (quarterPanes) {
                 rect(left + width * 0.25, top + 1, 0.9, height - 2, style.frame);
                 rect(left + width * 0.75, top + 1, 0.9, height - 2, style.frame);
             }
             rect(left + 1, top + height * 0.34, width - 2, 0.8, style.frame);
-            if (balcony) {
-                rect(left, top + height * 0.68, width, height * 0.3, shade(style.secondary, -9));
+            if (railing) {
+                rect(left, top + height * 0.68, width, height * 0.3, railing);
                 rect(left, top + height * 0.68, width, 1.2, style.frame);
             }
             if (church) ctx.restore();
-            rect(left - 1, top + height, width + 2, 1.4, shade(wall, 24));
+            rect(left - 1, top + height, width + 2, 1.4, sill);
         }
     // Narrow classroom piers use the same atlas strip reserved for signs in other tiles.
     rect(0, 0, CELL, BAY, style.accent);
     if (classroom) {
         for (let row = 0; row < 7; row++) {
             const x = row * BAY, wall = row === 0 ? style.base : style.wall;
-            rect(x, 0, BAY, BAY, wall);
-            if (style.surface === 'brick')
+            const band = row === 0 ? shade(style.base, -17) : style.accent;
+            record?.(row, 7, { wall, surface: style.surface, seam: shade(wall, 12), classroom: { band } });
+            rect(x, 0, BAY, BAY, record && style.surface === 'brick' ? shade(wall, distantBrickLift) : wall);
+            if (style.surface === 'brick' && !record)
                 for (let line = 0; line < 8; line++) rect(x, line * 4, BAY, .6, shade(wall, 12));
-            rect(x, 28, BAY, 2.7, row === 0 ? shade(style.base, -17) : style.accent);
+            rect(x, 28, BAY, 2.7, band);
             rect(x, 28, BAY, .8, shade(wall, 17));
         }
-    } else if (style.sign) {
-        ctx.font = 'bold 23px Arial, sans-serif';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillStyle = style.secondary;
-        ctx.fillText(style.sign, CELL / 2, BAY / 2 + 1, CELL - 16);
-    }
+    } else if (style.sign) printFacadeSign(ctx, style);
 }
 
 /** One albedo atlas for the complete city. Unwrapped gradients stop mip seams at each window. */
-export function facadeMaterial(styles: FacadeStyle[]) {
+export function facadeMaterial(styles: FacadeStyle[], enhanced = false) {
     const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
     if (!styles.length || typeof document === 'undefined') return mat;
     if (styles.length > GRID * GRID) throw Error('Facade atlas capacity exceeded');
@@ -194,27 +247,45 @@ export function facadeMaterial(styles: FacadeStyle[]) {
     canvas.width = canvas.height = GRID * CELL;
     const ctx = canvas.getContext('2d');
     if (!ctx) return mat;
+    const details = enhanced ? createFacadeDetails(styles.length) : undefined;
+    const signs = enhanced ? detailedSigns(styles) : undefined;
     styles.forEach((style, i) => {
         ctx.save();
         ctx.translate((i % GRID) * CELL, Math.floor(i / GRID) * CELL);
-        drawCell(ctx, style);
+        drawCell(ctx, style, details && ((column, row, bay) => details.record(i, column, row, bay)));
         ctx.restore();
     });
     const map = new THREE.CanvasTexture(canvas);
     map.colorSpace = THREE.SRGBColorSpace;
     map.anisotropy = 4;
     mat.map = map;
+    if (details) {
+        details.texture.needsUpdate = true;
+        layoutByMaterial.set(mat, details.window);
+        // Follow the owning material's lifetime as the map is replaced or closed.
+        mat.addEventListener('dispose', () => details.texture.dispose());
+    }
+    if (signs) mat.addEventListener('dispose', () => signs.texture.dispose());
     mat.onBeforeCompile = (shader) => {
+        if (details) shader.uniforms.facadeDetails = { value: details.texture };
+        if (signs) {
+            shader.uniforms.facadeSignAtlas = { value: signs.texture };
+            shader.uniforms.facadeSignRow = { value: signs.rows };
+        }
+        const metres = details ? '\nvFacadeMetres = vec2(dot(position.xy, vec2(-normal.y, normal.x)), position.z);' : '';
         shader.vertexShader =
-            'attribute vec4 facadeInfo; varying vec4 vFacadeInfo;\n' +
-            shader.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\nvFacadeInfo = facadeInfo;');
+            'attribute vec4 facadeInfo; varying vec4 vFacadeInfo;\n' + (details ? 'varying vec2 vFacadeMetres;\n' : '') +
+            shader.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\nvFacadeInfo = facadeInfo;' + metres);
         shader.fragmentShader =
-            'varying vec4 vFacadeInfo;\n' +
+            'varying vec4 vFacadeInfo;\n' + (details ? facadeDetailFunctions : '') +
+            (signs ? `uniform sampler2D facadeSignAtlas; uniform float facadeSignRow[${styles.length}];\n` : '') +
             shader.fragmentShader.replace(
                 '#include <map_fragment>',
                 `
             vec2 coord = vMapUv;
-            float mode = vFacadeInfo.w;
+            float encodedMode = floor(vFacadeInfo.w + .5);
+            float mode = mod(encodedMode, 8.0);
+            float styleIndex = floor(vFacadeInfo.x + .5);
             float row = 1.0 + mod(floor(coord.y), 4.0);
             if (mode > 0.5 && mode < 1.5) row = 6.0;
             if (coord.y >= vFacadeInfo.y - 1.0 && vFacadeInfo.y > 2.0) row = 5.0;
@@ -230,11 +301,23 @@ export function facadeMaterial(styles: FacadeStyle[]) {
             }
             if (mode > 6.5)
                 sub = vec2(row + clamp(fract(coord.x),.025,.975), 7.0 + clamp(fract(coord.y),.025,.975))/8.0;
-            vec2 cell = vec2(mod(vFacadeInfo.x,8.0),7.0-floor(vFacadeInfo.x/8.0));
-            diffuseColor *= textureGrad(map,(cell+sub)/8.0,dFdx(coord)*scale,dFdy(coord)*scale);
+            vec2 cell = vec2(mod(styleIndex,8.0),7.0-floor(styleIndex/8.0));
+            vec4 facadeColor = textureGrad(map,(cell+sub)/8.0,dFdx(coord)*scale,dFdy(coord)*scale);
+            ${details ? facadeDetailColor : ''}
+            ${signs ? `
+            vec2 signScale = vec2(1.0,1.0/${signs.count}.0);
+            vec2 signDx = dFdx(coord) * signScale, signDy = dFdy(coord) * signScale;
+            if (mode > 1.5 && mode < 2.5) {
+                float signRow = facadeSignRow[int(styleIndex)];
+                if (signRow >= 0.0) {
+                    vec2 signUV = (clamp(coord,vec2(.002,.007),vec2(.998,.993)) + vec2(0.0,signRow)) * signScale;
+                    facadeColor = textureGrad(facadeSignAtlas,signUV,signDx,signDy);
+                }
+            }` : ''}
+            diffuseColor *= facadeColor;
         `
             );
     };
-    mat.customProgramCacheKey = () => 'kudrovo-facade-atlas-v3';
+    mat.customProgramCacheKey = () => details ? `kudrovo-facade-atlas-v5-detail-${styles.length}-${signs?.count ?? 0}` : 'kudrovo-facade-atlas-v5';
     return mat;
 }

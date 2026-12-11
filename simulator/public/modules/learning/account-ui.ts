@@ -30,23 +30,31 @@ function demoRoleFromUrl(url: URL): DemoRole | undefined {
 }
 let demoPending = false;
 let demoError = '';
+let cancelDemoConsent: (() => void) | undefined;
+
+function accountSection(title: string, body: string): string {
+    return `<section class="pk-section pk-section--framed">
+        <div class="pk-section__head"><h3 class="pk-section__title">${esc(title)}</h3></div>
+        ${body}
+    </section>`;
+}
 
 function demoActions(user: AccountUser | null): string {
     if (!isLocalDemo()) return '';
-    return `<section class="account-actions" aria-label="Локальное демо">
-        <h3>Локальное демо</h3>
+    return accountSection('Локальное демо', `<div class="account-actions">
         ${demoRoles.map((role) => {
             const { login, label, cabinet } = demoAccounts[role];
             const current = user?.login === login && user.role === role && !user.viewAs && !isSessionExpired();
             return `<button type="button" class="btn-secondary" data-demo-role="${role}"${demoPending ? ' disabled' : ''}>${current ? `Открыть ${cabinet}` : label}</button>`;
         }).join('')}
+        </div>
         ${demoPending ? '<p class="auth-note" role="status">Открываем демо…</p>' : ''}
-        ${demoError ? `<div class="auth-error" role="alert">${esc(demoError)}</div>` : ''}
-    </section>`;
+        ${demoError ? `<div class="auth-error" role="alert">${esc(demoError)}</div>` : ''}`);
 }
 
 async function enterDemo(role: DemoRole): Promise<void> {
     if (!isLocalDemo() || demoPending) return;
+    cancelDemoConsent?.();
     demoPending = true;
     demoError = '';
     afterLogin = undefined;
@@ -64,8 +72,21 @@ async function enterDemo(role: DemoRole): Promise<void> {
             url.searchParams.delete('demo');
             window.history.replaceState(window.history.state, '', url);
         }
-        if (role === 'student') openCabinet();
-        else openTeacher();
+        const open = role === 'student' ? openCabinet : openTeacher;
+        if (getUser()?.needsConsent) {
+            const cancel = () => {
+                stopWatchingAccount();
+                stopWatchingProfile();
+                cancelDemoConsent = undefined;
+            };
+            const stopWatchingAccount = onUserChange(cancel);
+            const stopWatchingProfile = onProfileChange(user => {
+                if (!user || user.needsConsent) return;
+                cancel();
+                open();
+            });
+            cancelDemoConsent = cancel;
+        } else open();
     } catch (failure) {
         demoError = `Не удалось открыть демо. ${(failure as Error).message}`;
         showPanel();
@@ -125,9 +146,9 @@ function loadCaptcha(inPlace = false): void {
 }
 
 function field(name: string, label: string, type = 'text', autocomplete = 'off', hint = '', value = ''): string {
-    return `<label class="auth-field"><span>${label}</span>
+    return `<label class="pk-field account-field"><span class="pk-field__label">${label}</span>
         <input class="auth-input" name="${name}" type="${type}" autocomplete="${autocomplete}" value="${esc(value)}" required spellcheck="false">
-        ${hint ? `<small>${hint}</small>` : ''}</label>`;
+        ${hint ? `<small class="pk-field__hint">${hint}</small>` : ''}</label>`;
 }
 
 const FORMS: Record<View, () => string> = {
@@ -149,6 +170,10 @@ const FORMS: Record<View, () => string> = {
         + '<label class="auth-check"><input type="checkbox" name="understand"> <span>Я понимаю, что удалённый аккаунт, прогресс и история проверок не восстанавливаются</span></label>'
 };
 const SUBMIT: Record<View, string> = { login: 'Войти', register: 'Создать аккаунт', password: 'Сменить пароль', delete: 'Удалить аккаунт навсегда' };
+const PROFILE_BACK = `<button type="button" class="account-back" data-account-view="back">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5m7-7l-7 7 7 7"/></svg>
+    К профилю
+</button>`;
 
 /** Имя или ник: настоящие фамилию и имя сервис не просит, это поле видит только учитель организации. */
 function nameField(): string {
@@ -160,9 +185,9 @@ function nameField(): string {
 /** «Я ученик / Я учитель». Со ссылкой-приглашением роль задана ссылкой, переключателя нет. */
 function registerAsSwitch(): string {
     if (invite) return '';
-    return `<div class="pk-seg account-tabs" role="tablist" aria-label="Кто вы">
-        <button type="button" class="pk-seg__btn${registerAs === 'student' ? ' is-active' : ''}" data-register-as="student">Я ученик</button>
-        <button type="button" class="pk-seg__btn${registerAs === 'teacher' ? ' is-active' : ''}" data-register-as="teacher">Я учитель</button>
+    return `<div class="pk-seg" role="group" aria-label="Кто вы">
+        <button type="button" class="pk-seg__btn${registerAs === 'student' ? ' is-active' : ''}" aria-pressed="${registerAs === 'student'}" data-register-as="student">Я ученик</button>
+        <button type="button" class="pk-seg__btn${registerAs === 'teacher' ? ' is-active' : ''}" aria-pressed="${registerAs === 'teacher'}" data-register-as="teacher">Я учитель</button>
     </div>`;
 }
 
@@ -178,7 +203,7 @@ function inviteBanner(): string {
 function teacherFields(): string {
     if (registerAs !== 'teacher' || invite) return '';
     const question = captcha
-        ? `<label class="auth-field"><span data-captcha-label>Проверка: ${esc(captcha.question)}</span><input class="auth-input" name="captchaAnswer" inputmode="numeric" autocomplete="off" required></label>`
+        ? `<label class="pk-field account-field"><span class="pk-field__label" data-captcha-label>Проверка: ${esc(captcha.question)}</span><input class="auth-input" name="captchaAnswer" inputmode="numeric" autocomplete="off" required></label>`
         : `<p class="auth-note">${captchaTried && !captchaLoading ? 'Не удалось загрузить вопрос. Проверьте связь и обновите страницу.' : 'Загружаем вопрос…'}</p>`;
     return field('orgName', 'Название организации', 'text', 'organization', 'Школа, кружок или клуб: так вас увидят ученики и коллеги')
         + question
@@ -191,9 +216,9 @@ function initials(user: AccountUser): string {
 }
 
 function renderForm(user: AccountUser | null): string {
-    const tabs = user ? '' : `<div class="pk-seg account-tabs" role="tablist">
-            <button type="button" class="pk-seg__btn${view === 'login' ? ' is-active' : ''}" data-account-view="login">Вход</button>
-            <button type="button" class="pk-seg__btn${view === 'register' ? ' is-active' : ''}" data-account-view="register">Регистрация</button>
+    const tabs = user ? '' : `<div class="pk-seg" role="group" aria-label="Действие с аккаунтом">
+            <button type="button" class="pk-seg__btn${view === 'login' ? ' is-active' : ''}" aria-pressed="${view === 'login'}" data-account-view="login">Вход</button>
+            <button type="button" class="pk-seg__btn${view === 'register' ? ' is-active' : ''}" aria-pressed="${view === 'register'}" data-account-view="register">Регистрация</button>
         </div>`;
     return `${tabs}
         <form class="account-form" novalidate>
@@ -214,36 +239,36 @@ function render(): void {
     }
     let body: string;
     if (!user) {
-        body = `<div class="account-intro">
-                <h3>Войдите, чтобы продолжить на другом компьютере</h3>
-                <p>Учитель увидит пройденные миссии, а вы продолжите с любого компьютера. Без входа обучение работает, прогресс остаётся в этом браузере.</p>
-            </div>${renderForm(null)}
-            ${expired ? '' : '<button type="button" class="btn-secondary" data-account="guest">Учиться без входа</button>'}`;
+        body = accountSection('Войдите, чтобы продолжить на другом компьютере', `
+            <p class="pk-section__hint">Учитель увидит пройденные миссии, а вы продолжите с любого компьютера. Без входа обучение работает, прогресс остаётся в этом браузере.</p>
+            ${renderForm(null)}
+            ${expired ? '' : '<div class="account-secondary-actions"><button type="button" class="btn-secondary" data-account="guest">Учиться без входа</button></div>'}`);
     } else if (view === 'password') {
-        body = `<button type="button" class="account-back" data-account-view="back">← К профилю</button>
-            <div class="account-intro"><h3>Смена пароля</h3></div>${renderForm(user)}`;
+        body = accountSection('Смена пароля', `${PROFILE_BACK}${renderForm(user)}`);
     } else if (view === 'delete' && user.role === 'student') {
-        body = `<button type="button" class="account-back" data-account-view="back">← К профилю</button>
-            <div class="account-intro"><h3>Удаление аккаунта</h3>
-                <p>Будут удалены навсегда: аккаунт «${esc(user.login)}», все пройденные миссии и достижения, история проверок с вашим кодом. Учитель перестанет вас видеть.</p>
-                <p>Отменить это нельзя. Если вы просто хотите уйти с этого компьютера, нажмите «Выйти» в профиле.</p></div>${renderForm(user)}`;
+        body = accountSection('Удаление аккаунта', `${PROFILE_BACK}
+            <p class="pk-section__hint">Будут удалены навсегда: аккаунт «${esc(user.login)}», все пройденные миссии и достижения, история проверок с вашим кодом. Учитель перестанет вас видеть.</p>
+            <p class="pk-section__hint">Отменить это нельзя. Если вы просто хотите уйти с этого компьютера, нажмите «Выйти» в профиле.</p>
+            ${renderForm(user)}`);
     } else {
         const teacher = isStaffUser(user);
-        body = `<div class="account-profile">
+        body = accountSection('Профиль', `<div class="account-profile">
                 <span class="account-avatar" aria-hidden="true">${esc(initials(user))}</span>
                 <span class="account-profile__who"><strong>${esc(user.fullName)}</strong><small>Логин ${esc(user.login)}${user.org ? ` · ${esc(user.org.name)}` : ''}</small></span>
-                <span class="account-role account-role--${teacher ? 'teacher' : 'student'}">${user.role === 'admin' ? 'Администратор' : teacher ? 'Учитель' : 'Ученик'}</span>
+                <span class="pk-chip pk-chip--plain account-role">${user.role === 'admin' ? 'Администратор' : teacher ? 'Учитель' : 'Ученик'}</span>
             </div>
             ${user.mustChangePassword ? '<div class="account-banner" role="status"><strong>Временный пароль</strong>Учитель выдал вам пароль. Смените его на свой, кнопка ниже.</div>' : ''}
             <div class="account-actions">
                 ${teacher ? `<button type="button" class="btn-primary" data-account="teacher">${user.role === 'admin' ? 'Кабинет администратора' : 'Кабинет учителя'}</button>
                     <button type="button" class="btn-secondary" data-account="cabinet">Моё обучение</button>` : '<button type="button" class="btn-primary" data-account="cabinet">Мой кабинет</button>'}
-                <button type="button" class="btn-secondary" data-account="password">Сменить пароль</button>
-                <button type="button" class="btn-secondary" data-account="logout">Выйти</button>
+                <div class="pk-btn-row">
+                    <button type="button" class="btn-secondary" data-account="password">Сменить пароль</button>
+                    <button type="button" class="btn-secondary" data-account="logout">Выйти</button>
+                </div>
             </div>
             ${teacher ? '' : '<button type="button" class="account-delete-link" data-account="delete">Удалить мой аккаунт</button>'}
             <p class="auth-note">${teacher ? 'В кабинете вы ведёте классы, видите, кто застрял, и вручную засчитываете миссии. Миссии можно проходить и самому: «Моё обучение» хранит ваш прогресс и историю проверок в этом аккаунте. ' : 'В кабинете виден весь прогресс, история проверок и достижения. '}Вход действует два часа после последнего действия, потом нужно войти снова.</p>
-            ${teacher ? '' : `<p class="auth-privacy">${PRIVACY}</p>`}`;
+            ${teacher ? '' : `<p class="auth-privacy">${PRIVACY}</p>`}`);
     }
     if (demoPending) body = `<div inert>${body}</div>`;
     const notice = flash ? `<div class="account-banner account-banner--info" role="status"><strong>${esc(flash)}</strong></div>` : '';

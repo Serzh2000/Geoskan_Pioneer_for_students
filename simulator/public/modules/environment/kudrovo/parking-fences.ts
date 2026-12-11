@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import kit from '../../../assets/models/props/yard-ru-v1.mesh.json';
+import {createYardAsset} from '../obstacles/yard-ru.js';
 import {propGeometry} from './street-props.js';
 import {extent,inside,distanceSquared,SpatialGrid,TILE,type Solid,type XY} from './spatial.js';
 import type {Plan} from './plan.js';
@@ -35,9 +36,25 @@ export function parkingFences(root:IndexedLandscape,plan:Plan,solids:SpatialGrid
     }
     const g=propGeometry({materials:kit.materials,assets:{frame:kit.assets.FenceMesh_Span.filter(p=>p.material==='metal')}},'frame');
     const mat=new THREE.MeshLambertMaterial({vertexColors:true});
+    // The Blender span has a two-triangle panel with repeat UVs. Use its authored alpha texture.
+    const span=tiles.size && typeof Image!=='undefined' ? createYardAsset('FenceMesh_Span') : undefined;
+    const originalNet=span?.children.find((part):part is THREE.Mesh<THREE.BufferGeometry,THREE.MeshStandardMaterial> =>
+        part instanceof THREE.Mesh && part.material instanceof THREE.MeshStandardMaterial && part.material.name==='net');
+    const netGeometry=originalNet?.geometry.clone(),netMaterial=originalNet?.material;
+    if(netMaterial?.map){
+        netMaterial.map=netMaterial.map.clone();
+        netMaterial.map.anisotropy=4;
+    }
     for(const tile of tiles.values()){
         const m=new THREE.InstancedMesh(g,mat,tile.items.length);tile.items.forEach((v,i)=>m.setMatrixAt(i,v));m.computeBoundingSphere();
-        const group=new THREE.Group();group.add(m);const reach=TILE/2+4;
+        m.name='Рамы ограждений';
+        const group=new THREE.Group();group.add(m);
+        if(netGeometry && netMaterial){
+            const wires=new THREE.InstancedMesh(netGeometry,netMaterial,tile.items.length);
+            wires.name='Сетка ограждений';
+            tile.items.forEach((v,i)=>wires.setMatrixAt(i,v));wires.computeBoundingSphere();group.add(wires);
+        }
+        const reach=TILE/2+4;
         root.addLevels(group,new THREE.Group(),[tile.x-reach,tile.y-reach,tile.x+reach,tile.y+reach],tile.x,tile.y,240);
     }
     return {mapped:fences.length,rendered:count,spans};

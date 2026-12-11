@@ -6,14 +6,11 @@ export type TerminalActions = { run(): boolean; stop(): boolean; reset(): boolea
 
 /** IDE shortcuts use physical keys so the Russian layout works too. */
 export function matchesTerminalShortcut(event: Pick<KeyboardEvent, 'code' | 'key'>, key: 'C' | 'L' | 'J'): boolean {
-    return event.code ? event.code === `Key${key}` : event.key.toLowerCase() === key.toLowerCase();
+    return event.code ? event.code === `Key${key}` : (event.key ?? '').toLowerCase() === key.toLowerCase();
 }
 
 export function createTerminalSession(id: number): TerminalSession {
-    return { id, label: `Pioneer ${id}`, lines: [
-        { text: 'Pioneer Console — команды симулятора', kind: 'text' },
-        { text: 'Введите help для списка команд. Ctrl+C — остановить программу.', kind: 'text' }
-    ], history: [], cursor: 0, draft: '' };
+    return { id, label: `Сеанс ${id}`, lines: [], history: [], cursor: 0, draft: '' };
 }
 
 export function appendTerminalLine(session: TerminalSession, text: string, kind: TerminalLine['kind'] = 'text'): void {

@@ -8,8 +8,11 @@ import { setCommonMeta } from './obstacles/utils.js';
 import '../scene/core/fast-raycast.js';
 import * as THREE from 'three';
 import { fixedMapView, setFixedMapForView } from '../scene/core/ground-overview.js';
-import { createPreparedKudrovo } from './kudrovo/loader.js';
+import { createPreparedKudrovo, createPreparedPetersburg } from './kudrovo/loader.js';
 import { MAP_TYPE } from './kudrovo/plan.js';
+import { PETERSBURG_MAP } from './petersburg-datum.js';
+import { isFixedCityMap } from './city-maps.js';
+export { isFixedCityMap } from './city-maps.js';
 import { setupLights } from './lights.js';
 import { createGround } from './ground.js';
 import { OBJECT_TYPE } from '../shared/object-types.js';
@@ -68,12 +71,13 @@ export function activeTrainingTerrain(): THREE.Group | null {
 }
 
 export function activeSceneLandscape(): THREE.Object3D | null {
-    return envGroup?.children.find(child => child.userData.presetName === MAP_TYPE) ?? activeTrainingTerrain();
+    return envGroup?.children.find(child => isFixedCityMap(child.userData.presetName)) ?? activeTrainingTerrain();
 }
 
 export function createSceneObjectByType(type: string, options: SceneObjectOptions = {}) {
     let obj: THREE.Object3D | undefined;
     if (type === MAP_TYPE) obj = createPreparedKudrovo();
+    else if (type === PETERSBURG_MAP) obj = createPreparedPetersburg();
     else if (type.startsWith('training-') && TRAINING_PROFILES.includes(type.slice(9) as TrainingProfile)) {
         const profile = type.slice(9) as TrainingProfile;
         if (options.trainingPlan && options.trainingPlan.profile !== profile) return null;
@@ -148,12 +152,29 @@ export function setupEnvironment(scene: THREE.Scene) {
     createObstacles(envGroup);
     // Presets supply their own layout; the empty-scene dressing must not cut through it.
     const syncDefaultDressing = () => {
-        const city = envGroup.children.find(child => child.visible && child.userData.presetName === MAP_TYPE);
+        const city = envGroup.children.find(child => child.visible && isFixedCityMap(child.userData.presetName));
         setFixedMapForView(scene, city);
         const view = fixedMapView(scene);
         if (typeof document !== 'undefined') {
             const credit = document.getElementById?.('kudrovo-attribution');
-            if (credit) credit.hidden = !city;
+            if (credit) credit.hidden = city?.userData.presetName !== MAP_TYPE;
+            const petersburg = document.getElementById?.('petersburg-attribution');
+            if (petersburg) petersburg.hidden = city?.userData.presetName !== PETERSBURG_MAP;
+            const chooser = document.getElementById?.('petersburg-district-controls');
+            const select = document.getElementById?.('petersburg-district-view') as HTMLSelectElement | null;
+            if (chooser && select) {
+                chooser.hidden = city?.userData.presetName !== PETERSBURG_MAP;
+                if (!chooser.hidden && city) {
+                    const places = city.userData.districtViews as {name:string;point:[number,number]}[];
+                    select.replaceChildren(new Option('Выберите район', ''), ...places.map((p,i)=>new Option(p.name,String(i))));
+                    select.onchange = async () => {
+                        if (!select.value) return;
+                        const place=places[Number(select.value)];
+                        const { focusCityLocation }=await import('../scene/core/scene-init.js');
+                        if(city.parent===envGroup && place) focusCityLocation(city,place.point);
+                    };
+                } else select.onchange = null;
+            }
         }
         const hasPreset = envGroup.children.some(child => Boolean(child.userData.presetName));
         // Arena haze must scale with the landscape, or a full-map overview becomes opaque.

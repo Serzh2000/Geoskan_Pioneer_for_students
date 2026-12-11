@@ -1,4 +1,4 @@
-import { allowedWeather, formatHour, landscapeFogDensity, mixColor, normalizeHour, sanitizeAtmosphere, seasonLook, sunAt, weatherLook } from '../public/modules/world/atmosphere-model.js';
+import { allowedWeather, formatHour, landscapeFogDensity, mixColor, normalizeHour, sanitizeAtmosphere, SEASONS, seasonLook, sunAt, weatherLook } from '../public/modules/world/atmosphere-model.js';
 
 describe('landscape visibility', () => {
     // THREE.FogExp2 transmittance: how much of the original scene remains visible at a given depth.
@@ -64,6 +64,13 @@ describe('sun and sky', () => {
 });
 
 describe('seasons and weather', () => {
+    it('leaves the ground unobstructed by cloud banks in clear weather in every season', () => {
+        for (const season of SEASONS) expect(weatherLook('clear', season).clouds).toBe(0);
+        expect(weatherLook('clouds', 'summer').clouds).toBeGreaterThan(0);
+        expect(weatherLook('rain', 'summer').clouds).toBeGreaterThan(0);
+        expect(weatherLook('snow', 'winter').clouds).toBeGreaterThan(0);
+    });
+
     it('summer leaves the generated colours alone, winter covers the ground and strips the broadleaf crowns', () => {
         expect(seasonLook('summer').groundAmount).toBe(0);
         expect(seasonLook('winter').groundAmount).toBeGreaterThan(.8);

@@ -149,6 +149,22 @@ afterEach(() => {
     }
 });
 
+test.each([200, 502])('a delayed background profile response (HTTP %d) preserves the wizard result', async (status) => {
+    let finishSourceRequest: (response: Response) => void = () => {};
+    request.mockImplementationOnce(() => new Promise(resolve => { finishSourceRequest = resolve; }));
+    await openSettings();
+    action('open-wizard');
+    for (let step = 0; step < 4; step++) action('wizard-skip');
+    const result = /Все шаги пропущены/;
+    expect(find('.autopilot-flash').textContent).toMatch(result);
+
+    finishSourceRequest(new Response(JSON.stringify({
+        content: DEFAULT_TEMPLATE_PROPERTIES, fileName: 'server.properties', writable: false
+    }), { status }));
+    await settle();
+    expect(find('.autopilot-flash').textContent).toMatch(result);
+});
+
 test('окно открывается с выбора цели: настройки симулятора отделены от работы с настоящим дроном', async () => {
     await openSettings();
     expect(heading()).toBe('Настройки симулятора');

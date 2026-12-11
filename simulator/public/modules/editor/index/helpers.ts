@@ -61,8 +61,7 @@ export function createEditorAutofitContext(state: EditorIndexShellState): Editor
         blocklyRoot: state.blocklyRoot,
         blocklyCanvasHost: state.blocklyCanvasHost,
         blocklyCanvas: state.blocklyCanvas,
-        blocklyWorkspace: state.blocklyWorkspace,
-        editorInstance: state.editorInstance
+        blocklyWorkspace: state.blocklyWorkspace
     };
 }
 

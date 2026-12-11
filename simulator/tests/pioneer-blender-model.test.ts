@@ -46,6 +46,47 @@ test('loaded Basic measures 28.4 cm across, with feet at zero and centred rotor 
     }
 });
 
+test('Basic guard, hardware and rotors have distinct surfaces and aligned shading', () => {
+    const materials = new Set([
+        'Black composite frame', 'Warm translucent guard laminate', 'Soft black insulation',
+        'Brushed stainless steel', 'Posts • satin light aluminium', 'Motor black anodized aluminium',
+        'MM • dark connector nylon', 'Pioneer yellow propellers'
+    ]);
+    const inspected = new Set<string>(), surfaces = new Set<string>();
+    let overlaps = 0;
+    asset.scene.updateWorldMatrix(true, true);
+    asset.scene.traverse(mesh => {
+        if (!(mesh instanceof THREE.Mesh) || Array.isArray(mesh.material) || !materials.has(mesh.material.name)) return;
+        inspected.add(mesh.material.name);
+        const positions = mesh.geometry.getAttribute('position'), normals = mesh.geometry.getAttribute('normal');
+        const { index } = mesh.geometry;
+        const normalMatrix = new THREE.Matrix3().getNormalMatrix(mesh.matrixWorld);
+        const world = Array.from({ length: positions.count }, (_, i) =>
+            new THREE.Vector3().fromBufferAttribute(positions, i).applyMatrix4(mesh.matrixWorld));
+        const keys = world.map(point => point.toArray().map(value => Math.round(value * 1e7)).join(','));
+        const sideA = new THREE.Vector3(), sideB = new THREE.Vector3(), face = new THREE.Vector3();
+        const cornerNormal = new THREE.Vector3(), averageNormal = new THREE.Vector3();
+        let surfaceArea = 0, opposedArea = 0;
+        for (let i = 0; i < (index?.count ?? positions.count); i += 3) {
+            const indices = [i, i + 1, i + 2].map(offset => index?.getX(offset) ?? offset);
+            const [a, b, c] = indices.map(offset => world[offset]);
+            face.crossVectors(sideA.subVectors(b, a), sideB.subVectors(c, a));
+            const area = face.length() / 2;
+            if (area < 1e-11) continue;
+            surfaceArea += area;
+            averageNormal.set(0, 0, 0);
+            for (const offset of indices) averageNormal.add(cornerNormal.fromBufferAttribute(normals, offset).applyNormalMatrix(normalMatrix));
+            if (averageNormal.normalize().dot(face.normalize()) < -.01) opposedArea += area;
+            const key = indices.map(offset => keys[offset]).sort().join('|');
+            if (surfaces.has(key)) overlaps++;
+            surfaces.add(key);
+        }
+        expect(opposedArea / surfaceArea).toBeLessThan(.0005);
+    });
+    expect(inspected).toEqual(materials);
+    expect(overlaps).toBe(0);
+});
+
 test('Basic optical-flow camera sits just below the measured lens and points down', () => {
     const frame = asset.scene.getObjectByName('frame')!;
     const surface = new THREE.Box3();

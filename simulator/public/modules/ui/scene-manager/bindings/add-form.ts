@@ -243,7 +243,7 @@ export function registerAddFormBindings({ callbacks, elements, tree, render, typ
             if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
             else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
         }
-        if (event.key.startsWith('Arrow') && (event.target as HTMLElement)?.classList.contains('scene-type-modal__card')) {
+        if ((event.key ?? '').startsWith('Arrow') && (event.target as HTMLElement)?.classList.contains('scene-type-modal__card')) {
             const cards = Array.from(elements.addTypeModalGridEl?.querySelectorAll<HTMLButtonElement>('.scene-type-modal__card') || []);
             const index = cards.indexOf(event.target as HTMLButtonElement);
             const offset = event.key === 'ArrowLeft' || event.key === 'ArrowUp' ? -1 : 1;

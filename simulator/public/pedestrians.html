@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="ru"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Кудрово · Двор на Областной</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="./modules/environment/kudrovo/behavior-preview.css">
+</head><body>
+<main id="viewport" aria-label="Трёхмерная сцена двора на Областной улице"></main>
+<header><div><a href="./kudrovo.html">Кудрово</a><h1>Двор на Областной</h1></div>
+<output id="status" role="status">Загружаем карту…</output></header>
+<form id="review" hidden>
+<label>Камера<select id="activity"><option value="">Перекрёсток</option><option value="area">Весь двор</option></select></label>
+<button type="button" id="pause">Пауза</button>
+<button type="button" id="restart" title="Начать с того же зерна">Сначала</button>
+<label>Зерно<input id="seed" type="number" min="0" max="4294967295" step="1" required></label>
+<button type="submit">Открыть</button></form>
+<footer><span id="clock"></span> <a href="./modules/world/people-preview.html?animated">Каталог жителей</a> · <a href="https://www.openstreetmap.org/copyright">© участники OpenStreetMap</a></footer>
+<script type="module" src="./modules/environment/kudrovo/behavior-preview.ts"></script>
+</body></html>

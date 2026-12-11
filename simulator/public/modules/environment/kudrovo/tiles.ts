@@ -5,6 +5,9 @@ import type { WorldSolid } from '../../world/runtime.js';
 
 /** Root raycast owns recursive dispatch so a downward sensor only reaches its current cell. */
 export class IndexedLandscape extends THREE.Group {
+    /** Additional terrain and solids loaded around the camera and aircraft on regional maps. */
+    readonly streamedSections = new Set<IndexedLandscape>();
+    overviewGround?: THREE.Object3D;
     updateStreetWalkers?: (time: number, worldEye: THREE.Vector3, tier?: number) => void;
     stepStreetActors?: (time: number, dt: number, dronePositions: readonly Vector3[]) => void;
     streetSolidsNear?: (time: number, x: number, y: number, range: number, output: WorldSolid[]) => void;
@@ -33,6 +36,8 @@ export class IndexedLandscape extends THREE.Group {
         for (const target of this.targets.rayCells(ray, reach)) {
             if (target.visible) caster.intersectObject(target, true, hits);
         }
+        for (const section of this.streamedSections) caster.intersectObject(section, true, hits);
+        if (this.overviewGround) caster.intersectObject(this.overviewGround, false, hits);
         return false;
     }
 }

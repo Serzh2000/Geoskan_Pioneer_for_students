@@ -67,6 +67,7 @@ export type SceneExportFile = {
 // file stores the slug directly and re-adding it on import is a direct call.
 export const SCENE_TYPE_TO_CATALOG_SLUG: Record<string, string> = {
     'Кудрово': 'map-kudrovo',
+    'Санкт-Петербург': 'map-petersburg',
     'Учебный пешеход': 'example-person',
     ...Object.fromEntries(TRAINING_PROFILES.map(profile => [`Учебный полигон: ${TRAINING_PROFILE_LABELS[profile]}`, `training-${profile}`])),
     'Ворота': 'gate',
@@ -179,6 +180,9 @@ export function parseSceneImport(raw: string): SceneExportFile {
             !optional(entry, ['removedComponents'], ids) || (entry.components !== undefined && !components(entry.components))) return fail();
         if (entry.sceneType === 'map-kudrovo') {
             if (hasMap || !isKudrovoSnapshot(entry.mapVersion) || entry.trainingPlan !== undefined) return fail();
+            hasMap = true;
+        } else if (entry.sceneType === 'map-petersburg') {
+            if (hasMap || entry.mapVersion !== undefined || entry.trainingPlan !== undefined) return fail();
             hasMap = true;
         } else if (entry.sceneType.startsWith('training-')) {
             if (hasMap) throw new Error('В файле сцены должен быть один учебный полигон');

@@ -66,14 +66,14 @@ export function handleSceneKeyDown(event: KeyboardEvent) {
 
     if (handleLinearEditingKeyDown(event)) return;
 
-    if (event.key.toLowerCase() === 'escape') {
+    if ((event.key ?? '').toLowerCase() === 'escape') {
         if (transformControl?.object || selectedObject) handleDeselection();
         return;
     }
 
     if (!selectedObject) return;
 
-    switch (event.key.toLowerCase()) {
+    switch ((event.key ?? '').toLowerCase()) {
         case 'delete':
         case 'backspace':
             deleteSelectedObject();

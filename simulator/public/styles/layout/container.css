@@ -53,6 +53,11 @@
     background: transparent;
 }
 
+/* Give the editor one geometry change when switching layouts or dragging the divider. */
+.container[data-active-panel='editor-panel'] :is(.workspace-sidebar, .sidebar-panels) {
+    transition-property: none;
+}
+
 .mobile-scene-page {
     display: flex;
     flex: 1 1 auto;

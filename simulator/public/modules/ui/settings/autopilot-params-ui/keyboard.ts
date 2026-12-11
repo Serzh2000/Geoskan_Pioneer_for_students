@@ -17,7 +17,7 @@ export function installAutopilotKeyboard(overlay: HTMLElement, handlers: {
             if (!handlers.goBack()) handlers.close();
             return;
         }
-        if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'f' && handlers.inEditor()) {
+        if ((event.ctrlKey || event.metaKey) && (event.key ?? '').toLowerCase() === 'f' && handlers.inEditor()) {
             event.preventDefault();
             (overlay.querySelector('#autopilot-search-input') as HTMLInputElement | null)?.focus();
             return;

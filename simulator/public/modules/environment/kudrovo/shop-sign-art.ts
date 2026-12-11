@@ -1,6 +1,8 @@
 type ShopSign = { name?: string; brand?: string; kind: string; width: number };
 type Brand = 'pyaterochka' | 'wildberries' | 'ozon';
 type Canvas = CanvasRenderingContext2D;
+export const SHOPFRONT_HEIGHT = 128;
+export const SHOP_FASCIA_HEIGHT = 33;
 
 const fronts = {
     pharmacy: ['#e5e7db', '#18654b', '#a7c7b1', 'АПТЕКА'],
@@ -46,11 +48,23 @@ export function frontKey(shop: ShopSign) {
     return [brand ?? styleOf(shop), brand ? '' : shop.name ?? '', referenceWidth(shop.width)].join('|');
 }
 
-// WebGL2 guarantees a 2048-pixel texture in each direction. Keep common names at full resolution where possible.
-export function shopAtlasLayout(count: number) {
-    const columns = Math.max(1, Math.ceil(Math.sqrt(count / 2))), rows = Math.max(1, Math.ceil(count / columns));
-    const width = Math.min(256, Math.floor(2048 / columns), 2 * Math.floor(2048 / rows));
-    return { columns, rows, width, height: Math.floor(width / 2) };
+function hasDisplay(style: Style, brand?: Brand) {
+    return style === 'bakery' || style === 'cafe' || style === 'grocery' || brand === 'pyaterochka';
+}
+
+/** The glazing repeats by width, the display behind the glass, and the brand decals on the doors. */
+export function frontGlazingKey(shop: ShopSign) {
+    const brand = brandOf(shop);
+    return [brand ?? '', referenceWidth(shop.width), Number(hasDisplay(styleOf(shop), brand))].join('|');
+}
+
+// The two atlases use the WebGL2 minimum of 2048 pixels per side.
+export function shopAtlasLayout(count: number, section: 'full' | 'glazing' | 'fascia' = 'full') {
+    const aspect = section === 'fascia' ? 8 : 2;
+    const cap = section === 'fascia' ? 272 : section === 'glazing' ? 192 : 256;
+    const columns = Math.max(1, Math.ceil(Math.sqrt(count / aspect))), rows = Math.max(1, Math.ceil(count / columns));
+    const width = Math.min(cap, Math.floor(2048 / columns), aspect * Math.floor(2048 / rows));
+    return { columns, rows, width, height: Math.floor(width / aspect) };
 }
 
 function panel(c: Canvas, color: string, x: number, y: number, w: number, h: number) {
@@ -110,10 +124,11 @@ function brandedSign(c: Canvas, brand: Brand, w: number, doorX: number) {
 }
 
 /** Paint in wall-space units. All names originate from the map, never from a generated shop-name list. */
-export function drawShopfront(c: Canvas, shop: ShopSign, x: number, y: number, cw: number, ch: number) {
+export function drawShopfront(c: Canvas, shop: ShopSign, x: number, y: number, cw: number, ch: number, fasciaOnly = false) {
     const brand = brandOf(shop), style = styleOf(shop), [fascia, ink, accent, category] = fronts[style];
     const w = referenceWidth(shop.width) * 128 / 2.8, door = Math.min(44,w*.40), doorX = Math.max(9,w*.65-door*.28);
-    c.save(); c.translate(x,y); c.scale(cw/w,ch/128); c.beginPath(); c.rect(0,0,w,128); c.clip();
+    const visibleHeight = fasciaOnly ? SHOP_FASCIA_HEIGHT : SHOPFRONT_HEIGHT;
+    c.save(); c.translate(x,y); c.scale(cw/w,ch/visibleHeight); c.beginPath(); c.rect(0,0,w,visibleHeight); c.clip();
     panel(c,'#a4a69e',0,0,w,128);
     const glass = c.createLinearGradient(0,31,w*.16,125);
     glass.addColorStop(0,'#50656b'); glass.addColorStop(.31,'#97aaa8'); glass.addColorStop(.55,'#788e91'); glass.addColorStop(1,'#506263');
@@ -123,7 +138,7 @@ export function drawShopfront(c: Canvas, shop: ShopSign, x: number, y: number, c
         panel(c,'rgba(239,231,202,.44)',a,49,13,1.3);
         panel(c,'rgba(218,229,223,.15)',a+3,60,8,12);
     }
-    if (style === 'bakery' || style === 'cafe' || style === 'grocery' || brand === 'pyaterochka') {
+    if (hasDisplay(style, brand)) {
         for (let a=6; a<doorX-2; a+=13) {
             panel(c,'#9b8872',a,96,10,7); panel(c,'#665f52',a-1,104,13,2);
         }

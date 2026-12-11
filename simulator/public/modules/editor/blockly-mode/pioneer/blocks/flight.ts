@@ -159,7 +159,7 @@ export function registerFlightBlocks(): void {
             this.setPreviousStatement(true, null);
             this.setNextStatement(true, null);
             this.setColour('#a855f7');
-            this.setTooltip('Учебная команда для «Кудрово» и Lua. Требует режим GPS и плату ГНСС. При отказе запрашивает посадку.');
+            this.setTooltip('Учебная команда для Lua на картах Кудрово и Санкт-Петербурга. Требует режим GPS и плату ГНСС. При отказе запрашивает посадку.');
             installWaitModelGuards(this);
         },
         targets: {

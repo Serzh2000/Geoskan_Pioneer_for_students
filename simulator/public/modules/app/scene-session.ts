@@ -1,4 +1,5 @@
-import { prepareKudrovo } from '../environment/kudrovo/loader.js';
+import { isFixedCityMap } from '../environment/city-maps.js';
+import { prepareCityMap } from '../environment/kudrovo/loader.js';
 import { sceneReplacements } from '../environment/index.js';
 import { drones } from '../core/state.js';
 import { log } from '../shared/logging/logger.js';
@@ -53,8 +54,8 @@ function writeSession(session: SceneSession): void {
 function prepareSavedLandscape(): Promise<void> | undefined {
     try {
         const session = parseSceneSession(localStorage.getItem(SCENE_SESSION_KEY));
-        const map = session?.objects.find(o => o.sceneType === 'map-kudrovo');
-        if (map) return prepareKudrovo(map.mapVersion);
+        const map = session?.objects.find(o => isFixedCityMap(o.sceneType));
+        if (map && isFixedCityMap(map.sceneType)) return prepareCityMap(map.sceneType, map.mapVersion);
     } catch { /* Storage can be inaccessible in private browsing. */ }
 }
 
@@ -72,7 +73,7 @@ function restoreSceneSession(callbacks: UICallbacks): number | null {
     let restored = 0;
     if (session.objects.length) {
         const scene = { format: 'pioneer-scene', version: 3, objects: session.objects } as const;
-        if (session.objects.some(entry => entry.sceneType === 'map-kudrovo')) {
+        if (session.objects.some(entry => isFixedCityMap(entry.sceneType))) {
             restored = replaceSceneObjects(callbacks, scene).added;
         } else {
             try {

@@ -223,7 +223,7 @@ export function createTextEditorInstance(options: TextEditorCreateOptions): mona
     const cursor = document.getElementById('editor-cursor-position');
     if (cursor) {
         const displayPosition = (position: monaco.IPosition) => {
-            cursor.textContent = `Стр. ${position.lineNumber} · Столб. ${position.column}`;
+            cursor.textContent = `Строка ${position.lineNumber} · столбец ${position.column}`;
             cursor.hidden = false;
         };
         displayPosition(editorInstance.getPosition() ?? { lineNumber: 1, column: 1 });
@@ -232,7 +232,10 @@ export function createTextEditorInstance(options: TextEditorCreateOptions): mona
 
     if (options.onDidChangeModelContent) {
         editorInstance.onDidChangeModelContent(() => {
-            clearTextEditorProblemHighlight();
+            // Monaco рассылает это событие, пока сам меняет декорации (ввод поверх подсвеченной строки, замена всего
+            // кода). Снимать подсветку прямо здесь нельзя: deltaDecorations внутри deltaDecorations бросает ошибку
+            // «Invoking deltaDecorations recursively», и она попадала в консоль и журнал при каждом вводе после ошибки.
+            queueMicrotask(clearTextEditorProblemHighlight);
             options.onDidChangeModelContent?.(editorInstance.getValue());
         });
     }
@@ -267,7 +270,12 @@ export function clearTextEditorProblemHighlight(): void {
 
     monaco.editor.setModelMarkers(model, SCRIPT_PROBLEM_MARKER_OWNER, []);
     if (scriptProblemDecorationIds.length) {
-        scriptProblemDecorationIds = editorInstance.deltaDecorations(scriptProblemDecorationIds, []);
+        try {
+            scriptProblemDecorationIds = editorInstance.deltaDecorations(scriptProblemDecorationIds, []);
+        } catch {
+            // Редактор в этот момент сам меняет декорации: повторим сразу после него.
+            queueMicrotask(clearTextEditorProblemHighlight);
+        }
     }
 }
 
@@ -276,13 +284,14 @@ export function highlightTextEditorProblem(options: {
     column?: number | null;
     endColumn?: number | null;
     message: string;
+    focus?: boolean;
 }): void {
     const safeLine = Math.max(1, options.line || 1);
     const editorInstance = liveEditorInstance;
     const model = editorInstance?.getModel() ?? null;
 
     if (!editorInstance || !model) {
-        highlightFallbackEditorProblem(safeLine);
+        if (options.focus !== false) highlightFallbackEditorProblem(safeLine);
         return;
     }
 
@@ -316,9 +325,11 @@ export function highlightTextEditorProblem(options: {
         }
     }]);
 
-    editorInstance.revealLineInCenter(boundedLine);
-    editorInstance.setPosition({ lineNumber: boundedLine, column: startColumn });
-    editorInstance.focus();
+    if (options.focus !== false) {
+        editorInstance.revealLineInCenter(boundedLine);
+        editorInstance.setPosition({ lineNumber: boundedLine, column: startColumn });
+        editorInstance.focus();
+    }
 }
 
 syncEditorProblemHandlers();

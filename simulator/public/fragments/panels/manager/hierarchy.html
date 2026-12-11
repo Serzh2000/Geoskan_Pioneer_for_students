@@ -1,5 +1,12 @@
                         <section id="scene-panel-hierarchy" class="scene-panel-view is-active" role="tabpanel" aria-labelledby="scene-tab-hierarchy">
-                            <div class="pk-section scene-objects">
+                            <section class="pk-section pk-section--framed scene-objects" aria-labelledby="scene-tree-title">
+                                <div class="pk-section__head">
+                                    <h3 id="scene-tree-title" class="pk-section__title">Дерево сцены</h3>
+                                    <button id="scene-add-object-btn" type="button" class="btn-primary btn--sm" title="Открыть панель расстановки объектов" aria-label="Добавить объект">
+                                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+                                        <span>Добавить<span class="scene-add-noun"> объект</span></span>
+                                    </button>
+                                </div>
                                 <div class="scene-tree-toolbar">
                                     <div class="scene-tree-search">
                                         <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="scene-tree-search__icon" aria-hidden="true"><path d="M3 10a7 7 0 1 0 14 0a7 7 0 1 0 -14 0"/><path d="M21 21l-6 -6"/></svg>
@@ -13,9 +20,10 @@
                                 <!-- The selected row and the "Свойства" tab already show the selection; this line is only the live-region announcement. -->
                                 <span id="scene-selection-summary" class="scene-selection-live" aria-live="polite">Выберите объект в списке или на сцене</span>
                                 <p id="scene-tree-hint" class="scene-tree-footer pk-section__hint" hidden>Двойной щелчок наводит камеру. Для выбора нескольких объектов удерживайте <kbd class="pk-kbd">Ctrl</kbd>.</p>
-                            </div>
+                            </section>
 
-                            <div class="pk-section scene-composer">
+                            <section class="pk-section pk-section--framed scene-composer" aria-labelledby="scene-composer-title">
+                                <div class="pk-section__head"><h3 id="scene-composer-title" class="pk-section__title">Полигоны и файлы</h3></div>
                                 <!--
                                     Adding individual scene objects moved to the viewport hotbar
                                     (ui/scene-hotbar) - the hidden data/trigger pair right after this
@@ -60,6 +68,7 @@
                                             <option value="pad-charge">Площадка ⚡</option>
                                         </select>
                                     </div>
+                                <div class="scene-composer__rows">
                                 <details name="scene-library" class="scene-subsection scene-preset-library">
                                     <summary class="pk-row">
                                         <span class="pk-row__icon" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 18.5l-3 -1.5l-6 3v-13l6 -3l6 3l6 -3v7.5"/><path d="M9 4v13"/><path d="M15 7v5.5"/><path d="M21.121 20.121a3 3 0 1 0 -4.242 0c.418 .419 1.125 1.045 2.121 1.879c1.051 -.89 1.759 -1.516 2.121 -1.879z"/><path d="M19 18v.01"/></svg></span>
@@ -75,6 +84,7 @@
                                             <option value="preset-residential">Спальный район</option>
                                             <option value="preset-geoskan-arena">Геоскан Арена</option>
                                             <option value="map-kudrovo">Кудрово</option>
+                                            <option value="map-petersburg">Санкт-Петербург</option>
                                             <option value="training-city">Большой город</option>
                                             <option value="training-field">Учебный: открытое поле</option>
                                             <option value="training-forest">Учебный: лес</option>
@@ -88,6 +98,11 @@
                                         <button id="scene-preset-btn" type="button" class="btn-primary btn--full">Добавить «Гоночная трасса»</button>
                                         <p class="pk-section__hint">Объекты, которые вы расставили сами, сохранятся.</p>
                                         <a href="./kudrovo.html" target="_blank" rel="noopener" class="scene-atlas-link">Открыть обзорную карту Кудрово ↗</a>
+                                        <label id="petersburg-district-controls" hidden>Переместить камеру
+                                            <select id="petersburg-district-view" aria-label="Район Петербурга"></select>
+                                            <small id="petersburg-tile-status" role="status"></small>
+                                        </label>
+                                        <a href="./pedestrians.html" target="_blank" rel="noopener" class="scene-atlas-link">Двор на Областной · пешеходы ↗</a>
                                     </div>
                                 </details>
 
@@ -112,7 +127,8 @@
                                         <input type="file" id="scene-import-input" style="display:none" accept=".json">
                                     </div>
                                 </details>
-                            </div>
+                                </div>
+                            </section>
                         </section>
                         <dialog id="training-map-picker" aria-labelledby="training-map-title">
                             <div class="training-map-picker__content">

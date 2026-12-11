@@ -15,8 +15,8 @@
 #settings-panel input[type='color']::-webkit-color-swatch-wrapper { padding: 0; }
 #settings-panel input[type='color']::-webkit-color-swatch { border: 0; border-radius: 7px; }
 #settings-panel input[type='color']::-moz-color-swatch { border: 0; border-radius: 7px; }
-.settings-confirm { display: grid; gap: 8px; }
+.settings-confirm { display: grid; gap: 8px; padding-top: 12px; border-top: 1px solid var(--pk-line); }
 .settings-confirm__text { margin: 0; font-size: 13px; line-height: 1.5; color: var(--text-color); }
-.settings-color-value { font: 500 13px/1 var(--font-mono); color: var(--text-color); }
+.settings-color-value { font: 500 12px/1 var(--font-mono); color: var(--pc-muted); }
 
 #open-autopilot-params-btn.is-active { background: var(--accent-soft); border-color: transparent; color: var(--pc-accent, var(--accent-color)); }

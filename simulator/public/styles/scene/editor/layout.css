@@ -1,6 +1,25 @@
-/* The code workspace owns height; side drawers sit above an independent bottom terminal. */
-#editor-panel .panel-content--editor { display: flex; flex-direction: column; position: relative; width: 100%; min-height: 0; overflow: clip; padding-bottom: 72px; background: var(--panel-bg); }
-#editor-panel .editor-workspace { position: relative; flex: 1 1 0; min-width: 0; min-height: 0; overflow: hidden; }
+/* Reference and message history take a column beside the code or a full reading area in a narrow editor. */
+#editor-panel .panel-content--editor {
+    display: flex;
+    flex-direction: column;
+    position: relative;
+    /* Blockly and the output dock have their own layers, below the editor header. */
+    isolation: isolate;
+    width: 100%;
+    min-height: 0;
+    overflow: clip;
+    padding-bottom: 0;
+    background: var(--panel-bg);
+}
+#editor-panel .editor-workspace { display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); position: relative; flex: 1 1 0; min-width: 0; min-height: 0; overflow: hidden; }
+@container editor (min-width: 760px) {
+    #editor-panel .editor-workspace:has(:is(.editor-docs, .editor-notifications):not([hidden])) {
+        grid-template-columns: minmax(0, 1fr) minmax(320px, 41%);
+    }
+}
+@container editor (width < 760px) {
+    #editor-panel .editor-workspace:has(:is(.editor-docs, .editor-notifications):not([hidden])) .editor-panel-host { display: none; }
+}
 #editor-panel :is(.editor-panel-host, .editor-mode-root, #editor, #monaco-editor-root) { width: 100%; height: 100%; min-width: 0; min-height: 0; }
 #editor-panel .editor-mode-root--hidden { display: none; }
 #editor-panel :is(.editor-panel-host, #editor, #monaco-editor-root) { overflow-x: auto; }

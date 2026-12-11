@@ -2,6 +2,17 @@ import * as THREE from 'three';
 import kit from '../../assets/models/props/people-ru-v2.mesh.json';
 
 const skirtCuts = new Set(['dress', 'straight', 'flared', 'pleated', 'longCoat', 'longPuffer']);
+const continuousCoats: Record<string, string> = {
+    Adult_TrenchScarf: 'Adult_WinterCoat',
+    Elder_CoatScarf: 'Elder_WinterCoat',
+};
+
+/** Reuse the continuous coat and the trousers fitted under it on the same body profile. */
+export function wardrobeGeometryName(outfit: string, segment: string): string {
+    const fitted = segment === 'torso' || segment.startsWith('thigh') || segment.startsWith('shin');
+    const garment = fitted ? continuousCoats[outfit] ?? outfit : outfit;
+    return garment + '_' + segment;
+}
 const skirtWidths = new Map<string, number>();
 for (const [outfit, meta] of Object.entries(kit.meta.outfits)) {
     if ('bottom' in meta && skirtCuts.has(meta.bottom)) {
@@ -13,7 +24,7 @@ const targets = new WeakMap<THREE.BufferGeometry, THREE.BufferAttribute[]>();
 // The hem is a single closed ring. Blend the hip rotations across its centre
 // and leave a little ease in front of the advancing knee and behind the other.
 function hemTargets(outfit: string, geometry: THREE.BufferGeometry) {
-    const width = skirtWidths.get(outfit);
+    const width = skirtWidths.get(continuousCoats[outfit] ?? outfit);
     if (!width) return;
     const cached = targets.get(geometry);
     if (cached) return cached;

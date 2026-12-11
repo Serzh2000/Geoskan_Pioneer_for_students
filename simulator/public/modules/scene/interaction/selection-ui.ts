@@ -58,7 +58,7 @@ function hideTransformUiPreserveSelection() {
 }
 
 export function updateObjectSelectionVisuals(obj: THREE.Object3D, selected: boolean) {
-    if (obj.userData.presetName === 'map-kudrovo') {
+    if (obj.userData.presetName === 'map-kudrovo' || obj.userData.presetName === 'map-petersburg') {
         // The entire city is one editable object. Use its selection bounds so the
         // street materials and any residents sharing a material keep their colours.
         if (selectionHelper) {

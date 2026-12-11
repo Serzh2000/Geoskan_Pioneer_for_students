@@ -8,8 +8,8 @@
  *   - the 16 MB has to be downloaded and parsed before the first drone appears (and again in the controller wizard).
  * This pass welds and simplifies the heavy primitives (the 248 000-triangle copper windings hide inside the motor
  * bells and become ~6 000), swaps transmission for plain alpha on the two LED covers, and leaves everything that is
- * visible at flying distance as it was: ~140 000 triangles, 4.7 MB, no visible difference (compare the two side by side
- * in a three.js scene before replacing the asset).
+ * visible at flying distance intact. Close-view surfaces retain their topology, while compact normal attributes keep
+ * the file small without quantizing positions.
  *
  * Run after tools/export_pioneer_blend.py, from any folder that has the packages installed:
  *   npm install --no-save @gltf-transform/core @gltf-transform/functions @gltf-transform/extensions meshoptimizer
@@ -18,7 +18,7 @@
 // Web diet for pioneer-basic.glb: simplify heavy primitives, drop KHR_materials_transmission (it forces an extra full-scene pass in three.js).
 import { NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
-import { prune, dedup, reorder, weld } from '@gltf-transform/functions';
+import { prune, dedup, quantize, reorder, weld } from '@gltf-transform/functions';
 import { MeshoptSimplifier, MeshoptEncoder } from 'meshoptimizer';
 
 const [, , input, output] = process.argv;
@@ -28,6 +28,15 @@ const io = new NodeIO().registerExtensions(ALL_EXTENSIONS);
 const doc = await io.read(input);
 await doc.transform(weld({ tolerance: 1e-5, toleranceNormal: 0.6 }));   // STL-derived parts come unwelded: no neighbours, nothing to simplify
 const root = doc.getRoot();
+
+// The grid simplifier can collapse the two sides of thin solids onto the same plane.
+// Keep the topology and shading of the surfaces exposed in a close view of the drone.
+const closeSurfaces = new Set([
+    'Black composite frame', 'Warm translucent guard laminate', 'Soft black insulation',
+    'Brushed stainless steel', 'Posts • satin light aluminium', 'Motor black anodized aluminium',
+    'MM • dark connector nylon', 'Pioneer yellow propellers'
+]);
+const surfaceError = 0.0001; // asset units, equivalent to 0.05 mm on the drone
 
 const budget = (tris, material) => {
     if (/Copper motor windings/.test(material)) return { keep: 0.025, error: 0.08 };   // hidden inside the motor bells
@@ -46,16 +55,30 @@ for (const mesh of root.listMeshes()) {
         if (!indices || !position) continue;
         const tris = indices.getCount() / 3;
         before += tris;
-        const { keep, error } = budget(tris, prim.getMaterial()?.getName() ?? '');
+        const materialName = prim.getMaterial()?.getName() ?? '';
+        const { keep, error } = budget(tris, materialName);
         if (keep >= 1) { after += tris; continue; }
         const src = new Uint32Array(indices.getArray());
         const target = Math.max(3 * 60, Math.floor(src.length * keep / 3) * 3);
-        let [out, err] = MeshoptSimplifier.simplify(src, position.getArray(), 3, target, error, ['LockBorder']);
-        // Flat-shaded STL parts have split vertices (no neighbours): the topology-aware pass cannot touch them, the grid-based one can.
-        if (out.length > src.length * .8) [out, err] = MeshoptSimplifier.simplifySloppy(src, position.getArray(), 3, null, Math.max(3 * 60, Math.floor(src.length * Math.max(keep, .3) / 3) * 3), .008);
+        const normals = prim.getAttribute('NORMAL')?.getArray();
+        let out, err;
+        if (closeSurfaces.has(materialName)) {
+            const flags = ['LockBorder', 'ErrorAbsolute'];
+            [out, err] = normals
+                ? MeshoptSimplifier.simplifyWithAttributes(src, position.getArray(), 3, normals, 3,
+                    [.5, .5, .5], null, target, surfaceError, flags)
+                : MeshoptSimplifier.simplify(src, position.getArray(), 3, target, surfaceError, flags);
+        } else {
+            [out, err] = MeshoptSimplifier.simplify(src, position.getArray(), 3, target, error, ['LockBorder']);
+            // The grid pass is for small electronic details and enclosed motor windings.
+            if (out.length > src.length * .8) {
+                const looseTarget = Math.max(3 * 60, Math.floor(src.length * Math.max(keep, .3) / 3) * 3);
+                [out, err] = MeshoptSimplifier.simplifySloppy(src, position.getArray(), 3, null, looseTarget, .008);
+            }
+        }
         indices.setArray(indices.getComponentType() === 5123 && position.getCount() < 65536 ? new Uint16Array(out) : new Uint32Array(out));
         after += out.length / 3;
-        rows.push(`${mesh.getName()} / ${prim.getMaterial()?.getName()}: ${tris} -> ${out.length / 3} (err ${err.toFixed(4)})`);
+        rows.push(`${mesh.getName()} / ${materialName}: ${tris} -> ${out.length / 3} (err ${err.toFixed(4)})`);
     }
 }
 
@@ -72,7 +95,8 @@ for (const material of root.listMaterials()) {
     }
 }
 
-await doc.transform(prune(), dedup(), reorder({ encoder: MeshoptEncoder }));
+await doc.transform(prune(), dedup(), quantize({ pattern: /^NORMAL$/, quantizeNormal: 8, cleanup: false }),
+    reorder({ encoder: MeshoptEncoder }));
 console.log(rows.join('\n'));
 console.log(`triangles ${before} -> ${Math.round(after)}`);
 await io.write(output, doc);

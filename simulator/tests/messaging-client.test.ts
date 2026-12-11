@@ -85,6 +85,28 @@ test('closed mailbox requests only the count; refreshing an open conversation pr
     expect(draft.value).toBe('Незаконченный ответ');
 });
 
+test('уведомление открывает непрочитанный общий вопрос вместо уже прочитанного личного диалога', async () => {
+    const recent = { ...thread, unread: 1 };
+    let read = false;
+    request.mockImplementation(async (method, path) => {
+        if (path.endsWith('/unread')) return { unread: read ? 0 : 1 };
+        if (method === 'POST' && path.endsWith('/t1/read')) { read = true; return {}; }
+        if (path.endsWith('/t1')) return { thread: recent, messages: [message] };
+        if (path.endsWith('/personal')) return { thread: personal, messages: [] };
+        return { ...inbox, threads: [{ ...recent, unread: read ? 0 : 1 }, personal], unread: read ? 0 : 1 };
+    });
+    await tick();
+    window.dispatchEvent(new dom.window.Event('focus'));
+    await tick();
+    const launchButton = document.getElementById('inbox-button')!;
+    expect(launchButton.getAttribute('aria-label')).toBe('Сообщения, непрочитанных 1');
+    launch();
+    await tick();
+    expect(dialog().querySelector('.inbox-history')?.textContent).toContain(message.text);
+    expect(request).toHaveBeenCalledWith('POST', '/api/messages/threads/t1/read', { messageId: message.id });
+    expect(launchButton.getAttribute('aria-label')).toBe('Сообщения');
+});
+
 test('a late private response cannot reopen a mailbox after switching into a read-only profile', async () => {
     await tick();
     launch();

@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { cityTint } from './season.js';
+import { windowSampling, type GroundWindows } from './ground-detail.js';
+import { asphaltTexture } from '../ground/surface-textures.js';
 import {Batches,vertex} from './shells.js';
 import type {IndexedLandscape} from './tiles.js';
 import type {Rings,XY} from './spatial.js';
@@ -48,13 +50,13 @@ export function shiftedLine(line: XY[], distance: number):XY[] {
     });
 }
 
-export type GroundCover = 'asphalt' | 'paving' | 'slabs' | 'soil' | 'grass' | 'gravel';
+export type GroundCover = 'asphalt' | 'paving' | 'brick' | 'slabs' | 'soil' | 'grass' | 'gravel' | 'wood' | 'metal' | 'rubber' | 'sand';
 type GroundFinish = readonly [GroundCover, string];
 
 const taggedSurfaces: Record<string, GroundFinish> = {
     asphalt: ['asphalt', '#767877'],
     paving_stones: ['paving', '#aaa6a0'],
-    bricks: ['paving', '#a88f86'],
+    bricks: ['brick', '#a88f86'],
     sett: ['paving', '#929093'],
     concrete: ['slabs', '#b4b1a9'],
     'concrete:plates': ['slabs', '#aba9a4'],
@@ -64,10 +66,13 @@ const taggedSurfaces: Record<string, GroundFinish> = {
     ground: ['soil', '#a39379'],
     unpaved: ['soil', '#a39379'],
     mud: ['soil', '#887e6b'],
-    sand: ['soil', '#c4b397'],
+    sand: ['sand', '#c4b397'],
     gravel: ['gravel', '#aaa397'],
     fine_gravel: ['gravel', '#afa89b'],
-    tartan: ['soil', '#a48c85'],
+    tartan: ['rubber', '#a48c85'],
+    rubber: ['rubber', '#a48c85'],
+    wood: ['wood', '#a39680'],
+    metal: ['metal', '#939493'],
     grass_paver: ['paving', '#939986']
 };
 
@@ -92,12 +97,12 @@ export function groundPattern(kind: GroundCover, color: string): CanvasPattern |
     ctx.fillRect(0, 0, size, size);
     let state = 54321;
     const random = () => ((state = Math.imul(state,1664525) + 1013904223 >>> 0) / 4294967296);
-    const pavers = kind === 'paving' || kind === 'slabs';
+    const pavers = kind === 'paving' || kind === 'brick' || kind === 'slabs';
     if (pavers) {
         const height = kind === 'slabs' ? 32 : 16;
         const width = 32;
         for (let y = 0; y < size; y += height) {
-            const offset = kind === 'paving' && y % (height * 2) ? width / 2 : 0;
+            const offset = kind !== 'slabs' && y % (height * 2) ? width / 2 : 0;
             for (let x = -offset; x < size; x += width) {
                 ctx.fillStyle = random() < 0.5 ? 'rgba(255,249,234,.09)' : 'rgba(50,45,43,.08)';
                 ctx.fillRect(x, y, width, height);
@@ -107,6 +112,34 @@ export function groundPattern(kind: GroundCover, color: string): CanvasPattern |
             }
         }
     }
+    if (kind === 'wood') {
+        for (let y=0; y<size; y+=12) {
+            ctx.fillStyle = 'rgba(57,42,30,.44)';
+            ctx.fillRect(0,y,size,1);
+            ctx.fillRect((y*11)%size,y,1,12);
+            for (let j=0; j<3; j++) {
+                ctx.fillStyle = 'rgba(59,46,35,.17)';
+                ctx.fillRect(random()*50,y+2+random()*8,25+random()*60,.7);
+            }
+        }
+    } else if (kind === 'metal') {
+        ctx.strokeStyle = 'rgba(58,63,64,.32)';
+        ctx.lineWidth = 1.7;
+        ctx.beginPath();
+        for (let y=0; y<size; y+=8) for (let x=0; x<size; x+=8) {
+            const tilt = (x+y)%16===0 ? 2 : -2;
+            ctx.moveTo(x+4-tilt,y+2); ctx.lineTo(x+4+tilt,y+6);
+        }
+        ctx.stroke();
+    } else if (kind === 'gravel' || kind === 'soil') {
+        const stones = kind === 'gravel' ? 370 : 95;
+        for (let i=0; i<stones; i++) {
+            ctx.fillStyle = i%3===0 ? 'rgba(65,57,47,.25)' : 'rgba(232,222,203,.20)';
+            ctx.beginPath();
+            ctx.ellipse(random()*size, random()*size, 1+random()*(kind==='gravel'?2.8:1.4), .6+random()*1.5, random()*3.14, 0, Math.PI*2);
+            ctx.fill();
+        }
+    }
     const grass = kind === 'grass';
     const grain = grass ? 3 : kind === 'gravel' ? 2 : 1;
     for (let i = 0; i < 1800; i++) {
@@ -114,22 +147,52 @@ export function groundPattern(kind: GroundCover, color: string): CanvasPattern |
         ctx.fillRect(random() * size, random() * size, grain, grass ? 4 : grain);
     }
     const pattern = ctx.createPattern(canvas, 'repeat');
-    const metresPerPixel = kind === 'slabs' ? 0.04 : pavers ? 0.016 : 0.055;
+    const metresPerPixel = kind === 'slabs' ? .025 : kind === 'brick' ? .00625 : pavers ? .008 : kind==='grass' ? .055 :
+        kind==='wood' ? .012 : kind==='soil' || kind==='gravel' ? .016 : .009;
     if (pattern && typeof DOMMatrix !== 'undefined') pattern.setTransform(new DOMMatrix().scale(metresPerPixel));
     return pattern ?? color;
 }
 
-export function softenTiles(material:THREE.MeshLambertMaterial) {
+let lawnScan: THREE.Texture | undefined;
+function loadLawnScan() {
+    if (!lawnScan) {
+        lawnScan = new THREE.TextureLoader().load(new URL('../../../assets/maps/kudrovo/lawn-detail.webp', import.meta.url).href);
+        lawnScan.wrapS = lawnScan.wrapT = THREE.RepeatWrapping;
+        lawnScan.anisotropy = 8;
+        // These channels encode brightness and greenness relative to the original scan's mean.
+        lawnScan.colorSpace = THREE.NoColorSpace;
+        lawnScan.userData.shared = true;
+    }
+    return lawnScan;
+}
+
+export function softenTiles(material:THREE.MeshLambertMaterial, tileOrigin?: THREE.Vector2, windows?:GroundWindows) {
+    const detail = tileOrigin ? loadLawnScan() : null;
     material.onBeforeCompile=shader=>{
         shader.uniforms.lawnTint = cityTint('lawn');
-        shader.vertexShader='varying vec2 vGroundWorld;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvGroundWorld=(modelMatrix*vec4(position,1.)).xy;');
-        shader.fragmentShader='uniform vec4 lawnTint; varying vec2 vGroundWorld;\n'+shader.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
+        if (detail) {
+            shader.uniforms.lawnDetail = { value: detail };
+            shader.uniforms.pavementGrain = { value: asphaltTexture() };
+            shader.uniforms.tileOrigin = { value: tileOrigin };
+            shader.uniforms.scanReady = { get value() { return detail.image ? 1 : 0; } };
+        }
+        if (windows) Object.assign(shader.uniforms,windows.uniforms);
+        const position = detail ? 'position.xy + tileOrigin' : '(modelMatrix * vec4(position,1.)).xy';
+        shader.vertexShader=(detail ? 'uniform vec2 tileOrigin;\n' : '')+'varying vec2 vGroundWorld;\n'+
+            shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvGroundWorld=' + position + ';');
+        shader.fragmentShader=(windows ? windowSampling+'\n' : '')+(detail ? 'uniform sampler2D lawnDetail, pavementGrain; uniform float scanReady;\n' : '')+
+            'uniform vec4 lawnTint; varying vec2 vGroundWorld;\n'+shader.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
         vec2 p=vGroundWorld;
+        ${windows ? `vec2 dx=dFdx(p), dy=dFdy(p);
+        diffuseColor.rgb=groundAt(diffuseColor.rgb,groundBlock,groundBlockBounds,p,dx,dy);
+        diffuseColor.rgb=groundAt(diffuseColor.rgb,groundStreet,groundStreetBounds,p,dx,dy);` : ''}
         float broad=sin(.099*p.x+.054*p.y+sin(.021*p.y))*.027 + sin(.046*p.y-.058*p.x)*.022;
         float uneven=sin(.41*p.x+.29*p.y+sin(.27*p.x))*.012;
         // Only resolve individual grains where the pixel covers less than one cell.
         float footprint = max(length(dFdx(p)), length(dFdy(p)));
         float nearGrain = 1.0 - smoothstep(.015, .048, footprint);
+        float lawn = smoothstep(.008,.064,diffuseColor.g-max(diffuseColor.r,diffuseColor.b));
+        ${detail ? 'nearGrain = 0.0;' : ''}
         float variation = broad + uneven;
         if (nearGrain > 0.0) {
             vec3 hash = fract(floor(p.xyx * 26.0) * vec3(.1031, .1030, .0973));
@@ -137,8 +200,20 @@ export function softenTiles(material:THREE.MeshLambertMaterial) {
             float grain = fract((hash.x + hash.y) * hash.z);
             variation += (grain - .5) * .16 * nearGrain;
         }
-        float lawn = smoothstep(.008,.064,diffuseColor.g-max(diffuseColor.r,diffuseColor.b));
-        diffuseColor.rgb=mix(diffuseColor.rgb,lawnTint.rgb,lawnTint.a*lawn)*(1.+variation);`);
+        diffuseColor.rgb=mix(diffuseColor.rgb,lawnTint.rgb,lawnTint.a*lawn)*(1.+variation);
+        ${detail ? `
+        // The colour tile locates the lawn. Its metre-scale resolution never resamples the scan.
+        vec2 meadowUv = p*.5 + .045*vec2(sin(.61*p.y+.29*p.x), sin(.53*p.x-.17*p.y));
+        vec2 blades = texture2D(lawnDetail, meadowUv).rg - vec2(128./255.);
+        float grassCover = lawn * scanReady * (1. - smoothstep(.62,.9,lawnTint.a));
+        diffuseColor.rgb *= max(vec3(.20),vec3(1.) + grassCover * (
+            blades.x*vec3(1.67) + blades.y*vec3(-.87,.45,-.61)));
+        float water = smoothstep(.022,.085,diffuseColor.b-diffuseColor.r) * smoothstep(.01,.044,diffuseColor.b-diffuseColor.g);
+        float stone = texture2D(pavementGrain,p/1.6).r - .75;
+        diffuseColor.rgb *= 1. + stone*.65*(1.-lawn)*(1.-water);
+        float ripple = sin(p.x*14.+p.y*6.+3.5*sin(p.y*1.8+p.x)) * sin(p.y*.73-p.x*1.38);
+        ripple += .55*sin(p.y*11.-p.x*8.+2.*sin(p.x*2.2+p.y*1.9));
+        diffuseColor.rgb *= 1. + water*.038*ripple*(1.-smoothstep(.04,.14,footprint));` : ''}`);
     };
-    material.customProgramCacheKey=()=>'kudrovo-ground-season-v3';
+    material.customProgramCacheKey=()=> detail ? 'kudrovo-lawn-scan-v1' : 'kudrovo-ground-season-v3';
 }

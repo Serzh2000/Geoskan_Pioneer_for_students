@@ -11,7 +11,7 @@ jest.unstable_mockModule('../public/modules/editor/index.js', () => ({
 jest.unstable_mockModule('../public/modules/python/prepare-program.js', () => ({ prepareBrowserPythonProgram: async () => {} }));
 jest.unstable_mockModule('../public/modules/environment/kudrovo/loader.js', () => ({
     beginMapSelection: () => new AbortController().signal, isKudrovoPrepared: () => true,
-    prepareKudrovo: async () => {}, createPreparedKudrovo: () => undefined, selectKudrovo: async () => {}, isKudrovoSnapshot: () => true
+    prepareKudrovo: async () => {}, createPreparedKudrovo: () => undefined, createPreparedPetersburg: () => undefined, prepareCityMap: async () => {}, selectCityMap: async () => {}, isKudrovoSnapshot: () => true
 }));
 jest.unstable_mockModule('fengari-web', () => ({ lua: {}, lauxlib: {}, lualib: {} }));
 const state = await import('../public/modules/core/state.js');

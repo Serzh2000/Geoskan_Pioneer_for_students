@@ -1,6 +1,5 @@
 /*
- * 3D-превью метода внутри раскрытой записи справочника: одна поверхность `pk-device`,
- * сцена на нейтральной заливке, подписи без пилюль. Цвета только из токенов.
+ * 3D-превью метода внутри раскрытой записи справочника.
  */
 
 #api-docs .api-preview {
@@ -96,11 +95,6 @@
     flex-direction: column;
     gap: 4px;
     justify-content: center;
-}
-
-#api-docs .api-preview__title {
-    color: var(--text-strong);
-    font: 650 12px/1.4 var(--font-sans);
 }
 
 #api-docs .api-preview__status {

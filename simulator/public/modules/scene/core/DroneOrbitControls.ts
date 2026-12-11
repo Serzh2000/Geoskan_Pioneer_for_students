@@ -131,7 +131,7 @@ export class DroneOrbitControls {
         this.domElement.addEventListener('contextmenu', e => e.preventDefault());
         if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
             window.addEventListener('keydown', this.onKeyDown.bind(this));
-            window.addEventListener('keyup', (event) => this.pressedKeys.delete(event.key.toLowerCase()));
+            window.addEventListener('keyup', (event) => this.pressedKeys.delete((event.key ?? '').toLowerCase()));
             window.addEventListener('blur', () => this.pressedKeys.clear());
         }
 
@@ -473,7 +473,7 @@ export class DroneOrbitControls {
     private onKeyDown(event: KeyboardEvent) {
         if (!this.enabled || event.altKey || event.ctrlKey || event.metaKey) return;
         if (!isSceneKeyTarget(event.target, this.domElement)) return;
-        const key = event.key.toLowerCase();
+        const key = (event.key ?? '').toLowerCase();
         if (!PAN_KEYS.has(key)) return;
         // Стрелки и PageUp/PageDown не должны прокручивать страницу под сценой.
         event.preventDefault();

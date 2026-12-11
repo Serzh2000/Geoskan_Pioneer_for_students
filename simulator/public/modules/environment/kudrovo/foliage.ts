@@ -71,27 +71,37 @@ export function treeMaterial() {
     }
     const map = new THREE.CanvasTexture(canvas);
     map.wrapS = map.wrapT = THREE.RepeatWrapping;
+    map.anisotropy = 4;
     mat.addEventListener('dispose', () => map.dispose());
     mat.onBeforeCompile = shader => {
         shader.uniforms.crownSwatch = { value: map };
         shader.uniforms.leafTint = cityTint('crown');
         shader.uniforms.needleTint = cityTint('conifer');
-        shader.vertexShader = 'attribute float crownMask; varying vec4 vCrownDetail; varying float vSeasonLeaf;\n' + shader.vertexShader.replace(
+        const crownInputs = 'varying vec3 vCrownPoint, vCrownNormal; varying vec2 vCrownDetail; varying float vSeasonLeaf;\n';
+        shader.vertexShader = 'attribute float crownMask;\n' + crownInputs + shader.vertexShader.replace(
             '#include <project_vertex>', `#include <project_vertex>
             float incidence = abs(dot(normalize(transformedNormal), normalize(-mvPosition.xyz)));
             vSeasonLeaf = crownMask;
-            vCrownDetail = vec4(position.x * .91 + position.y * .57, position.z + position.y * .32,
-                abs(crownMask) * (1.0 - smoothstep(25.0, 75.0, -mvPosition.z)),
+            vCrownPoint = position * 2.8;
+            vCrownNormal = normal;
+            vCrownDetail = vec2(abs(crownMask) * (1.0 - smoothstep(25.0, 75.0, -mvPosition.z)),
                 abs(crownMask) * (1.0 - smoothstep(.10,.64,incidence)) * (1.0 - smoothstep(12.0,38.0,-mvPosition.z)));`
         );
-        shader.fragmentShader = 'uniform sampler2D crownSwatch; uniform vec4 leafTint, needleTint; varying vec4 vCrownDetail; varying float vSeasonLeaf;\n' + shader.fragmentShader.replace(
+        shader.fragmentShader = 'uniform sampler2D crownSwatch; uniform vec4 leafTint, needleTint;\n' + crownInputs + shader.fragmentShader.replace(
             '#include <color_fragment>', `#include <color_fragment>
             vec4 tint = vSeasonLeaf > 0.0 ? leafTint : needleTint;
             diffuseColor.rgb = mix(diffuseColor.rgb,tint.rgb,tint.a * abs(vSeasonLeaf) * .83);
-            if (vCrownDetail.z > 0.0) {
-                float leaf = texture2D(crownSwatch, vCrownDetail.xy * 2.8).r;
-                if (leaf < vCrownDetail.w * .70) discard;
-                diffuseColor.rgb *= mix(1.0, 0.46 + leaf * 1.12, vCrownDetail.z);
+            vec3 crownDx = dFdx(vCrownPoint), crownDy = dFdy(vCrownPoint);
+            if (vCrownDetail.x > 0.0) {
+                // Reuse the same leaf swatch on all three planes. The facing plane retains detail at grazing angles.
+                vec3 weight = vCrownNormal * vCrownNormal;
+                weight *= weight;
+                weight /= max(dot(weight,vec3(1.0)),.0001);
+                float leaf = weight.x * textureGrad(crownSwatch,vCrownPoint.yz,crownDx.yz,crownDy.yz).r +
+                    weight.y * textureGrad(crownSwatch,vCrownPoint.xz,crownDx.xz,crownDy.xz).r +
+                    weight.z * textureGrad(crownSwatch,vCrownPoint.xy,crownDx.xy,crownDy.xy).r;
+                if (leaf < vCrownDetail.y * .70) discard;
+                diffuseColor.rgb *= mix(1.0, 0.46 + leaf * 1.12, vCrownDetail.x);
             }`
         );
     };

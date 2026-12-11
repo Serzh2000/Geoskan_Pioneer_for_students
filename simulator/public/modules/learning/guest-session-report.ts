@@ -60,6 +60,7 @@ const preciseDate = new Intl.DateTimeFormat('ru-RU', {
 });
 const noAuth = 'Вход в этой сессии не зафиксирован';
 const source = (host: string | null) => host || 'Источник не передан';
+const visitDuration = (seconds: number) => Number.isFinite(seconds) && seconds >= 0 ? fmtDuration(seconds) : 'Нет данных';
 const normalize = (value: string) => value.toLowerCase().replaceAll('ё', 'е');
 const sameDay = (first: number, last: number) => new Date(first).toDateString() === new Date(last).toDateString();
 const clock = new Intl.DateTimeFormat('ru-RU', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
@@ -109,7 +110,7 @@ function sessionRow(v: SessionSummary) {
     return `<tr>
         ${user ? `<td data-label="Пользователь">${open}<small>${esc(user.login)} · ${roles[user.role]}</small></td>` : ''}
         <td data-label="Начало сессии">${user ? `${start}<small>${esc(auth)}</small>` : open}</td>
-        <td data-label="Активное время">${esc(fmtDuration(v.activeSeconds))}<small>Событий ${v.eventCount}</small>
+        <td data-label="Активное время">${esc(visitDuration(v.activeSeconds))}<small>Событий ${v.eventCount}</small>
             ${v.errorCount ? `<small class="guest-report__error">Ошибок ${v.errorCount}</small>` : ''}</td>
         <td data-label="Откуда пришли">${esc(source(v.sourceHost))}${v.entryPath ? `<small>${esc(v.entryPath)}</small>` : ''}</td>
         <td data-label="IP-адрес и регион">${esc(v.ip || 'Нет данных')}<small>${esc(v.region || 'Регион не определён')}</small></td>
@@ -175,21 +176,28 @@ function sessionEvents(v: SessionDetail, titleOf?: MissionTitle): string {
 
 export function sessionTimeline(v: SessionDetail, titleOf?: MissionTitle): string {
     const user = v.user;
+    const eventTimes = v.events.map(event => event.at).filter(Number.isFinite);
+    if (v.authAt != null && Number.isFinite(v.authAt)) eventTimes.push(v.authAt);
+    const eventSpan = eventTimes.length ? Math.floor((Math.max(...eventTimes) - Math.min(...eventTimes)) / 1000) : NaN;
     const fields = [
         ['Начало сессии', preciseDate.format(v.startedAt)], ['Последняя активность', preciseDate.format(v.lastAt)],
-        ['Активное время', fmtDuration(v.activeSeconds)], ['Ошибки', String(v.errorCount)],
+        ['Между сохранёнными событиями', visitDuration(eventSpan)],
+        ['Активное время', visitDuration(v.activeSeconds)], ['Ошибки', String(v.errorCount)],
         ['Откуда пришли', source(v.sourceHost)], ['Страница начала', v.entryPath || 'Не определена'],
-        ['IP-адрес', v.ip || 'Нет данных'], ['Регион сети', v.region || 'Не определён'],
-        ['Тип устройства', v.device?.deviceType], ['Операционная система', v.device?.os],
-        ['Браузер', v.device?.browser], ['Язык браузера', v.device?.language], ['Размер окна в CSS-пикселях', v.device?.viewport]
+        ['IP-адрес', v.ip || 'Нет данных'], ['Регион сети', v.region || 'Не определён']
     ];
     if (user) fields.splice(1, 0, [authLabel(v.authKind), v.authAt == null ? noAuth : preciseDate.format(v.authAt)]);
-    if (!v.device) fields.push(['Устройство', 'Нет данных']);
+    if (v.device) fields.push(
+        ['Тип устройства', v.device.deviceType || 'Нет данных'], ['Операционная система', v.device.os || 'Нет данных'],
+        ['Браузер', v.device.browser || 'Нет данных'], ['Язык браузера', v.device.language || 'Нет данных'],
+        ['Размер окна в CSS-пикселях', v.device.viewport || 'Нет данных']
+    );
+    else fields.push(['Устройство', 'Нет данных']);
     return `<section class="guest-report">
         <button class="cab-link" data-act="guest-back">${ICON.back} ${user ? 'К сессиям пользователей' : 'К гостевым сессиям'}</button>
         <div class="cabt-pagehead"><div><h3 tabindex="-1" data-guest-heading>${user ? esc(user.fullName) : `Посещение · ${esc(fmtDateTime(v.startedAt))}`}</h3>
             ${user ? `<small>${roles[user.role]} · ${esc(user.login)}</small>` : ''}</div><button class="cab-btn" data-act="guest-refresh">Обновить</button></div>
-        <dl class="session-meta">${fields.filter(([, value]) => value).map(([name, value]) => `<div><dt>${esc(name)}</dt><dd>${esc(value)}</dd></div>`).join('')}</dl>
+        <dl class="session-meta">${fields.map(([name, value]) => `<div><dt>${esc(name)}</dt><dd>${esc(value)}</dd></div>`).join('')}</dl>
         ${geoSource}
         <h4>Что запускали</h4>
         ${sessionSteps(v.events, v.startedAt, titleOf)}

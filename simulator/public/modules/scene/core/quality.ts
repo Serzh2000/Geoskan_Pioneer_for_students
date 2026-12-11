@@ -49,6 +49,26 @@ export const QUALITY_TIERS: readonly QualityTier[] = [
 export const MAX_TIER = QUALITY_TIERS.length - 1;
 /** Tier of the manual "Низкое": the one before the automatic last resort. */
 export const LOW_TIER = MAX_TIER - 1;
+
+/** Compare measured frame intervals on either side of the native-resolution tier. A compositor limited to 30 Hz
+ * can return the same intervals at every resolution. In that case keep cheaper distant geometry, but recover edges. */
+export function resolutionTrial(previous:{baseline:number;native:boolean}|null, before:number, after:number,
+    frameMs:number, stableMs:number):{baseline:number;native:boolean}|null {
+    if (after<LOW_TIER) return null;
+    if (before<LOW_TIER) return {baseline:frameMs,native:false};
+    if (!previous) return null;
+    if (previous.native && frameMs>previous.baseline*1.3) return {baseline:frameMs,native:false};
+    if (!previous.native && before===MAX_TIER && after===MAX_TIER && stableMs>=3000 &&
+        frameMs>=previous.baseline*.94) return {...previous,native:true};
+    return previous;
+}
+export function canvasPixelRatio(tier:number,dpr:number,cssPixels:number,native=false) {
+    const cap= Math.max(QUALITY_TIERS[tier].pixelRatioCap,native?1:0);
+    // Give thin rotor tips and railings subpixel coverage on standard-density screens.
+    // Limit additional sampling to 2.4 MP and always honour native HiDPI within the tier's cap.
+    const supersample=tier===0 ? Math.min(1.5,Math.sqrt(2400000/Math.max(1,cssPixels))) : 0;
+    return Math.min(cap,Math.max(dpr,supersample));
+}
 /** Far props are hidden only while the camera is below this height (an overview needs the whole map). */
 export const LOW_CAMERA_HEIGHT = 80;
 
@@ -192,12 +212,20 @@ export function followDroneWithSun(light: THREE.DirectionalLight, center: THREE.
     }
     let state = followState.get(light);
     if (!state) { state = { applied: new THREE.Vector3(NaN, NaN, NaN), offset: new THREE.Vector3() }; followState.set(light, state); }
-    if (!state.applied.equals(light.position)) state.offset.copy(light.position);    // the others place the sun relative to the origin
+    if (!state.applied.equals(light.position)) {
+        state.offset.copy(light.position);    // other sky controls specify a direction relative to the origin
+        // A regional map can be 70 km across. Keep directional shading local to the followed aircraft.
+        state.offset.clampLength(0,700);
+    }
+    const far=Math.min(camera.far,Math.max(100,state.offset.length()+550));
+    if(camera.far!==far) { camera.far=far; camera.updateProjectionMatrix(); }
+    light.shadow.bias=-Math.min(.0001,.003/Math.max(1,camera.far-camera.near));
     const texel = (camera.right - camera.left) / Math.max(1, mapSize);
     const x = center ? snapToStep(center.x, texel) : light.target.position.x;
     const y = center ? snapToStep(center.y, texel) : light.target.position.y;
-    light.target.position.set(x, y, 0);
-    light.position.set(x + state.offset.x, y + state.offset.y, state.offset.z);
+    const z=center ? snapToStep(center.z,texel) : light.target.position.z;
+    light.target.position.set(x, y, z);
+    light.position.set(x + state.offset.x, y + state.offset.y, z + state.offset.z);
     light.target.updateMatrixWorld();
     state.applied.copy(light.position);
 }
@@ -255,6 +283,7 @@ let setting: QualitySetting = loadSetting();
 let governor = createGovernorState(0, 0);
 let appliedTier = -1;
 let frameTimes: number[] = [];
+let resolution:ReturnType<typeof resolutionTrial>=null;
 let lastFrameAt = 0;
 let lastLodAt = 0;
 let sun: THREE.DirectionalLight | null = null;
@@ -279,6 +308,7 @@ export function setQualitySetting(next: QualitySetting): void {
     setting = parseQualitySetting(next);
     try { globalThis.localStorage?.setItem(QUALITY_STORAGE_KEY, setting); } catch { /* storage unavailable */ }
     frameTimes = [];
+    resolution = null;
     governor = createGovernorState(manualTier() ?? 0, performance.now());
     startTierChosen = manualTier() !== null;
     appliedTier = -1;
@@ -295,8 +325,6 @@ function findSun(scene: THREE.Scene): THREE.DirectionalLight | null {
 
 function applyTier(ctx: QualityContext, tierIndex: number) {
     const tier = QUALITY_TIERS[tierIndex];
-    const ratio = Math.min(globalThis.devicePixelRatio || 1, tier.pixelRatioCap);
-    if (Math.abs(ctx.renderer.getPixelRatio() - ratio) > 0.01) ctx.renderer.setPixelRatio(ratio);
     const light = findSun(ctx.scene);
     if (light) {
         if (light.castShadow !== tier.shadows) light.castShadow = tier.shadows;
@@ -429,7 +457,10 @@ export function updateQuality(ctx: QualityContext, now = performance.now()): voi
         if (manualTier() === null) {
             const size = ctx.renderer.getSize(new THREE.Vector2());
             const ratio = ctx.renderer.getPixelRatio();
-            governor = createGovernorState(initialTier(gpuNameOf(ctx.renderer), size.x * size.y * ratio * ratio), now);
+            const tier = initialTier(gpuNameOf(ctx.renderer), size.x * size.y * ratio * ratio);
+            const changed = tier !== governor.tier;
+            governor = createGovernorState(tier, now);
+            if (changed) listeners.forEach(listener => listener({ setting, tier }));
         }
     }
     if (lastFrameAt) {
@@ -442,8 +473,14 @@ export function updateQuality(ctx: QualityContext, now = performance.now()): voi
     lastFrameAt = now;
     if (manualTier() === null && frameTimes.length >= GOVERNOR.minSamples && now - lastDecisionAt > 500) {
         lastDecisionAt = now;
-        const before = governor.tier;
-        governor = decideTier(governor, median(frameTimes), frameTimes.length, now);
+        const before = governor.tier, duration=median(frameTimes), stableMs=now-governor.changedAt;
+        governor = decideTier(governor, duration, frameTimes.length, now);
+        const lastResolution=resolution;
+        resolution=resolutionTrial(resolution,before,governor.tier,duration,stableMs);
+        if(!!lastResolution?.native!==!!resolution?.native) {
+            frameTimes=[];
+            governor.changedAt=now;
+        }
         if (governor.tier !== before) {
             frameTimes = [];
             listeners.forEach(listener => listener({ setting, tier: governor.tier }));
@@ -451,6 +488,11 @@ export function updateQuality(ctx: QualityContext, now = performance.now()): voi
     }
     const tierIndex = getQualityTier();
     if (tierIndex !== appliedTier) applyTier(ctx, tierIndex);
+    const canvas=ctx.renderer.domElement;
+    const current=ctx.renderer.getPixelRatio();
+    const cssPixels=canvas ? canvas.width*canvas.height/(current*current) : 0;
+    const ratio=canvasPixelRatio(tierIndex,globalThis.devicePixelRatio||1,cssPixels,!!resolution?.native);
+    if(Math.abs(current-ratio)>.01) ctx.renderer.setPixelRatio(ratio);
     updateLandscapeRange(ctx.camera,ctx.scene,tierIndex);
     const light = findSun(ctx.scene);
     if (light && light.castShadow) {

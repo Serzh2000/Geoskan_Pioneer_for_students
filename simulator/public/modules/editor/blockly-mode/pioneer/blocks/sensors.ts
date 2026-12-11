@@ -154,7 +154,7 @@ export function registerSensorBlocks(): void {
             this.appendDummyInput().appendField('есть решение ГНСС');
             this.setOutput(true, 'Boolean');
             this.setColour('#14b8a6');
-            this.setTooltip('Истина, когда учебный приёмник выдаёт координаты на карте «Кудрово». Только Lua в симуляторе.');
+            this.setTooltip('Истина, когда учебный приёмник выдаёт координаты на карте Кудрово или Санкт-Петербурга. Только Lua в симуляторе.');
         },
         targets: { lua: () => ['Sensors.gnssFix()', 0] as [string, number] },
         apiUsage: { lua: ['Sensors.gnssFix'] }

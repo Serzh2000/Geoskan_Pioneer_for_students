@@ -49,14 +49,16 @@ export function createSourceSync(host: SourceSyncHost): SourceSync {
             dirty = state.sourceFileName !== payload.fileName
                 || Object.keys(state.rawExtras ?? {}).length > 0
                 || getAutopilotParameterDefinitions().some(({ key, defaultValue }) => state.values[key] !== defaultValue);
-            if (announceSuccess) host.onReloaded();
-            host.setFlash(announceSuccess
-                ? { kind: 'success', text: `Исходный файл ${payload.fileName} перечитан, доступно параметров: ${getAutopilotParameterDefinitions().length}.` }
-                : null);
+            if (announceSuccess) {
+                host.onReloaded();
+                host.setFlash({ kind: 'success', text: `Исходный файл ${payload.fileName} перечитан, доступно параметров: ${getAutopilotParameterDefinitions().length}.` });
+            }
             log(`[AUTOPILOT] Загружен исходный файл параметров: ${payload.fileName}`, 'success');
         } catch {
-            host.setFlash({ kind: 'error', text: 'Не удалось прочитать исходный файл параметров автопилота через API.' });
-            log('[AUTOPILOT] Не удалось загрузить исходный файл параметров.', 'error');
+            if (announceSuccess) {
+                host.setFlash({ kind: 'error', text: 'Не удалось прочитать исходный файл параметров автопилота через API.' });
+            }
+            log('[AUTOPILOT] Не удалось загрузить исходный файл параметров.', announceSuccess ? 'error' : 'warn');
         } finally {
             loading = false;
             host.render();

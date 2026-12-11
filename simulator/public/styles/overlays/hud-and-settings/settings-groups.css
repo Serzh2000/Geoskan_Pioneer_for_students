@@ -6,21 +6,20 @@
     min-width: 0;
 }
 
-/* Cards like every other panel (panel-kit.css); a measure so lines of controls stay short in a wide panel. */
-#settings-panel .settings-panel-content { padding: var(--panel-content-pad); container: settings-controls / inline-size; }
-#settings-panel .settings-stack { gap: var(--pk-card-gap); max-width: 640px; }
-#settings-panel .pk-section__hint, #settings-panel .pk-field__hint { font-size: 12px; line-height: 1.5; }
-@container settings-controls (min-width: 300px) {
-    /* Colour and thickness read as two halves of one decision: how the line looks. */
-    #settings-panel .settings-tracer-section { display: grid; grid-template-columns: 112px minmax(0, 1fr); align-items: start; column-gap: 16px; }
-    #settings-panel .settings-tracer-section > :is(.pk-section__head, .pk-toggle, .settings-tracer-sample, .pk-field:last-child) { grid-column: 1 / -1; }
+/* Align the controls of each section with the same label and control columns. */
+#settings-panel .settings-stack { gap: var(--panel-content-gap); max-width: 520px; }
+#settings-panel .settings-control-row {
+    grid-template-columns: minmax(0, 1fr) minmax(108px, 46%);
+    align-items: center;
+    gap: 4px 12px;
 }
-#settings-panel .settings-speed-presets { width: 100%; }
-#settings-panel .settings-speed-presets .pk-seg__btn { min-height: 32px; }
-#settings-panel .settings-speed-fine > summary { font-size: 12px; color: var(--pc-muted, var(--text-muted)); }
-#settings-panel .settings-speed-fine > input[type='range'] { margin-top: 6px; }
-#settings-panel .settings-color-value { display: none; }
-#settings-panel .settings-tracer-sample { display: grid; gap: 4px; padding: 8px 10px; border-radius: var(--radius-sm); background: var(--panel-bg); }
+#settings-panel .settings-control-row .pk-field__hint { grid-column: 1 / -1; }
+#settings-panel .settings-control-row > .pk-inline { justify-content: flex-end; }
+#settings-panel .settings-range-control { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; }
+#settings-panel .settings-range-control .pk-field__value { font-size: 12px; white-space: nowrap; }
+#settings-panel .settings-speed-fine > summary { color: var(--pc-muted); }
+#settings-panel .settings-speed-fine[open] { display: grid; gap: 4px; }
+#settings-panel .settings-tracer-sample { display: grid; gap: 4px; padding-top: 8px; border-top: 1px solid var(--pk-line); }
 #settings-panel .settings-tracer-sample svg { display: block; width: 100%; height: 40px; }
 #settings-panel .settings-tracer-sample span { font-size: 12px; color: var(--pc-muted, var(--text-muted)); }
 #settings-panel .settings-danger #workspace-reset-btn { border-color: color-mix(in srgb, var(--pc-danger, var(--danger)) 45%, transparent); }

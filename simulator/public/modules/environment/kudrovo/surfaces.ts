@@ -3,6 +3,8 @@ import { extent, TILE, type Bounds, type Rings } from './spatial.js';
 import { floorTiles, IndexedLandscape } from './tiles.js';
 import { addKerbs, groundPattern, roadFinish, shiftedLine, softenTiles, type GroundCover } from './pavement.js';
 import type { Plan } from './plan.js';
+import { addRoadPaint } from './road-paint.js';
+import { groundDetailWindows } from './ground-detail.js';
 
 const land: Record<string, string> = {
     residential: '#b2b4a1',
@@ -25,6 +27,8 @@ const land: Record<string, string> = {
     recreation_ground: '#9eb17e'
 };
 interface Paint {
+    order: number;
+    bounds: Bounds;
     path: Path2D;
     fill?: string|CanvasPattern;
     clip?:Path2D;
@@ -42,14 +46,15 @@ function vector(lines: Rings, close: boolean) {
     return path;
 }
 /** A single baked surface per tile avoids coplanar road polygons at intersections. */
-export function addGround(root: IndexedLandscape, plan: Plan, bounds: Bounds) {
+export function addGround(root: IndexedLandscape, plan: Plan, bounds: Bounds, detailedCity = false) {
     const fallback = new THREE.MeshLambertMaterial({ color: 0xa6ae90 });
     const canPaint = typeof document !== 'undefined' && typeof Path2D !== 'undefined';
     const cells = new Map<string, Paint[]>();
     const key = (x: number, y: number) => x + ',' + y;
+    let paintOrder = 0;
     function add(lines: Rings, fill?: string|CanvasPattern, stroke?: string|CanvasPattern, width = 0, dash?: number[], clip?:Path2D) {
         const [a, b, c, d] = extent(lines),
-            paint: Paint = { path: vector(lines, !!fill), fill, stroke, width, dash,clip };
+            paint: Paint = { order: paintOrder++, bounds: [a-width,b-width,c+width,d+width], path: vector(lines, !!fill), fill, stroke, width, dash,clip };
         for (let x = Math.floor((a - width) / TILE); x <= Math.floor((c + width) / TILE); x++)
             for (let y = Math.floor((b - width) / TILE); y <= Math.floor((d + width) / TILE); y++) {
                 const k = key(x, y);
@@ -69,8 +74,9 @@ export function addGround(root: IndexedLandscape, plan: Plan, bounds: Bounds) {
         };
         for(const {z} of zones.sort((a,b)=>area(b.b)-area(a.b))){
             const c=z.surface==='sand'?'#c8b390':z.surface==='rubber'?'#aa9687':land[z.kind]??'#b4ba9d';
-            const k=z.kind==='parking'?'asphalt':['grass','meadow','park','wood','forest','grassland'].includes(z.kind)?'grass':'soil';
-            add(z.rings,ink(k,c));
+            const k: GroundCover = z.surface==='sand' ? 'sand' : z.surface==='rubber' ? 'rubber' :
+                z.kind==='parking'?'asphalt':['grass','meadow','park','wood','forest','grassland'].includes(z.kind)?'grass':'soil';
+            add(z.rings, detailedCity && k === 'grass' ? c : ink(k,c));
             if(z.kind==='parking'){
                 const ring=z.rings[0],edge=ring.slice(1).map((q,i)=>[q[0]-ring[i][0],q[1]-ring[i][1]]).sort((a,b)=>Math.hypot(...b)-Math.hypot(...a))[0];
                 if(!edge)continue;
@@ -95,8 +101,9 @@ export function addGround(root: IndexedLandscape, plan: Plan, bounds: Bounds) {
         for (const road of roads) {
             add(road.lines, undefined, ink(...roadFinish(road.surface, road.kind, false)), road.width);
         }
-        for(const r of roads){const n=Math.min(8,r.lanes??1);for(let i=1;i<n;i++)add(r.lines.map(l=>shiftedLine(l,r.width*(i/n-.5))),undefined,'#dbd6c4',.22,[3.6,5]);}
-        for(const m of plan.roadMarks??[]){
+        if (detailedCity) addRoadPaint(root, plan.roadMarks ?? [], roads);
+        else for(const r of roads){const n=Math.min(8,r.lanes??1);for(let i=1;i<n;i++)add(r.lines.map(l=>shiftedLine(l,r.width*(i/n-.5))),undefined,'#dbd6c4',.22,[3.6,5]);}
+        for(const m of detailedCity ? [] : plan.roadMarks??[]){
             const [x,y]=m.point,co=Math.cos(m.angle),si=Math.sin(m.angle),half=m.width*.48;
             const pt=(u:number,v:number):[number,number]=>[x+co*u-si*v,y+si*u+co*v];
             if(m.kind==='crossing'){for(let v=-half+.35;v<half;v+=1.12)add([[pt(-1.8,v),pt(1.8,v)]],undefined,'#e1dbc8',.53);}
@@ -106,13 +113,16 @@ export function addGround(root: IndexedLandscape, plan: Plan, bounds: Bounds) {
     const detailed = new Map<THREE.Mesh, { texture: THREE.Texture; release: () => void }>();
     const eye = new THREE.Vector3(),
         centre = new THREE.Vector3();
-    function paint(box: Bounds, resolution: number) {
+    function paint(box: Bounds, resolution: number, reuse?: THREE.CanvasTexture) {
         const [x, y, x1, y1] = box,
-            canvas = document.createElement('canvas');
-        canvas.width = Math.max(1, Math.ceil((x1 - x) * resolution));
-        canvas.height = Math.max(1, Math.ceil((y1 - y) * resolution));
+            canvas = (reuse?.image as HTMLCanvasElement | undefined) ?? document.createElement('canvas');
+        if (!reuse) {
+            canvas.width = Math.max(1, Math.ceil((x1 - x) * resolution));
+            canvas.height = Math.max(1, Math.ceil((y1 - y) * resolution));
+        }
         const ctx = canvas.getContext('2d');
         if (!ctx) return null;
+        ctx.resetTransform();
         ctx.fillStyle = '#a6ae90';
         ctx.fillRect(0, 0, canvas.width, canvas.height);
         const sx = canvas.width / (x1 - x),
@@ -120,7 +130,17 @@ export function addGround(root: IndexedLandscape, plan: Plan, bounds: Bounds) {
         ctx.setTransform(sx, 0, 0, -sy, -x * sx, y1 * sy);
         ctx.lineJoin = 'round';
         ctx.lineCap = 'round';
-        for (const p of cells.get(key(Math.floor((x + x1) / 2 / TILE), Math.floor((y + y1) / 2 / TILE))) ?? []) {
+        const ix = Math.floor(x/TILE), iy = Math.floor(y/TILE);
+        let paints = cells.get(key(ix,iy)) ?? [];
+        const lastX = Math.ceil(x1/TILE)-1, lastY = Math.ceil(y1/TILE)-1;
+        if (ix !== lastX || iy !== lastY) {
+            const union = new Set<Paint>();
+            for (let a=ix; a<=lastX; a++) for (let b=iy; b<=lastY; b++)
+                for (const p of cells.get(key(a,b)) ?? []) union.add(p);
+            paints = [...union].sort((a,b)=>a.order-b.order);
+        }
+        for (const p of paints) {
+            if (p.bounds[2] < x || p.bounds[0] > x1 || p.bounds[3] < y || p.bounds[1] > y1) continue;
             if(p.clip){ctx.save();ctx.clip(p.clip,'evenodd');}
             if (p.fill) {
                 ctx.fillStyle = p.fill;
@@ -134,19 +154,27 @@ export function addGround(root: IndexedLandscape, plan: Plan, bounds: Bounds) {
             }
             if(p.clip)ctx.restore();
         }
+        if (reuse) { reuse.needsUpdate = true; return reuse; }
         const texture = new THREE.CanvasTexture(canvas);
         texture.colorSpace = THREE.SRGBColorSpace;
         texture.anisotropy = 4;
         return texture;
     }
+    const windows = detailedCity && canPaint ? groundDetailWindows(paint) : undefined;
+    let windowOwner = false;
     addKerbs(root,plan.kerbs??[]);
     floorTiles(bounds, fallback, (tile, box) => {
         const base = canPaint ? paint(box, 1.024) : null;
         if (base) {
             const mat = new THREE.MeshLambertMaterial({ map: base });
-            softenTiles(mat);
+            softenTiles(mat, detailedCity ? new THREE.Vector2(tile.position.x, tile.position.y) : undefined, windows);
+            if (windows && !windowOwner) {
+                windowOwner = true;
+                mat.addEventListener('dispose', () => windows.dispose());
+            }
             tile.material = mat;
             tile.onBeforeRender = (_renderer, _scene, camera) => {
+                windows?.update(root,camera,_renderer.info.render.frame);
                 camera.getWorldPosition(eye);
                 tile.getWorldPosition(centre);
                 if (eye.distanceTo(centre) > 320) {

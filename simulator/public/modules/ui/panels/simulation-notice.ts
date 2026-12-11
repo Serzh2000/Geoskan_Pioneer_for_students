@@ -9,8 +9,8 @@
  * Lifetime (see notice-policy.ts): errors stay until closed; success, info and
  * warnings fade after a time that grows with the text, and wait while the
  * pointer or focus is on the card. Identical repeats are grouped ("x3").
- * Every notice is also kept in a history, browsable via the bell-icon
- * notification center next to the journal button (see editor-terminal.ts).
+ * In the code workspace the latest notice is shown in flow, above the program
+ * controls. The same history serves both workspaces.
  */
 import { EDITOR_DRAWER_OPEN_EVENT, announceEditorDrawerOpen, setEditorDrawerState } from './editor-drawers.js';
 import { openAutopilotParameter } from '../settings/autopilot-params-ui.js';
@@ -93,6 +93,10 @@ function runNoticeAction(action: NoticeAction) {
     if (action.kind === 'show-line') {
         // openPanel toggles: calling it with the editor already open would close it and show the scene instead.
         if (!document.querySelector('#editor-panel.active')) (window as any).openPanel?.('editor-panel');
+        for (const id of ['editor-docs', 'editor-notifications-center']) {
+            const pane = document.getElementById(id);
+            if (pane && !pane.hidden) pane.querySelector<HTMLButtonElement>('.panel-close-btn')?.click();
+        }
         (window as any).highlightEditorProblem?.({ line: action.line, column: action.column, message: action.message || '' });
         return;
     }
@@ -285,17 +289,22 @@ function dismissNewestToast(): boolean {
     return true;
 }
 
+const noticeItems = new WeakMap<NoticeEntry, HTMLElement>();
+
 function renderNotificationCenter(list: HTMLElement) {
     // Nothing to clear when the list is empty.
     (document.getElementById('editor-notifications-clear-btn') as HTMLButtonElement | null)?.toggleAttribute('disabled', notices.length === 0);
     if (notices.length === 0) {
-        list.innerHTML = '<div class="editor-notifications__empty">' + '<svg class="editor-empty__icon" xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 5a2 2 0 1 1 4 0a7 7 0 0 1 4 6v3a4 4 0 0 0 2 3h-16a4 4 0 0 0 2 -3v-3a7 7 0 0 1 4 -6"/><path d="M9 17v1a3 3 0 0 0 6 0v-1"/></svg>' + '<strong>Пока всё спокойно</strong><span>Здесь появятся подсказки и сообщения об ошибках, когда вы запустите программу.</span></div>';
+        const empty = document.createElement('div');
+        empty.className = 'editor-notifications__empty';
+        empty.textContent = 'Здесь появятся сообщения симулятора и подсказки по ошибкам.';
+        list.replaceChildren(empty);
         return;
     }
 
-    const fragment = document.createDocumentFragment();
-    for (let i = notices.length - 1; i >= 0; i--) {
-        const notice = notices[i];
+    const wanted = notices.slice().reverse().map((notice) => {
+        const existing = noticeItems.get(notice);
+        if (existing) return existing;
         const item = document.createElement('article');
         item.className = `editor-notifications__item editor-notifications__item--${notice.level}`;
 
@@ -310,17 +319,14 @@ function renderNotificationCenter(list: HTMLElement) {
         const time = document.createElement('span');
         time.className = 'editor-notifications__time';
         time.textContent = notice.time;
-        meta.append(icon, levelWord, time);
-        if (notice.count > 1) {
-            const count = document.createElement('span');
-            count.className = 'editor-notifications__count';
-            count.textContent = `×${notice.count}`;
-            count.title = `Это сообщение повторилось ${notice.count} раз(а)`;
-            meta.appendChild(count);
-        }
+        const count = document.createElement('span');
+        count.className = 'editor-notifications__count';
+        setCountChip(count, notice.count);
+        meta.append(icon, levelWord, time, count);
 
         const title = document.createElement('div');
         title.className = 'editor-notifications__item-title';
+        title.tabIndex = -1;
         title.textContent = notice.title;
 
         const message = document.createElement('div');
@@ -344,9 +350,19 @@ function renderNotificationCenter(list: HTMLElement) {
             item.appendChild(more);
         }
 
-        fragment.appendChild(item);
+        noticeItems.set(notice, item);
+        return item;
+    });
+    const focus = document.activeElement;
+    const restoreFocus = focus instanceof HTMLElement && list.contains(focus);
+    const retained = new Set<Element>(wanted);
+    for (const child of Array.from(list.children)) if (!retained.has(child)) child.remove();
+    let cursor = list.firstElementChild;
+    for (const item of wanted) {
+        if (item === cursor) cursor = cursor.nextElementSibling;
+        else list.insertBefore(item, cursor);
     }
-    list.replaceChildren(fragment);
+    if (restoreFocus && focus.isConnected && document.activeElement !== focus) focus.focus({ preventScroll: true });
 }
 
 function updateBadge(badge: HTMLElement | null, unread: number) {
@@ -364,26 +380,51 @@ export function initSimulationNotice() {
     const centerList = document.getElementById('editor-notifications-list');
     const centerCloseBtn = document.getElementById('editor-notifications-close-btn');
     const centerClearBtn = document.getElementById('editor-notifications-clear-btn');
+    const editorPanel = document.getElementById('editor-panel');
+    const preview = document.getElementById('editor-notice-preview');
+    const previewIcon = document.getElementById('editor-notice-icon');
+    const previewTitle = document.getElementById('editor-notice-title');
+    const previewDetails = document.getElementById('editor-notice-details-btn');
+    const previewLive = document.getElementById('editor-notice-live');
+    const codeIsOpen = () => Boolean(editorPanel?.classList.contains('active'));
 
     let unreadCount = 0;
+    let latestNotice: NoticeEntry | undefined;
+    const syncPreview = () => {
+        if (!preview || !previewIcon || !previewTitle) return;
+        preview.hidden = !latestNotice || centerPanel?.hidden === false;
+        if (!latestNotice) return;
+        preview.dataset.level = latestNotice.level;
+        previewIcon.innerHTML = LEVEL_ICONS[latestNotice.level];
+        const level = LEVEL_LABELS[latestNotice.level];
+        const title = latestNotice.title.startsWith(level) ? latestNotice.title : `${level} · ${latestNotice.title}`;
+        if (previewTitle.textContent !== title) previewTitle.textContent = title;
+        previewTitle.title = title;
+    };
 
     const closeCenter = () => {
         if (!centerPanel || !bellBtn) return;
-        setEditorDrawerState(centerPanel, bellBtn, false, 'уведомления');
+        setEditorDrawerState(centerPanel, bellBtn, false, 'сообщения симулятора');
+        syncPreview();
     };
 
-    bellBtn?.addEventListener('click', () => {
-        if (!centerPanel || !centerList) return;
-        if (!centerPanel.hidden) {
-            closeCenter();
-            return;
-        }
+    const openCenter = (focusMessage = false) => {
+        if (!centerPanel || !centerList || !bellBtn) return;
         announceEditorDrawerOpen('notifications');
         renderNotificationCenter(centerList);
-        setEditorDrawerState(centerPanel, bellBtn, true, 'уведомления');
+        setEditorDrawerState(centerPanel, bellBtn, true, 'сообщения симулятора');
         unreadCount = 0;
         updateBadge(bellBadge, unreadCount);
+        syncPreview();
+        const firstMessage = centerList.querySelector<HTMLElement>('.editor-notifications__item-title');
+        (focusMessage ? firstMessage ?? centerCloseBtn : centerCloseBtn)?.focus({ preventScroll: true });
+        if (focusMessage) centerList.scrollTop = 0;
+    };
+    bellBtn?.addEventListener('click', () => {
+        if (centerPanel?.hidden === false) closeCenter();
+        else openCenter();
     });
+    previewDetails?.addEventListener('click', () => openCenter(true));
 
     // Only one side drawer at a time - they occupy the same docked slot.
     document.addEventListener(EDITOR_DRAWER_OPEN_EVENT, (event) => {
@@ -391,13 +432,27 @@ export function initSimulationNotice() {
     });
 
     centerCloseBtn?.addEventListener('click', closeCenter);
-    if (centerPanel && bellBtn) setEditorDrawerState(centerPanel, bellBtn, false, 'уведомления');
+    closeCenter();
+    if (editorPanel) new window.MutationObserver(() => {
+        if (codeIsOpen()) {
+            document.querySelectorAll<HTMLElement>('#simulation-toast-stack .simulation-toast').forEach(dismissToast);
+        } else if (centerPanel?.hidden === false) closeCenter();
+    }).observe(editorPanel, { attributes: true, attributeFilter: ['class'] });
+
+    document.getElementById('run-btn')?.addEventListener('click', () => {
+        if (!codeIsOpen()) return;
+        latestNotice = undefined;
+        syncPreview();
+    });
 
     centerClearBtn?.addEventListener('click', () => {
         notices = [];
+        latestNotice = undefined;
         unreadCount = 0;
         updateBadge(bellBadge, unreadCount);
         if (centerList) renderNotificationCenter(centerList);
+        centerCloseBtn?.focus({ preventScroll: true });
+        syncPreview();
     });
 
     centerList?.addEventListener('click', (event) => {
@@ -409,7 +464,8 @@ export function initSimulationNotice() {
 
     document.addEventListener('keydown', (event) => {
         if (event.key !== 'Escape' || event.defaultPrevented) return;
-        if (centerPanel && !centerPanel.hidden && document.getElementById('editor-panel')?.classList.contains('active')) {
+        if (centerPanel && !centerPanel.hidden && codeIsOpen()
+            && (centerPanel.contains(document.activeElement) || document.activeElement === bellBtn)) {
             event.preventDefault();
             closeCenter();
             return;
@@ -440,21 +496,33 @@ export function initSimulationNotice() {
         };
 
         const recorded = recordNotice(notices, entry, MAX_NOTICE_HISTORY);
+        if (recorded.merged) {
+            const previous = notices.find((notice) => !recorded.history.includes(notice));
+            const row = previous && noticeItems.get(previous);
+            if (row) {
+                noticeItems.set(recorded.merged, row);
+                const time = row.querySelector('.editor-notifications__time');
+                const count = row.querySelector<HTMLElement>('.editor-notifications__count');
+                if (time) time.textContent = recorded.merged.time;
+                if (count) setCountChip(count, recorded.merged.count);
+            }
+        }
         notices = recorded.history;
 
-        const centerIsOpen = Boolean(centerPanel && !centerPanel.hidden && centerList);
-        // With the notification center open the notice is already on screen in its list: a toast on top of it would
-        // show the same card twice (and cover the list).
-        if (!centerIsOpen) {
-            // A repeat shows its running total, not "x1".
-            spawnToast(recorded.merged ?? entry);
-        }
+        latestNotice = recorded.merged ?? entry;
+        const centerIsOpen = codeIsOpen() && centerPanel?.hidden === false;
+        if (!codeIsOpen()) spawnToast(latestNotice);
 
         if (centerIsOpen && centerList) {
             renderNotificationCenter(centerList);
         } else if (!recorded.merged) {
             unreadCount += 1;
             updateBadge(bellBadge, unreadCount);
+        }
+        syncPreview();
+        if (previewLive && codeIsOpen()) {
+            const title = previewTitle?.textContent ?? latestNotice.title;
+            previewLive.textContent = latestNotice.count > 1 ? `${title} · ${latestNotice.count}` : title;
         }
     };
 }
