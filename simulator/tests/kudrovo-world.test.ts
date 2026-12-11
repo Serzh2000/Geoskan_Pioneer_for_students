@@ -96,6 +96,18 @@ test('the full fixed map builds at the origin with four real marker objects and 
     try {
         const root = createKudrovo(plan);
         root.updateMatrixWorld(true);
+        // The ordinary city must include the controlled crossing as well as the other streets.
+        const crossing = root.getObjectByName('Областная · жители и транспорт')!;
+        expect(crossing.getObjectByName('Регулируемый переход')).toBeDefined();
+        root.updateStreetWalkers!(0, new THREE.Vector3(263,1106,4));
+        const locals = crossing.children.filter(child => child.visible && child.userData.pilotPersonId !== undefined);
+        expect(locals).toHaveLength(30);
+        expect(new Set(locals.map(child => child.userData.activity)).size).toBe(10);
+        expect(root.children.some(child => child.visible && child.userData.person)).toBe(true);
+        const positions = locals.map(child => child.position.clone());
+        root.stepStreetActors!(.3, .3, []);
+        root.updateStreetWalkers!(.3, new THREE.Vector3(263,1106,4));
+        expect(locals.some((p,i) => p.position.distanceTo(positions[i]) > .10)).toBe(true);
         expect(root.userData.mapVersion).toBe(plan.snapshot);
         expect(root.children.filter((c) => c.userData.markerKind).map((c) => Number(c.userData.value))).toEqual([
             10, 11, 12, 13

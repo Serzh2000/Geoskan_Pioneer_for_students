@@ -79,6 +79,10 @@ export function showTrackPicker(options: PickerOptions): Promise<Choice | null> 
                 <div><h2 id="tp-title">Что будем изучать?</h2>
                 <p>Выберите дрона и способ программирования. Поменять выбор можно здесь же: кнопка «Сменить» есть в окне миссии.</p>
                 ${sdk2 ? `<p class="tp__shared-progress">Python · SDK 2 — пройдено ${sdk2.done} из ${sdk2.total}</p>` : ''}</div>
+                <a class="tp__book" href="/book/main.pdf" target="_blank" rel="noopener" aria-label="Учебник в PDF, открыть в новой вкладке">
+                    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5Q17 3 12 6v14"/></svg>
+                    Учебник (PDF)
+                </a>
                 <button type="button" class="tp__close" data-tp-close aria-label="${options.entering ? 'Вернуться в симулятор' : 'Закрыть окно'}" title="${options.entering ? 'Вернуться в симулятор' : 'Закрыть'}"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
             </header>
             <section class="tp__row" aria-label="Пионер Базовый"><h3>Пионер Базовый</h3><div class="tp__cards tp__cards--4">${basic.map((choice) => card(choice, options)).join('')}</div></section>
@@ -93,7 +97,7 @@ export function showTrackPicker(options: PickerOptions): Promise<Choice | null> 
         const onKey = (event: KeyboardEvent) => {
             if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); finish(null); return; }
             if (event.key !== 'Tab') return;
-            const items = [...back.querySelectorAll<HTMLElement>('button')];
+            const items = [...back.querySelectorAll<HTMLElement>('button, a[href]')];
             const first = items[0];
             const last = items[items.length - 1];
             if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }

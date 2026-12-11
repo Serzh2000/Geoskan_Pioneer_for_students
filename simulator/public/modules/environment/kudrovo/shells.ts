@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { inside, TILE, type Bounds, type XY, type Rings, type SpatialGrid, type Solid } from './spatial.js';
 import { facadeWindowLayout, isClassroom, type FacadeStyle } from './facade-atlas.js';
 import { FacadeRelief } from './facade-relief.js';
+import { isResidentialKind } from './entrance-layout.js';
 import { addRoofDetails } from './roof-details.js';
 import type { resolveHeights } from './plan.js';
 import { IndexedLandscape } from './tiles.js';
@@ -180,7 +181,8 @@ export function shells(
                 if (style && isClassroom(style) && (length < style.bay * .7 || height < 1.9)) mode = 7;
                 wall(batch, a, b, bottom, top, tint, bays, v0, v0 + floors, index, v0 + floors, seed % 5, mode);
                 if (style && house.kind !== 'roof' && house.kind !== 'shelter') {
-                    relief?.addWall({ a, b, bottom, top, bays, floors, firstFloor: v0, style, index, phase: seed % 5, mode, tint });
+                    relief?.addWall({ a, b, bottom, top, bays, floors, firstFloor: v0, style, index, phase: seed % 5, mode, tint,
+                        groundWindows: style.family === 'historic' && !isResidentialKind(house.kind) && !house.shop });
                     if (!house.roofShape || house.roofShape === 'flat') relief?.addRoofEdge(a, b, top, style, grid);
                 }
             }

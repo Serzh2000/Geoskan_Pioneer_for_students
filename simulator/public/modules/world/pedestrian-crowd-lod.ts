@@ -3,7 +3,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { pedestrianCastHeight, pedestrianCastVariant, pedestrianMaterialTint, type PedestrianAnimation } from './animated-pedestrian.js';
 import type { CivilianAppearance } from './person-appearance.js';
 import { cityPedestrianAssetUrl } from './city-pedestrian-url.js';
-import { createCityCrowdBatch } from './city-crowd-batch.js';
+import { createCityCrowdBatch, TURN_STRIDE } from './city-crowd-batch.js';
 
 type Tier = 'mid' | 'far';
 type Template = { mesh: THREE.Mesh; names: string[]; height: number; floor: number; seat?: number };
@@ -125,10 +125,10 @@ export function createBakedCrowd(root: THREE.Group, capacity: number) {
             cityCrowd?.begin();
             for (const { mesh } of batches.values()) { mesh.count = 0; mesh.visible = false; }
         },
-        add(look: CivilianAppearance, actor: THREE.Object3D, heightScale: number, mode: PedestrianAnimation,
+        add(look: CivilianAppearance, actor: THREE.Object3D, heightScale: number, mode: PedestrianAnimation | 'turn',
             phase: number, tier: Tier, city?: { id: string; height: number }, seatHeight = .46) {
             if (typeof WebGLRenderingContext === 'undefined' || capacity < 1 ||
-                (mode !== 'walk' && mode !== 'idle' && mode !== 'run' && !(mode === 'sit' && city))) return false;
+                (mode !== 'walk' && mode !== 'idle' && mode !== 'run' && mode !== 'turn' && !(mode === 'sit' && city))) return false;
             const variant = city ? undefined : pedestrianCastVariant(look);
             const pilot = variant === undefined ? undefined : `UBC_${look.sex === 'female' ? 'Female' : 'Male'}_0${variant + 1}`;
             const model = city?.id ?? pilot;
@@ -174,8 +174,9 @@ export function createBakedCrowd(root: THREE.Group, capacity: number) {
             else if (mode !== 'idle') {
                 const t = THREE.MathUtils.euclideanModulo(phase / (2 * Math.PI), 1) * 6;
                 const i = Math.floor(t), offset = mode === 'run' ? 6 : 0;
-                weights[offset + i] = 1 - (t - i);
-                weights[offset + (i + 1) % 6] = t - i;
+                const stride = mode === 'turn' ? TURN_STRIDE : 1;
+                weights[offset + i] = stride * (1 - (t - i));
+                weights[offset + (i + 1) % 6] = stride * (t - i);
             }
             mesh.setMatrixAt(mesh.count, transform);
             mesh.setMorphAt(mesh.count++, pose);

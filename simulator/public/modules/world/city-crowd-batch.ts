@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import type { PedestrianAnimation } from './animated-pedestrian.js';
 
-type CityMotion = Extract<PedestrianAnimation, 'idle' | 'walk' | 'run' | 'sit'>;
+type CityMotion = Extract<PedestrianAnimation, 'idle' | 'walk' | 'run' | 'sit'> | 'turn';
+export const TURN_STRIDE = .45;
 const FRAMES_PER_CLIP = 6;
 const ATLAS_WIDTH = 2048;
 const ATLAS_MAX_ROWS = 2048; // WebGL 2 guarantees these dimensions.
@@ -97,14 +98,15 @@ export function createCityCrowdBatch(root: THREE.Group, capacity: number) {
             int cityStateWidth = textureSize( cityPoseStates, 0 ).x;
             int citySlot = int( cityInstance );
             vec4 cityState = texelFetch( cityPoseStates, ivec2( citySlot % cityStateWidth, citySlot / cityStateWidth ), 0 );
-            int cityPose = int( vatVertex + cityState.x * cityState.w );
-            int cityNextPose = int( vatVertex + cityState.y * cityState.w );
+            float stepScale = cityState.w < 0.0 ? ${TURN_STRIDE} : 1.0;
+            int cityPose = int( vatVertex + cityState.x * abs( cityState.w ) );
+            int cityNextPose = int( vatVertex + cityState.y * abs( cityState.w ) );
         `).replace('#include <beginnormal_vertex>', /* glsl */`
             #include <beginnormal_vertex>
-            if ( cityState.x >= 0.0 ) objectNormal += mix( cityPoseDelta( cityPose + 1 ), cityPoseDelta( cityNextPose + 1 ), cityState.z );
+            if ( cityState.x >= 0.0 ) objectNormal += stepScale * mix( cityPoseDelta( cityPose + 1 ), cityPoseDelta( cityNextPose + 1 ), cityState.z );
         `).replace('#include <begin_vertex>', /* glsl */`
             #include <begin_vertex>
-            if ( cityState.x >= 0.0 ) transformed += mix( cityPoseDelta( cityPose ), cityPoseDelta( cityNextPose ), cityState.z );
+            if ( cityState.x >= 0.0 ) transformed += stepScale * mix( cityPoseDelta( cityPose ), cityPoseDelta( cityNextPose ), cityState.z );
         `);
     };
     let maxVertices = 8192, maxIndices = 16384, vertices = 0, indices = 0, count = 0, lastCount = 0;
@@ -152,7 +154,8 @@ export function createCityCrowdBatch(root: THREE.Group, capacity: number) {
             states[slot * 4] = first;
             states[slot * 4 + 1] = next;
             states[slot * 4 + 2] = blend;
-            states[slot * 4 + 3] = model.stride;
+            // A negative stride marks a short turning step without another texture fetch.
+            states[slot * 4 + 3] = mode === 'turn' ? -model.stride : model.stride;
             return true;
         },
         end() {

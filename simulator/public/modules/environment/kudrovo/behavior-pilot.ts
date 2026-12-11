@@ -6,6 +6,7 @@ import { advanceStation, clamp, EPSILON, findCrossingConflict, nearestStation, o
 import type { PilotRoute, PilotSite } from './behavior-site.js';
 import type { XY } from './spatial.js';
 import rules from './behavior-pilot.json';
+import { easeTurn, type PedestrianTurn } from '../../world/pedestrian-turn.js';
 
 export type PilotActivity = keyof typeof rules.activities;
 export type PilotState = 'moving' | 'idle' | 'waiting' | 'crossing' | 'look_up' | 'yielding';
@@ -15,6 +16,7 @@ export type DronePoint = Point2 & { z: number };
 type Pose = DronePoint & { heading: number };
 
 export type PersonPose = Pose & {
+    turn?: PedestrianTurn;
     id: number; activity: PilotActivity; state: PilotState; clip: PilotClip; phase: number; routeId: string;
     speed: number; radius: number; lookPitch: number; lookYaw?: number; identity: number;
     groupId?: number; groupMember?: number; prop?: PilotProp; dog?: Pose & { phase: number };
@@ -50,6 +52,7 @@ type Landing = { track: Track; s: number; outward: number; available: number };
 type CrossingTrip = { stage: 'queue' | 'entry' | 'across' | 'exit' | 'rest'; side: number; ticket: number };
 type BusTrip = { stage: 'queue' | 'leave' | 'rest'; ticket: number; slot: number };
 type Person = Motion & {
+    turn?: PedestrianTurn & { start: number };
     id: number; activity: PilotActivity; rule: ActivityRule; identity: number; random: () => number;
     track: Track; s: number; offset: number; nextS: number; nextOffset: number; heading: number; targetHeading: number;
     goals: [Goal, Goal]; goal: Goal; leg: 0 | 1; arrived: number; dwellUntil: number;
@@ -583,12 +586,23 @@ export function createBehaviorPilot(site: PilotSite, { seed = rules.seed }: { se
         if (moved > EPSILON && person.lookPitch === 0) person.targetHeading = Math.atan2(dy, dx);
         if (person.goal.clip === 'sit' && person.goal.heading !== undefined &&
             Math.abs(person.nextS - person.goal.s) < .35 && person.lookPitch === 0) person.targetHeading = person.goal.heading;
-        person.heading += clamp(angleDelta(person.heading, person.targetHeading), -5 * DT, 5 * DT);
+        const delta = angleDelta(person.heading, person.targetHeading);
+        if (person.speed > .06 || person.clip === 'sit' || (person.turn &&
+            Math.abs(angleDelta(person.turn.start + person.turn.angle, person.targetHeading)) > .12)) person.turn = undefined;
+        if (!person.turn && person.speed <= .06 && person.clip !== 'sit' && Math.abs(delta) > .35) {
+            person.turn = { start: person.heading, angle: delta, progress: 0 };
+        }
+        if (person.turn) {
+            const turn = person.turn;
+            turn.progress = Math.min(1, turn.progress + DT / (.44 + .32 * Math.abs(turn.angle)));
+            person.heading = turn.start + turn.angle * easeTurn(turn.progress);
+            if (turn.progress === 1) person.turn = undefined;
+        } else person.heading += clamp(delta, -5 * DT, 5 * DT);
         person.x = person.nextX;
         person.y = person.nextY;
         person.s = person.nextS;
         person.offset = person.nextOffset;
-        const aligned = person.goal.heading === undefined || Math.abs(angleDelta(person.heading,person.goal.heading)) < .10;
+        const aligned = !person.turn && (person.goal.heading === undefined || Math.abs(angleDelta(person.heading,person.goal.heading)) < .10);
         const takingSeat = person.goal.clip === 'sit' &&
             (benchOwner !== person || (access && person.benchTrip !== 'seated') || !aligned);
         const targetClip = takingSeat ? 'idle' : person.goal.clip;
@@ -634,6 +648,7 @@ export function createBehaviorPilot(site: PilotSite, { seed = rules.seed }: { se
                 const dogPoint = activity === 'dog' ? trackPoint(person.track, person.s, person.offset + (person.id % 2 ? .44 : -.44)) : undefined;
                 const dog = dogPoint && { x: dogPoint.x + originX, y: dogPoint.y + originY, z, heading, phase: (phase * 2) % 1 };
                 return { id, x: person.x + originX, y: person.y + originY, z, heading, phase, activity, state, clip, speed, radius, lookPitch, lookYaw, identity, dog,
+                    turn: person.turn && { angle: person.turn.angle, progress: person.turn.progress },
                     routeId: person.track.id, prop: person.rule.prop, groupId: party?.id, groupMember: party?.member };
             }),
             vehicles: cars.map(({ id, x, y, z, heading, speed, kind, visible, length, width }) =>

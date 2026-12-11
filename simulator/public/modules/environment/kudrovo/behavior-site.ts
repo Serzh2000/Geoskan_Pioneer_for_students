@@ -1,7 +1,7 @@
 import type { Plan, Road } from './plan.js';
 import { distanceSquared, extent, inside, type Rings, type XY } from './spatial.js';
 
-export type PilotRoute = { id: string; points: XY[]; width: number };
+export type PilotRoute = { id: string; points: XY[]; width: number; ways?: string[] };
 export type PilotSite = {
     routes: PilotRoute[]; crossing: PilotRoute; vehicle: PilotRoute; signal: XY; stop: XY; center: XY;
     bench?: XY; benchAccess?: PilotRoute; parcel?: XY; work?: XY;
@@ -85,7 +85,8 @@ export function loadBehaviorSite(plan: Plan): PilotSite {
         distance(northLine[northLine.length-1], street.lines[0][0]) > .1)
         throw new Error('Изменился северный подъезд к переходу');
     const lane = [...approach.slice(0,-1), ...northLine.slice(0,-1), ...street.lines[0]];
-    const vehicle = {id:street.id, points:clip(lane, center, 70)[0], width:street.width};
+    const vehicle = {id:street.id, points:clip(lane, center, 70)[0], width:street.width,
+        ways:[beyond.id, north.id, street.id]};
     if (!vehicle.points || nearWalk(center, vehicle) > 4) throw new Error('Проезжая часть не пересекает выбранный переход');
     function nearest(kind: string, limit: number, onRoad = false): XY | undefined {
         return (plan.streetItems ?? []).filter(o => o.kind === kind && distance(o.point, center) <= limit &&

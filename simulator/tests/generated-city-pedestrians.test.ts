@@ -5,10 +5,12 @@ import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import type { TrainingLayout } from '../public/modules/environment/training/layout.js';
 import { createPerson, type Person } from '../public/modules/world/actors.js';
-import { bindPedestrianRig, PersonAccessory, reach, worldGrip } from '../public/modules/world/person-accessories.js';
+import type { AnimatedPedestrian } from '../public/modules/world/animated-pedestrian.js';
+import { bindPedestrianRig, PersonAccessory, reach, strollerAhead, worldGrip } from '../public/modules/world/person-accessories.js';
 import { createCrowd, createCrowdView } from '../public/modules/world/pedestrians.js';
 import type { WalkNet } from '../public/modules/world/walknet.js';
 import { peopleGrips } from '../public/modules/world/person-model.js';
+import { doorAccess } from '../public/modules/world/people-places.js';
 
 function residents() {
     const nodes: WalkNet['nodes'] = Array.from({ length: 36 }, (_, i) =>
@@ -97,9 +99,30 @@ it('keeps every generated resident on the city cast through loading, over-budget
         await tick(85);
         expect(people.map(p => p.root.userData.cityLodId)).toEqual(identity);
         expect(people.every(p => !p.body.visible && p.root.userData.cityLodTier === 'far')).toBe(true);
+        const walker = people[7], start = walker.phase;
+        Object.assign(crowd.peds[7], { pace: 0, pose: 'idle', heading: Math.PI, turnGoal: Math.PI });
+        for (let i = 0; i < 5; i++) view.update(.05, { x: 85, y: 0 });
+        expect(walker.mode).toBe('walk');
+        expect(walker.phase).toBeGreaterThan(start);
+        const angle = walker.root.rotation.z, phase = walker.phase;
+        expect(angle).toBeGreaterThan(0);
+        expect(angle).toBeLessThan(Math.PI / 2);
         crowd.peds[0].asleep = true;
         await tick(0);
         await tick(0);
+        expect(walker.root.rotation.z).toBeCloseTo(angle, 8);
+        expect(walker.phase).toBeCloseTo(phase, 8);
+        expect(walker.root.userData.renderLevel).toBe('hero');
+        const foot = walker.root.getObjectByName('foot_r')!, support = walker.root.getObjectByName('foot_l')!;
+        const before = foot.getWorldPosition(new THREE.Vector3());
+        const planted = support.getWorldPosition(new THREE.Vector3());
+        for (let i = 0; i < 2; i++) view.update(.05, { x: 0, y: 0 });
+        expect(foot.getWorldPosition(new THREE.Vector3()).z - before.z).toBeGreaterThan(.03);
+        expect(support.getWorldPosition(new THREE.Vector3()).distanceTo(planted)).toBeLessThan(.015);
+        for (let i = 0; i < 14; i++) view.update(.05, { x: 0, y: 0 });
+        expect(walker.phase - start).toBeCloseTo(4 * Math.PI, 6);
+        expect(walker.root.rotation.z).toBeCloseTo(Math.PI, 6);
+        expect(walker.mode).toBe('idle');
         expect(people[0].root.visible).toBe(true);
         expect(people[0].root.userData.animatedPedestrian).toBe(true);
         expect(loader.mock.calls.every(([url]) => /\/city\/(lod\/)?C\d{3}(_mid|_far)?\.glb$/.test(url))).toBe(true);
@@ -110,6 +133,79 @@ it('keeps every generated resident on the city cast through loading, over-budget
         request.mockRestore();
         if (webgl) Object.defineProperty(globalThis, 'WebGLRenderingContext', webgl);
         else Reflect.deleteProperty(globalThis, 'WebGLRenderingContext');
+    }
+}, 30_000);
+
+it('turns with signed steps at a doorway, without moving the path or advancing while paused', async () => {
+    const crowd = residents(), ped = crowd.peds[8];
+    crowd.peds.splice(0, crowd.peds.length, ped);
+    const door = doorAccess({ x: 40, y: 0 }, 0);
+    const home = { kind: 'home', node: 8, x: 40, y: 0, owner: 1, door } as const;
+    const goal = Math.atan2(door.threshold.y - home.y, door.threshold.x - home.x);
+    const heading = goal + Math.PI * .75;
+    Object.assign(ped, { x: home.x, y: home.y, heading, pace: 0, speed: 0, pose: 'idle', visible: true,
+        path: [home.node], edges: [], i: 0, u: 0, ox: 0, oy: 0, state: 'dwell', goal: home });
+    expect(crowd.city!.arrive(ped, home)).toBe(true);
+    const update = jest.fn<AnimatedPedestrian['update']>();
+    const actor = { root: new THREE.Group(), dispose() {}, update };
+    const view = createCrowdView(crowd, () => 0, async () => actor);
+    try {
+        view.update(0);
+        await new Promise(resolve => setImmediate(resolve));
+        view.update(0);
+        const root = actor.root.parent!;
+        const turn = () => update.mock.calls.at(-1)?.[5]?.turn;
+        let previous = heading;
+        for (let i = 0; i < 12; i++) {
+            crowd.update(1 / 30);
+            view.update(1 / 30);
+            const { angle, progress } = turn()!;
+            expect(angle).toBeCloseTo(-Math.PI * .75, 6);
+            expect(root.rotation.z).toBeCloseTo(heading + angle * progress ** 2 * (3 - 2 * progress), 6);
+            expect(root.rotation.z).toBeLessThan(previous);
+            expect(previous - root.rotation.z).toBeLessThanOrEqual(5 / 30);
+            expect(ped.x).toBe(home.x);
+            expect(ped.y).toBe(home.y);
+            previous = root.rotation.z;
+            view.update(0);
+            expect(turn()!.progress).toBe(progress);
+            expect(root.rotation.z).toBe(previous);
+        }
+        for (let i = 0; i < 90 && ped.visible; i++) { crowd.update(1 / 30); view.update(1 / 30); }
+        expect(ped.state).toBe('inside');
+    } finally {
+        view.dispose();
+    }
+});
+
+it('finishes a half-turn before taking the bench and keeps the caregiver aligned with the stroller', () => {
+    const crowd = residents(), caregiver = crowd.peds[0], visitor = crowd.peds[8];
+    crowd.peds.splice(0, crowd.peds.length, caregiver, visitor);
+    const bench = { kind: 'bench', node: 8, x: 40, y: 0, heading: Math.PI, seatHeight: .489 } as const;
+    Object.assign(visitor, { x: bench.x, y: bench.y, heading: 0, pace: 0, speed: 0, pose: 'idle', timer: 5,
+        path: [bench.node], edges: [], i: 0, u: 0, ox: 0, oy: 0, state: 'dwell', goal: bench });
+    Object.assign(caregiver, { x: 0, y: 0, speed: 0, pace: 0, pose: 'idle', goal: null, state: 'dwell', timer: 5 });
+    const view = createCrowdView(crowd, () => 0);
+    const [pusher, sitter]: Person[] = view.group.children.filter(n => n.userData.person).map(n => n.userData.personRef);
+    const focus = { x: 20, y: 25 };
+    try {
+        view.update(0, focus);
+        const start = pusher.phase;
+        let previous = 0;
+        for (let frame = 1; frame <= 36; frame++) {
+            crowd.update(1 / 30);
+            const heading = Math.min(frame / 20, 1) * Math.PI / 2;
+            Object.assign(caregiver, { turnGoal: Math.PI / 2, heading, stroller: strollerAhead(0, 0, heading) });
+            view.update(1 / 30, focus);
+            expect(pusher.root.rotation.z).toBeCloseTo(heading, 6);
+            expect(Math.abs(sitter.root.rotation.z - previous)).toBeLessThanOrEqual(5 / 30);
+            previous = sitter.root.rotation.z;
+            if (sitter.mode === 'sit') expect(previous).toBeCloseTo(Math.PI, 6);
+        }
+        expect(sitter.mode).toBe('sit');
+        expect(pusher.phase - start).toBeCloseTo(2 * Math.PI, 5);
+    } finally {
+        view.dispose();
     }
 });
 

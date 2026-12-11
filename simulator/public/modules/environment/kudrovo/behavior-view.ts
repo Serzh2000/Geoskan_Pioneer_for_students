@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { createPerson, poseNow, type PoseMode } from '../../world/actors.js';
 import { loadCityPedestrian, pedestrianAnimationSlot, type PedestrianAnimation } from '../../world/animated-pedestrian.js';
 import { BRAKE_DIM, BRAKE_LIT, createCar, VEHICLE_MATERIALS } from '../../world/car-model.js';
-import { currentCityPeopleCatalog, prepareVisibleCityPeople, resolveCityPedestrian,
+import { cityPeopleCatalogUnavailable, currentCityPeopleCatalog, prepareVisibleCityPeople, resolveCityPedestrian,
     type CityPedestrianItem, type CityPeopleCatalog } from '../../world/city-pedestrian-catalog.js';
 import { createBakedCrowd } from '../../world/pedestrian-crowd-lod.js';
 import type { CivilianSex } from '../../world/person-appearance.js';
@@ -14,6 +14,7 @@ import { createPilotRig, type PilotRig } from './behavior-rig.js';
 import { createBenchSeat, PILOT_BENCH_TOP } from './behavior-seat.js';
 import { createPilotSignals } from './behavior-signals.js';
 import type { PilotSite } from './behavior-site.js';
+import { turnSteps } from '../../world/pedestrian-turn.js';
 
 const MAX_RIGS = 8;
 const RIG_RANGE = 23;
@@ -111,7 +112,7 @@ function poseFallback(person: ReturnType<typeof createPerson>, pose: PersonPose,
 /** Visuals consume the simulation snapshot. The camera only determines the level of detail. */
 export function createPilotView(parent: THREE.Group, site: PilotSite) {
     const group = new THREE.Group();
-    group.name = 'Учебный двор · жители и транспорт';
+    group.name = 'Областная · жители и транспорт';
     group.userData.collidable = false;
     parent.add(group);
     const crowd = createBakedCrowd(group, 30), signals = createPilotSignals(group, site);
@@ -124,16 +125,18 @@ export function createPilotView(parent: THREE.Group, site: PilotSite) {
 
     function update(frame: BehaviorFrame, eye: THREE.Vector3) {
         if (disposed) return;
-        if (graphics && frame.people.length) prepareVisibleCityPeople();
-        const catalog = graphics ? currentCityPeopleCatalog() : undefined;
         const changed = frame.time !== lastTime;
         const dt = lastTime < 0 ? 0 : THREE.MathUtils.clamp(frame.time - lastTime, 0, .10);
         lastTime = frame.time;
         group.worldToLocal(localEye.copy(eye));
         signals.update(frame.signal);
+        const nearby = Math.hypot(localEye.x - site.center[0], localEye.y - site.center[1], localEye.z) < RANGE + 80;
+        if (graphics && nearby && frame.people.length) prepareVisibleCityPeople();
+        const catalog = graphics ? currentCityPeopleCatalog() : undefined;
+        const loading = graphics && !catalog && !cityPeopleCatalogUnavailable();
         crowd.begin();
         const byGroup = new Map<number, PersonPose>();
-        const ranked = frame.people.map(pose => {
+        const ranked = (nearby && !loading ? frame.people : []).map(pose => {
             if (pose.groupId !== undefined && pose.groupMember === 0) byGroup.set(pose.groupId, pose);
             const distance = Math.hypot(pose.x - localEye.x, pose.y - localEye.y, pose.z + .85 - localEye.z);
             return { pose, distance, rank: distance - (residents.get(pose.id)?.slot.instance ? 2 : 0) };
@@ -172,19 +175,34 @@ export function createPilotView(parent: THREE.Group, site: PilotSite) {
             }, item?.id);
             const model = slot.instance;
             if (!model) actor.rig = actor.seat = undefined;
-            const mode = animationFor(pose), height = item?.height ?? fallback.size.height;
+            const mode = pose.turn ? 'idle' : animationFor(pose), height = item?.height ?? fallback.size.height;
             const yaw = gaze(pose, partners.get(pose.id));
             const pitch = pose.lookPitch || (pose.activity === 'worker' && pose.state === 'idle' ? -.20 : 0);
-            const distinctPose = !!prop || mode === 'talk' || mode === 'sit' || Math.abs(pitch) > .01;
-            const lod = distance < LOD_RANGE ? 'mid' : 'far';
-            const simpleMode = mode === 'walk' || mode === 'run' ? mode : 'idle';
-            const baked = !model && !!item && mode !== 'sit' && (!distinctPose || distance >= LOD_RANGE) &&
-                crowd.add(look, root, 1, simpleMode, pose.phase * 2 * Math.PI, lod, item);
+            let lod: 'mid' | 'far' = distance < LOD_RANGE ? 'mid' : 'far';
+            const simpleMode = pose.turn ? 'turn' : mode === 'walk' || mode === 'run' || mode === 'sit' ? mode : 'idle';
+            const phase = pose.turn ? pose.turn.progress * turnSteps(pose.turn.angle) * Math.PI : pose.phase * 2 * Math.PI;
+            let baked = false;
+            if (!model && item) {
+                const add = (tier: 'mid' | 'far') => crowd.add(look, root, 1, simpleMode, phase, tier, item, PILOT_BENCH_TOP - pose.z);
+                baked = add(lod);
+                if (!baked) {
+                    const other = lod === 'mid' ? 'far' : 'mid';
+                    const pending = crowd.cityPending(item, lod);
+                    if ((!pending || root.userData.renderLevel === other) && add(other)) {
+                        lod = other;
+                        baked = true;
+                    } else if (pending || crowd.cityPending(item, other) || slot.pending) {
+                        root.visible = false;
+                        prop?.hide();
+                        continue;
+                    }
+                }
+            }
 
             if (model) {
                 actor.rig?.restore();
                 actor.seat?.restore();
-                model.update(mode, pose.speed, mode === 'sit' ? 0 : dt, yaw, undefined, { phase: pose.phase, gazePitch: pitch });
+                model.update(mode, pose.speed, mode === 'sit' ? 0 : dt, yaw, undefined, { phase: pose.phase, gazePitch: pitch, turn: pose.turn });
                 if (mode === 'sit' && actor.rig) {
                     actor.seat ??= createBenchSeat(model, actor.rig);
                     actor.seat?.align(pose.z);
@@ -206,7 +224,7 @@ export function createPilotView(parent: THREE.Group, site: PilotSite) {
         crowd.end();
 
         for (const car of cars.values()) car.root.visible = false;
-        for (const pose of frame.vehicles) {
+        for (const pose of nearby ? frame.vehicles : []) {
             const car = cars.get(pose.id) ?? newCar(group, pose);
             cars.set(pose.id, car);
             car.root.visible = pose.visible;
