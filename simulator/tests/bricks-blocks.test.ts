@@ -1,6 +1,6 @@
 /**
  * Блоки Bricks (Пионер Мини 2): 10 проектов из сборника «Pioneer Bricks» (XML из BRICKS/projects)
- * открываются и собираются в Python, равный выводу самого Bricks 2.3.0 (tests/fixtures/bricks/*.py).
+ * открываются и собираются в Python по образцу Bricks 2.3.0 с обработкой пустого кадра Yolo.
  * Запуск этого Python в рантайме симулятора - tests/bricks-runtime.test.ts.
  */
 import * as Blockly from 'blockly';
@@ -14,6 +14,7 @@ import {
 import {
     BRICKS_PROJECTS as PROJECTS,
     compileBricksProject,
+    expectedBricksPython,
     normalizePython,
     readBricksFixture
 } from './helpers/bricks-fixtures.js';
@@ -34,8 +35,8 @@ describe('Bricks: проекты сборника', () => {
         workspace.dispose();
     });
 
-    test.each(PROJECTS)('%s: Python равен выводу Bricks', (name) => {
-        expect(normalizePython(compileBricksProject(name))).toBe(normalizePython(readBricksFixture(name, 'py')));
+    test.each(PROJECTS)('%s: Python совпадает с эталоном Bricks с поправкой для пустого кадра', (name) => {
+        expect(normalizePython(compileBricksProject(name))).toBe(normalizePython(expectedBricksPython(name)));
     });
 
     test.each(PROJECTS)('%s: проект сохраняется и открывается заново с тем же Python', (name) => {
