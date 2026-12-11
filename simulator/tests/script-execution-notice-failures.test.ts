@@ -216,9 +216,9 @@ end)`;
         // Ошибки без записи в словаре журнал получает с классом исключения и обезличенным шаблоном сообщения.
         harness.showScriptFailureNotice('python', harness.createScriptFailureError('runtime', "OSError: [Errno 9] Bad file descriptor '/home/ivan'", { line: 3 }));
         expect(signals).toEqual([
-            { language: 'python', category: 'py.syntax.missingMethodName', template: null },
-            { language: 'python', category: 'py.runtime.zeroDivision', template: null },
-            { language: 'python', category: 'py.runtime.other.oserror', template: 'OSError: [Errno #] * file * *' }
+            { language: 'python', category: 'py.syntax.missingMethodName', template: null, line: 1 },
+            { language: 'python', category: 'py.runtime.zeroDivision', template: null, line: 9 },
+            { language: 'python', category: 'py.runtime.other.oserror', template: 'OSError: [Errno #] * file * *', line: 3 }
         ]);
         expect(JSON.stringify(signals)).not.toContain('ivan');
     });
