@@ -85,13 +85,14 @@ export function showScriptFailureNotice(
         : (resolved.scriptFailureDetails || humanized.rawDetails || null);
 
     // The journal gets the plain-language version; the raw interpreter text stays in the details card.
-    log(`${title}${knownLine ? ` (строка ${knownLine})` : ''}: ${stripInlineCode(message)}`, 'error');
+    log(`[Script] ${title}${knownLine ? ` (строка ${knownLine})` : ''}: ${stripInlineCode(message)}`, 'error');
 
     if (typeof knownLine === 'number') {
         (window as any).highlightEditorProblem?.({
             line: knownLine,
             column: resolved.scriptFailureColumn,
-            message: stripInlineCode(humanized.summary)
+            message: stripInlineCode(humanized.summary),
+            focus: false
         });
     }
 
@@ -177,7 +178,7 @@ export function showScenarioValidationNotice(language: ScriptLanguage, code: str
         ? scenarioBlockedNotice(result.blockingIssues)
         : scenarioWarningNotice(issues);
 
-    log(`${text.title}: ${stripInlineCode(text.message)}`, result.shouldBlock ? 'error' : 'warn');
+    log(`[Script] ${text.title}: ${stripInlineCode(text.message)}`, result.shouldBlock ? 'error' : 'warn');
 
     if (!(window as any).showSimulationNotice) return result;
 

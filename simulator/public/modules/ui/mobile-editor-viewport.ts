@@ -1,137 +1,73 @@
 const MOBILE_EDITOR_QUERY = '(max-width: 980px)';
-const EDITOR_PANEL_SELECTOR = '#editor-panel';
+const TEXT_INPUT_SELECTOR = [
+    'textarea',
+    'input:not([type])',
+    'input:is([type="text"], [type="search"], [type="email"], [type="tel"], [type="url"], [type="password"], [type="number"])',
+    '.native-edit-context'
+].join(', ');
 
 type EditorViewportOptions = {
     onEditorResize?: () => void;
 };
 
-function getEditorPanel(): HTMLElement | null {
-    return document.querySelector(EDITOR_PANEL_SELECTOR) as HTMLElement | null;
-}
+function isEditorInputFocused(editor: HTMLElement): boolean {
+    const input = document.activeElement as HTMLElement | null;
+    if (!input || input.matches(':disabled, [readonly], [inputmode="none"]')) return false;
+    if (!input.matches(TEXT_INPUT_SELECTOR) && !input.isContentEditable) return false;
+    if (editor.contains(input)) return true;
 
-function getEditorContent(): HTMLElement | null {
-    return document.querySelector(`${EDITOR_PANEL_SELECTOR} .panel-content--editor`) as HTMLElement | null;
-}
-
-function isEditorElement(element: Element | null): boolean {
-    return Boolean(element?.closest(EDITOR_PANEL_SELECTOR));
-}
-
-function isEditorFocused(): boolean {
-    return isEditorElement(document.activeElement);
-}
-
-function getHeaderOffset(): number {
-    const header = document.querySelector('.header') as HTMLElement | null;
-    if (!header) return 0;
-    return Math.max(0, Math.round(header.getBoundingClientRect().height));
-}
-
-function scrollEditorPanelIntoView(editorPanel: HTMLElement): void {
-    const safeGap = 12;
-    const headerOffset = getHeaderOffset();
-    const panelTop = Math.round(editorPanel.getBoundingClientRect().top + window.scrollY);
-    const targetTop = Math.max(0, panelTop - headerOffset - safeGap);
-
-    if (Math.abs(window.scrollY - targetTop) <= 2) {
-        return;
-    }
-
-    window.scrollTo({
-        top: targetTop,
-        behavior: 'auto'
-    });
-}
-
-function updateViewportVariables(): { height: number; keyboardInset: number; offsetTop: number } {
-    const viewport = window.visualViewport;
-    const viewportHeight = Math.round(viewport?.height ?? window.innerHeight);
-    const offsetTop = Math.round(viewport?.offsetTop ?? 0);
-    const keyboardInset = Math.max(0, Math.round(window.innerHeight - viewportHeight - offsetTop));
-
-    document.documentElement.style.setProperty('--mobile-visual-viewport-height', `${viewportHeight}px`);
-    document.documentElement.style.setProperty('--mobile-keyboard-inset', `${keyboardInset}px`);
-
-    return { height: viewportHeight, keyboardInset, offsetTop };
+    // Blockly can place an inline field in its widget container under <body>.
+    return input.classList.contains('blocklyHtmlInput')
+        && Boolean(editor.querySelector('#blockly-editor-root:not(.editor-mode-root--hidden)'));
 }
 
 export function initMobileEditorViewport(options: EditorViewportOptions = {}): void {
-    const mediaQuery = window.matchMedia(MOBILE_EDITOR_QUERY);
-    const editorPanel = getEditorPanel();
-    const editorContent = getEditorContent();
-    if (!editorPanel || !editorContent) return;
+    const editor = document.getElementById('editor-panel');
+    const content = editor?.querySelector<HTMLElement>('.panel-content--editor');
+    if (!editor || !content) return;
+    const media = window.matchMedia(MOBILE_EDITOR_QUERY);
+    const viewport = window.visualViewport;
+    let pending = false;
+    let appliedInset = 0;
+    let appliedHeight = '';
 
-    let blurTimer = 0;
+    const applyKeyboardLayout = () => {
+        pending = false;
+        const keyboardCanOverlay = media.matches && editor.classList.contains('active')
+            && isEditorInputFocused(editor) && viewport && Math.abs(viewport.scale - 1) < 0.01;
+        const inset = keyboardCanOverlay
+            ? Math.max(0, Math.round(window.innerHeight - viewport.height - viewport.offsetTop))
+            : 0;
+        const height = inset > 0 && viewport
+            ? `${Math.max(220, Math.floor(viewport.height - Math.max(0, content.getBoundingClientRect().top - viewport.offsetTop) - 12))}px`
+            : '';
 
-    const clearFocusedLayout = () => {
-        document.body.classList.remove('mobile-editor-focused');
-        editorContent.style.removeProperty('height');
-    };
+        if (inset === appliedInset && height === appliedHeight) return;
+        appliedInset = inset;
+        appliedHeight = height;
+        document.body.classList.toggle('mobile-editor-focused', inset > 0);
+        document.documentElement.style.setProperty('--mobile-keyboard-inset', `${inset}px`);
+        if (height) content.style.height = height;
+        else content.style.removeProperty('height');
 
-    const applyFocusedLayout = () => {
-        const { height, offsetTop } = updateViewportVariables();
-        if (!mediaQuery.matches || !isEditorFocused()) {
-            clearFocusedLayout();
-            return;
-        }
-
-        const panelTop = editorContent.getBoundingClientRect().top - offsetTop;
-        const availableHeight = Math.max(220, Math.floor(height - Math.max(0, panelTop) - 12));
-
-        document.body.classList.add('mobile-editor-focused');
-        editorContent.style.height = `${availableHeight}px`;
+        // Dispatching a window resize here would wake this handler again on the next frame.
         options.onEditorResize?.();
-
-        window.requestAnimationFrame(() => {
-            window.dispatchEvent(new Event('resize'));
-        });
     };
 
-    const handleFocusIn = (event: FocusEvent) => {
-        if (!isEditorElement(event.target as Element | null)) return;
-        if (blurTimer) {
-            window.clearTimeout(blurTimer);
-            blurTimer = 0;
-        }
-
-        if (mediaQuery.matches) {
-            scrollEditorPanelIntoView(editorPanel);
-        }
-        window.setTimeout(applyFocusedLayout, 60);
+    const scheduleLayout = () => {
+        if (pending) return;
+        pending = true;
+        window.requestAnimationFrame(applyKeyboardLayout);
     };
 
-    const handleFocusOut = () => {
-        if (blurTimer) {
-            window.clearTimeout(blurTimer);
-        }
-
-        blurTimer = window.setTimeout(() => {
-            blurTimer = 0;
-            applyFocusedLayout();
-        }, 120);
-    };
-
-    const handleViewportChange = () => {
-        updateViewportVariables();
-        applyFocusedLayout();
-    };
-
-    document.addEventListener('focusin', handleFocusIn);
-    document.addEventListener('focusout', handleFocusOut);
-    editorPanel.addEventListener('touchstart', () => window.setTimeout(applyFocusedLayout, 80), { passive: true });
-    window.addEventListener('resize', handleViewportChange);
-    window.addEventListener('orientationchange', handleViewportChange);
-
-    if (window.visualViewport) {
-        window.visualViewport.addEventListener('resize', handleViewportChange);
-        window.visualViewport.addEventListener('scroll', handleViewportChange);
-    }
-
-    if (typeof mediaQuery.addEventListener === 'function') {
-        mediaQuery.addEventListener('change', handleViewportChange);
-    } else {
-        mediaQuery.addListener(handleViewportChange);
-    }
-
-    updateViewportVariables();
+    document.addEventListener('focusin', scheduleLayout);
+    document.addEventListener('focusout', scheduleLayout);
+    window.addEventListener('resize', scheduleLayout);
+    window.addEventListener('orientationchange', scheduleLayout);
+    window.addEventListener('sidebar-panel-change', scheduleLayout);
+    viewport?.addEventListener('resize', scheduleLayout);
+    viewport?.addEventListener('scroll', scheduleLayout);
+    if (typeof media.addEventListener === 'function') media.addEventListener('change', scheduleLayout);
+    else media.addListener(scheduleLayout);
+    scheduleLayout();
 }

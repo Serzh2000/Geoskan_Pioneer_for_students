@@ -19,8 +19,17 @@ test('program output belongs to its launching session, while clear and panel too
     dom.window.requestAnimationFrame = (callback: FrameRequestCallback) => { callback(0); return 0; };
     const page = dom.window.document as Document;
     const panel = page.getElementById('editor-terminal')!;
+    panel.hidden = false;
     const resized = jest.fn(), clearOutput = jest.fn();
-    initTerminalWorkbench(panel, resized, clearOutput);
+    const workbench = initTerminalWorkbench(panel, resized, clearOutput);
+    const output = page.getElementById('terminal-tab-output')!;
+    expect(output.getAttribute('aria-selected')).toBe('true');
+    expect(page.getElementById('terminal-console-pane')!.hidden).toBe(true);
+
+    workbench.activateConsole();
+    expect(page.getElementById('terminal-command-intro')!.hidden).toBe(false);
+    page.querySelector<HTMLButtonElement>('[data-terminal-command="help"]')!.click();
+    expect(page.getElementById('terminal-console-stream')!.textContent).toContain('status  Состояние выбранного дрона');
     const input = page.getElementById('terminal-command-input') as HTMLInputElement;
     const run = jest.fn();
     page.getElementById('run-btn')!.addEventListener('click', run);
@@ -44,9 +53,18 @@ test('program output belongs to its launching session, while clear and panel too
     page.getElementById('terminal-clear-btn')!.click();
     expect(stream.textContent).toBe('');
     expect(getLogEntries().some(record => record.message === 'Output from launched program')).toBe(true);
-    page.getElementById('terminal-tab-output')!.click();
+    const runButton = page.getElementById('run-btn')!;
+    runButton.focus();
+    workbench.activateOutput();
+    expect(page.activeElement).toBe(runButton);
     page.getElementById('terminal-clear-btn')!.click();
     expect(clearOutput).toHaveBeenCalledTimes(1);
+
+    log('[3D-INIT] Служебная ошибка', 'error');
+    log('[Script] В коде опечатка', 'error');
+    const problems = page.getElementById('terminal-problems')!;
+    expect(problems.textContent).toContain('В коде опечатка');
+    expect(problems.textContent).not.toContain('Служебная ошибка');
     page.getElementById('terminal-maximize-btn')!.click();
     expect(panel.classList.contains('is-maximized')).toBe(true);
     expect(resized).toHaveBeenCalledTimes(1);

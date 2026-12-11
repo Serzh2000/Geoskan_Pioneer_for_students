@@ -18,7 +18,6 @@ export type EditorAutofitContext = {
     blocklyCanvasHost: HTMLElement | null;
     blocklyCanvas: HTMLElement | null;
     blocklyWorkspace: BlocklyNS.WorkspaceSvg | null;
-    editorInstance: any;
 };
 
 let textMeasureCanvas: HTMLCanvasElement | null = null;
@@ -115,11 +114,7 @@ function getRequiredLuaSidebarWidth(text: string, context: EditorAutofitContext)
         .replace(/\r\n/g, '\n')
         .split('\n')
         .reduce((maxWidth, line) => Math.max(maxWidth, measureTextWidth(line, LUA_EDITOR_FONT)), 0);
-    const editorScrollWidth = typeof context.editorInstance?.getScrollWidth === 'function'
-        ? Number(context.editorInstance.getScrollWidth()) || 0
-        : 0;
-    const requiredEditorWidth = Math.max(measuredTextWidth + LUA_EDITOR_HORIZONTAL_PADDING, editorScrollWidth);
-    return requiredEditorWidth + chromeWidth;
+    return measuredTextWidth + LUA_EDITOR_HORIZONTAL_PADDING + chromeWidth;
 }
 
 function getBlocklyBlocksWidth(context: EditorAutofitContext): number {

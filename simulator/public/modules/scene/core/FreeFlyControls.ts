@@ -94,13 +94,13 @@ export class FreeFlyControls {
             if (!this.enabled || event.ctrlKey || event.metaKey || event.altKey) return;
             // Раньше W/A/S/D/пробел глотались и в редакторе кода: preventDefault не давал их напечатать.
             if (!isSceneKeyTarget(event.target, this.domElement)) return;
-            const key = event.key.toLowerCase();
+            const key = (event.key ?? '').toLowerCase();
             if (!MOVE_KEYS.has(key)) return;
             this.pressedKeys.add(key);
             event.preventDefault();
         };
         this.onKeyUp = (event) => {
-            this.pressedKeys.delete(event.key.toLowerCase());
+            this.pressedKeys.delete((event.key ?? '').toLowerCase());
         };
         this.onBlur = () => this.cancelInteraction();
         this.onWheel = (event) => {

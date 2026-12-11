@@ -27,29 +27,69 @@
 .pk-section__meta { font-size: 12px; color: var(--text-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .pk-section__hint { margin: 0; font-size: 12px; line-height: 1.5; color: var(--text-muted); text-wrap: pretty; }
 
-/*
- * Settings and hardware dialogs use inset groups. The world tools keep sections on one surface.
- */
-:is(#settings-panel, #drone-link-panel, #gamepad-panel) .pk-section {
+.sidebar-panel--tool .pk-section { gap: 12px; }
+.sidebar-panel--tool .pk-section + .pk-section:not(.pk-section--framed) { padding-top: var(--panel-content-gap); }
+.sidebar-panel--tool .pk-section__title { font-size: 14px; }
+.sidebar-panel--tool :is(.pk-section__hint, .pk-field__hint) { font-size: 13px; color: var(--pc-muted); }
+
+/* Framed groups share a full-width heading and one inset for rows and controls. */
+.sidebar-panel--tool .pk-section--framed {
+    --pk-section-inset: 12px;
+    padding: var(--pk-section-inset);
+    border: 1px solid var(--pk-line);
+    border-radius: var(--panel-radius-inner);
+    background: var(--pk-raised);
+}
+
+.pk-section--framed > .pk-section__head:first-child {
+    min-height: 40px;
+    margin: calc(-1 * var(--pk-section-inset)) calc(-1 * var(--pk-section-inset)) 0;
+    padding: 8px var(--pk-section-inset);
+    border-bottom: 1px solid var(--pk-line);
+    border-start-start-radius: calc(var(--panel-radius-inner) - 1px);
+    border-start-end-radius: calc(var(--panel-radius-inner) - 1px);
+    background: var(--pk-inset);
+}
+
+.sidebar-panel--tool details.pk-section--framed:not([open]) {
+    gap: 0;
+}
+
+details.pk-section--framed:not([open]) > summary.pk-section__head:first-child {
+    margin-block-end: calc(-1 * var(--pk-section-inset));
+    border-bottom: 0;
+    border-end-start-radius: calc(var(--panel-radius-inner) - 1px);
+    border-end-end-radius: calc(var(--panel-radius-inner) - 1px);
+}
+
+.pk-section--framed > .pk-section__body {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-width: 0;
+}
+
+/* The controller dialog uses inset groups. */
+#gamepad-panel .pk-section {
     gap: 12px;
     padding: 14px;
     border-radius: var(--panel-radius-inner);
     background: var(--pk-inset);
 }
-:is(#settings-panel, #drone-link-panel, #gamepad-panel) .pk-section + .pk-section {
+#gamepad-panel .pk-section + .pk-section {
     margin-top: 0;
     padding-top: 14px;
     border-top: 0;
 }
-:is(#settings-panel, #drone-link-panel, #gamepad-panel) .pk-section__head {
+#gamepad-panel .pk-section__head {
     min-height: 24px;
     margin-bottom: 0;
 }
-:is(#telemetry-panel, #drones-panel, #manager-panel, #settings-panel, #drone-link-panel, #gamepad-panel) .pk-section__title {
+#gamepad-panel .pk-section__title {
     font-size: 14px;
     font-weight: 700;
 }
-:is(#settings-panel, #drone-link-panel, #gamepad-panel) .pk-section :is(select, .btn-secondary, input[type='text'], input[type='number'], input[type='search']) {
+#gamepad-panel .pk-section :is(select, .btn-secondary, input[type='text'], input[type='number'], input[type='search']) {
     background: var(--panel-bg);
 }
 

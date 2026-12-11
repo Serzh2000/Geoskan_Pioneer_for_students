@@ -1,21 +1,27 @@
+import { jest } from '@jest/globals';
+import type { AnimatedPedestrian, loadAnimatedPedestrian } from '../public/modules/world/animated-pedestrian.js';
 import * as THREE from 'three';
 import { DEFAULT_ATMOSPHERE, type AtmosphereState } from '../public/modules/world/atmosphere-model.js';
 import { civilianOutfit, peopleGrips } from '../public/modules/world/person-model.js';
-import { createStreetWalkers } from '../public/modules/environment/kudrovo/pedestrians.js';
+import { createStreetWalkers, usesStreetSkeletalRig } from '../public/modules/environment/kudrovo/pedestrians.js';
 import { backgroundOuting, outingPose, streetOuting, type Outing } from '../public/modules/environment/kudrovo/street-routines.js';
 import type { StreetWalk } from '../public/modules/environment/kudrovo/footpaths.js';
 
 const climate: AtmosphereState = { ...DEFAULT_ATMOSPHERE, mode: 'clock', hour: 12, season: 'summer' };
 const path = (y: number): StreetWalk => ({ points: [[0,y],[80,y]], metres: [0,80], length: 80, park: false });
 
-function sceneFor(activity: Outing['activity']) {
+function sceneFor(activity: Outing['activity'], load?: typeof loadAnimatedPedestrian) {
     let index = 0;
-    while (index < 300 && streetOuting(index, false, climate, 'closed')?.activity !== activity) index++;
+    while (index < 300) {
+        const outing = streetOuting(index, false, climate, 'closed');
+        if (outing?.activity === activity && (!load || outing.members.every(member => member.profile === 'Adult'))) break;
+        index++;
+    }
     if (index === 300) throw new Error('Missing street activity ' + activity);
     const walks = Array.from({ length: index + 1 }, (_, i) => path(i === index ? 0 : 500 * (i + 1)));
     const outing = streetOuting(index, false, climate, 'closed')!, root = new THREE.Group();
     root.position.set(124, -35, 2);
-    const update = createStreetWalkers(root, walks, () => climate);
+    const update = createStreetWalkers(root, walks, () => climate, [], load);
     const at = (time: number) => outingPose(walks[index], index, outing, time, 'closed', 0)!;
     function render(time: number, height = 3) {
         const { x, y } = at(time);
@@ -128,4 +134,62 @@ test('a walking couple alternates gestures with the arm facing the companion', (
         expect(Math.max(...listener.map(part => -part.parent!.rotation.y))).toBeLessThan(.70);
         expect(residents[0].position.distanceTo(residents[1].position)).toBeCloseTo(.76);
     }
+});
+
+test('rig eligibility includes age-matched residents and preserves equipment', () => {
+    const outings = Array.from({ length: 71 }, (_, i) => backgroundOuting(i));
+    const adults = outings.flatMap(outing => outing.members).filter(member => member.profile === 'Adult');
+    expect(adults).toHaveLength(60);
+    const animated = outings.flatMap(outing => outing.members.filter(member => usesStreetSkeletalRig(member, outing)));
+    expect(animated.filter(member => member.profile === 'Adult')).toHaveLength(41);
+    expect(animated.filter(member => member.profile !== 'Adult')).toHaveLength(17);
+    expect(animated.some(member => member.profile === 'Schoolkid' && member.sex === 'female')).toBe(true);
+    expect(animated.some(member => member.profile === 'Elder' && member.sex === 'female')).toBe(true);
+    expect(animated.some(member => member.profile === 'Teen' && member.sex === 'male')).toBe(true);
+    expect(animated.some(member => member.profile === 'Child')).toBe(false);
+    expect(outings.filter(outing => ['phone', 'shopping', 'bicycle'].includes(outing.activity))
+        .every(outing => outing.members.every(member => !usesStreetSkeletalRig(member, outing)))).toBe(true);
+});
+
+test('a two-adult outing animates both walkers and turns their gaze inward', async () => {
+    const made: AnimatedPedestrian[] = [];
+    const load = async () => {
+        const model = { root: new THREE.Group(), update: jest.fn<AnimatedPedestrian['update']>(), dispose: jest.fn() };
+        made.push(model);
+        return model;
+    };
+    const { at, render } = sceneFor('couple', load);
+    let t = 1;
+    while (at(t).speed < .7 || at(t + .2).speed < .7) t += .25;
+    render(t);
+    await Promise.resolve();
+    const walkers = render(t + .1);
+    expect(made).toHaveLength(2);
+    expect(walkers.map(actor => actor.userData.animatedPedestrian)).toEqual([true, true]);
+    expect(walkers[0].position.distanceTo(walkers[1].position)).toBeCloseTo(.76);
+    const updates = made.map(rig => jest.mocked(rig.update).mock.lastCall!);
+    expect(updates.map(call => call[0])).toEqual(['walk', 'walk']);
+    expect(updates[0][3]! * updates[1][3]!).toBeLessThan(0);
+    for (let i = 1; i <= 65; i++) render(t + .1 + i / 10);
+    const speaking = made.map(rig => jest.mocked(rig.update).mock.calls.map(call => call[4]?.weight ?? 0));
+    expect(speaking.every(samples => samples.some(weight => weight > .8))).toBe(true);
+    expect(speaking[0].every((weight, frame) => weight === 0 || speaking[1][frame] === 0)).toBe(true);
+});
+
+test('a looking adult holds position and uses skeletal idle before walking away', async () => {
+    const rig = { root: new THREE.Group(), update: jest.fn<AnimatedPedestrian['update']>(), dispose: jest.fn() };
+    const { at, render } = sceneFor('look', async () => rig);
+    let t = 1;
+    while (!at(t).stopped || at(t).attention < .99) t += .25;
+    const [before] = render(t);
+    await Promise.resolve();
+    const start = before.position.clone();
+    render(t + .1);
+    expect(rig.update.mock.lastCall?.[0]).toBe('idle');
+    expect(Math.abs(rig.update.mock.lastCall?.[3] ?? 0)).toBeGreaterThan(.02);
+    expect(before.position.distanceTo(start)).toBeLessThan(.001);
+    while (at(t).speed < .8) t += .25;
+    render(t);
+    expect(rig.update.mock.lastCall?.[0]).toBe('walk');
+    expect(before.position.distanceTo(start)).toBeGreaterThan(.1);
 });

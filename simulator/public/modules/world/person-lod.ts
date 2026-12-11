@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { createPerson, poseNow, type Person } from './actors.js';
 import { material, merged, simplifiedSegment, type BodyProfile, type CivilianOutfit } from './person-model.js';
 import { PersonAccessory, positionParcel } from './person-accessories.js';
-import { shapeSkirtFrame } from './person-skirt.js';
+import { shapeSkirtFrame, wardrobeGeometryName } from './person-skirt.js';
 import type { CivilianAppearance } from './person-appearance.js';
 import { recolourCivilian, wardrobePalette } from './person-wardrobe-variation.js';
 import { STRIDES, type Stride } from './person-gait.js';
@@ -89,7 +89,7 @@ function colorsFor(outfit: CivilianOutfit, lod: SilhouetteLod, appearance: Civil
             wardrobePalette(outfit, appearance.wardrobe, appearance.skin, appearance.hair);
         const attributes = rig.segments.map(({ name }) => {
             const base = simplifiedSegment(outfit, name, lod);
-            return recolourCivilian(outfit + '_' + name, base, palette).getAttribute('color');
+            return recolourCivilian(wardrobeGeometryName(outfit, name), base, palette).getAttribute('color');
         });
         const array = new Float32Array(attributes.reduce((sum, attr) => sum + attr.count * 3, 0));
         let offset = 0;

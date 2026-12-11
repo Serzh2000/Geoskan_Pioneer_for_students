@@ -20,6 +20,11 @@ export interface JournalLine {
 
 type JournalSource = Pick<LogRecord, 'tag' | 'message' | 'tone' | 'category'>;
 
+export function isScriptDiagnostic(record: JournalSource): boolean {
+    return (record.tone === 'error' || record.tone === 'warn')
+        && (record.category === 'script' || /^\[(?:lua|python|script)(?:\s|\])/iu.test(record.tag));
+}
+
 const MCE_COMMAND_LABELS: Record<string, string> = {
     MCE_PREFLIGHT: 'PREFLIGHT',
     MCE_TAKEOFF: 'TAKEOFF',

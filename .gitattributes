@@ -2,3 +2,8 @@
 * text=auto
 # Скрипты для сервера: только LF, иначе bash на сервере падает на «pipefail»
 *.sh text eol=lf
+
+# The city bundle URL hashes the exact bytes of every asset, including its receipts.
+simulator/public/assets/models/people/city/** -text
+simulator/public/assets/models/people/LICENSE.txt -text
+simulator/public/assets/models/people/sources.json -text

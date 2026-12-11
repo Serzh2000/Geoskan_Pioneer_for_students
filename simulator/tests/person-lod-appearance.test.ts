@@ -1,12 +1,50 @@
 import { jest } from '@jest/globals';
 import * as THREE from 'three';
-import { createPerson } from '../public/modules/world/actors.js';
+import { createPerson, promoteCivilian } from '../public/modules/world/actors.js';
 import { crowdSilhouettes, prepareSilhouettes, silhouetteFrame } from '../public/modules/world/person-lod.js';
+import { bakedPersonSegment } from '../public/modules/world/person-lod-geometry.js';
+import { ell, peopleGeometry, personSize, simplifiedSegment } from '../public/modules/world/person-model.js';
 import { createCrowd, createCrowdView } from '../public/modules/world/pedestrians.js';
+import people from '../public/assets/models/props/people-ru-v2.mesh.json';
 import type { TrainingLayout } from '../public/modules/environment/training/layout.js';
 import type { WalkNet } from '../public/modules/world/walknet.js';
 
 describe('civilian distance geometry', () => {
+    it('fits the upper thigh and the leg stance through detail promotion and instanced distances', () => {
+        const outfit = 'Adult_JacketCap', segment = 'thigh_L', name = `${outfit}_${segment}` as const;
+        const [part] = people.assets[name];
+        const raw = new THREE.BufferGeometry();
+        raw.setAttribute('position', new THREE.Float32BufferAttribute(part.position, 3));
+        const box = new THREE.Box3().setFromArray(part.position);
+        const size = box.getSize(new THREE.Vector3()), center = box.getCenter(new THREE.Vector3());
+        const farPrimitive = ell(size.x / 2, size.y / 2, size.z / 2, center.x, center.y, center.z, 0, 4, 2);
+        const hipOutline = (geometry: THREE.BufferGeometry, lowest: number) => {
+            const position = geometry.getAttribute('position');
+            let side = 0, rear = 0;
+            for (let i = 0; i < position.count; i++) {
+                if (position.getZ(i) < lowest) continue;
+                side = Math.max(side, Math.abs(position.getY(i)));
+                rear = Math.max(rear, -position.getX(i));
+            }
+            return { side, rear };
+        };
+        const original = [raw, bakedPersonSegment(name, 1), bakedPersonSegment(name, 2), farPrimitive];
+        const fitted = [peopleGeometry(name), ...([1, 2, 3] as const).map(lod => simplifiedSegment(outfit, segment, lod))];
+        for (const [level, previous] of original.entries()) {
+            const lowest = level === 3 ? center.z - .001 : -.085;
+            const before = hipOutline(previous, lowest), after = hipOutline(fitted[level], lowest);
+            expect(after.side).toBeLessThan(before.side * .97);
+            expect(after.rear).toBeLessThan(before.rear * .94);
+            previous.dispose();
+        }
+        const person = createPerson('civilian', 2, { outfit, silhouetteOnly: true, scale: 1 });
+        const stance = person.legs[0].position.distanceTo(person.legs[1].position);
+        expect(stance).toBeLessThan(personSize('Adult').hipY * 2);
+        promoteCivilian(person);
+        expect(person.silhouetteOnly).toBe(false);
+        expect(person.legs[0].position.distanceTo(person.legs[1].position)).toBe(stance);
+    });
+
     it('parcel carriers share baked poses while ordinary walkers retain their own arm swing', () => {
         const make = (identity: number) => createPerson('civilian', identity,
             { outfit: 'Adult_JacketCap', silhouetteOnly: true, identity });
@@ -121,6 +159,38 @@ describe('civilian distance geometry', () => {
                 .reduce((count, obj) => count + (obj as THREE.InstancedMesh).count, 0);
             expect(pending).toBe(6 - near);
         }
+        view.dispose();
+        view.dispose();
+        view.update(1 / 60, { x: 0, y: 0 });
+        expect(view.group.children).toHaveLength(0);
+    });
+
+    it('gives animated adults a separate quota past the closest procedural residents', async () => {
+        const nodes: WalkNet['nodes'] = Array.from({ length: 16 }, (_, i) =>
+            ({ x: i * 10, y: 0, half: 1.2, component: 0, adj: [] }));
+        for (let i = 1; i < nodes.length; i++) {
+            nodes[i].adj.push({ to: i - 1, length: 10, crossing: -1 });
+            nodes[i - 1].adj.push({ to: i, length: 10, crossing: -1 });
+        }
+        const net: WalkNet = { nodes, crossings: [], pois: [], components: [150],
+            distanceTo: () => ({ distance: 0, half: 1.2, crossing: false }) };
+        const crowd = createCrowd({ seed: 4 } as TrainingLayout, { count: 24, net });
+        Object.assign(crowd, { peds: Array.from({ length: 22 }, (_, i) => {
+            const profile = i < 12 ? 'Child' : 'Adult';
+            const source = crowd.peds[0];
+            // This deliberately places the 12 ineligible residents closer than any adult.
+            return { ...source, id: i, profile, x: i / 2, y: 0, visible: true, asleep: false, pose: 'walk',
+                pace: 1.3, accessory: undefined, day: undefined, stroller: undefined };
+        }) });
+        const load = jest.fn(async () => ({ root: new THREE.Group(), update: jest.fn(), dispose: jest.fn() }));
+        const view = createCrowdView(crowd, () => 0, load);
+        view.update(1 / 60, { x: 0, y: 0 });
+        await Promise.resolve();
+        view.update(1 / 60, { x: 0, y: 0 });
+        expect(load).toHaveBeenCalledTimes(8);
+        const actors = view.group.children.filter(node => node.userData.animatedPedestrian);
+        expect(actors).toHaveLength(8);
+        expect(actors.every(actor => actor.position.x >= 6)).toBe(true);
         view.dispose();
     });
 

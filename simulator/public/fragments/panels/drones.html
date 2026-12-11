@@ -1,16 +1,16 @@
-<div id="drones-panel" class="sidebar-panel sidebar-panel--world">
-    <div class="panel-header">
-        <div class="panel-header__lead"><span class="panel-title">Рой</span></div>
+<div id="drones-panel" class="sidebar-panel sidebar-panel--tool" role="region" aria-labelledby="drones-panel-title">
+    <header class="panel-header">
+        <div class="panel-header__lead"><h2 id="drones-panel-title" class="panel-title">Рой</h2></div>
         <span id="drone-list-count" class="pk-chip pk-chip--plain" role="status">0 дронов</span>
-        <button type="button" class="panel-close-btn" onclick="closePanel()" aria-label="Закрыть рой"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6l-12 12M6 6l12 12"/></svg></button>
-    </div>
+        <button type="button" class="panel-close-btn" onclick="closePanel()" aria-label="Закрыть панель «Рой»"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6l-12 12"/><path d="M6 6l12 12"/></svg></button>
+    </header>
     <div class="panel-content panel-content--drones">
         <div class="swarm-manager">
-            <section class="swarm-roster" aria-labelledby="drone-list-title">
-                <div class="swarm-roster__bar">
-                    <h3 id="drone-list-title">Состав роя</h3>
-                    <button id="swarm-add-toggle" type="button" class="btn-secondary btn--sm" aria-expanded="false" aria-controls="swarm-add-models">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Добавить
+            <section class="pk-section pk-section--framed" aria-labelledby="drone-list-title">
+                <div class="pk-section__head">
+                    <h3 id="drone-list-title" class="pk-section__title">Состав роя</h3>
+                    <button id="swarm-add-toggle" type="button" class="btn-primary btn--sm" aria-expanded="false" aria-controls="swarm-add-models">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Добавить дрон
                     </button>
                 </div>
                 <div id="swarm-add-models" class="swarm-add-models" role="group" aria-label="Добавить дрон в рой" hidden>
@@ -20,29 +20,34 @@
                 <div id="drone-list" class="pk-list swarm-list" role="listbox" aria-label="Список дронов"></div>
                 <button id="del-drone-btn" type="button" hidden>Удалить</button>
             </section>
-            <section class="swarm-config" aria-labelledby="swarm-config-title">
-                <h3 id="swarm-config-title">Настройки дрона</h3>
-                <div class="swarm-setting">
-                    <h4 id="drone-model-title">Модель</h4>
+            <section class="pk-section pk-section--framed" aria-labelledby="swarm-config-title">
+                <div class="pk-section__head">
+                    <h3 id="swarm-config-title" class="pk-section__title">Настройки дрона</h3>
+                </div>
+                <div class="swarm-setting pk-field">
+                    <span id="drone-model-title" class="pk-field__label">Модель</span>
                     <div id="drone-model-seg" class="pk-seg" role="radiogroup" aria-labelledby="drone-model-title">
                         <button type="button" class="pk-seg__btn" role="radio" aria-checked="false" data-drone-model="pioneer-basic">Базовый</button>
                         <button type="button" class="pk-seg__btn" role="radio" aria-checked="false" data-drone-model="pioneer-mini2">Мини 2</button>
                     </div>
                 </div>
-                <div class="swarm-setting">
-                    <h4 id="drone-language-title">Язык программы</h4>
+                <div class="swarm-setting pk-field">
+                    <span id="drone-language-title" class="pk-field__label">Язык программы</span>
                     <div id="drone-language-seg" class="pk-seg" role="radiogroup" aria-labelledby="drone-language-title"></div>
                 </div>
-                <p id="swarm-running-note" class="swarm-hint" role="status" hidden>Остановите программу, чтобы изменить модель или язык.</p>
+                <p id="swarm-running-note" class="pk-section__hint" role="status" hidden>Остановите программу, чтобы изменить модель или язык.</p>
                 <details class="swarm-disclosure swarm-help">
-                    <summary>О модели и языке</summary>
-                    <div class="swarm-help__body"><p id="drone-model-hint"></p><p id="drone-language-hint"></p></div>
+                    <summary class="pk-row"><span class="pk-row__text"><span class="pk-row__name">О модели и языке</span></span></summary>
+                    <div class="swarm-help__body"><p id="drone-model-hint" class="pk-section__hint"></p><p id="drone-language-hint" class="pk-section__hint"></p></div>
                 </details>
             </section>
-            <details class="swarm-disclosure swarm-bridge">
-                <summary id="swarm-bridge-title"><span>Внешний Python</span><span id="swarm-bridge-status" class="swarm-step__state" role="status">Выключен</span></summary>
+            <details class="pk-section pk-section--framed swarm-disclosure swarm-bridge">
+                <summary id="swarm-bridge-title" class="pk-section__head">
+                    <span class="pk-section__title">Внешний Python</span>
+                    <span id="swarm-bridge-status" class="pk-chip pk-chip--plain swarm-step__state" role="status">Выключен</span>
+                </summary>
                 <div class="swarm-bridge__body">
-                    <p class="swarm-hint" id="swarm-bridge-summary"></p>
+                    <p class="pk-section__hint" id="swarm-bridge-summary"></p>
                     <ol class="swarm-steps">
                         <li class="swarm-step"><span>Запустите <code class="swarm-step__code">start.cmd</code> на компьютере. Один раз выполните <code>python tools/install_idle_bridge.py</code> в окружении с pioneer_sdk и перезапустите Python.</span></li>
                         <li class="swarm-step">
@@ -60,8 +65,8 @@
                             </div>
                             <span class="swarm-mono" id="swarm-bridge-transport"></span>
                             <details class="swarm-disclosure swarm-camera">
-                                <summary>Подключение камеры</summary>
-                                <p class="swarm-hint">Установленный мост передаёт кадры выбранного дрона через локальный сервер симулятора.</p>
+                                <summary class="pk-row"><span class="pk-row__text"><span class="pk-row__name">Подключение камеры</span></span></summary>
+                                <p class="pk-section__hint">Установленный мост передаёт кадры выбранного дрона через локальный сервер симулятора.</p>
                                 <div class="swarm-snippet">
                                     <div class="swarm-snippet__bar"><span>Python</span><button class="btn-secondary btn--sm" type="button" data-copy-target="swarm-bridge-camera-snippet">Копировать</button></div>
                                     <pre class="swarm-snippet__code"><code id="swarm-bridge-camera-snippet">camera = Camera()</code></pre>

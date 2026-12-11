@@ -6,6 +6,7 @@ const PRESETS: Record<string, { text: string; shape: string }> = {
     'preset-residential': { text: 'Осмотр домов, крышные метки и доставка груза во двор.', shape: '<path d="M8 48V18h20v30M35 48V8h22v40M65 48V24h18v24M4 50h85M14 24h8M14 32h8M41 16h10M41 25h10M41 34h10M70 31h8M70 39h8"/>' },
     'preset-geoskan-arena': { text: 'Две карты маркеров, развозка грузов и точный коридор.', shape: '<path d="M8 48V12h76v36ZM8 12l15 9h47l14-9M23 21v18h47V21M8 48l15-9M84 48l-14-9M30 35l9-9 9 9 8-6 8 6"/>' },
     'map-kudrovo': { text: 'Город по данным OpenStreetMap, масштаб 1:1.', shape: '<image href="' + new URL('../../../assets/maps/kudrovo/preview.svg', import.meta.url).href + '" width="92" height="60"/>' },
+    'map-petersburg': { text: 'Город в административных границах. Старт на Дворцовой площади.', shape: '<image href="' + new URL('../../../assets/maps/petersburg/city/overview.webp', import.meta.url).href + '" width="92" height="60"/>' },
     'training-city': { text: 'Целый город: кольцевая, проспект и эстакада, школа, больница, ТЦ, рестораны, парки и грузовой двор.', shape: '<path d="M6 50V26h10v24M20 50V10h12v40M36 50V22h10v28M50 50V14h14v36M68 50V28h12v22M4 52h86M10 14h76v6M24 20h4M24 28h4M54 22h6M54 30h6"/>' },
     'training-field': { text: 'Открытая местность со стартом, четырьмя метками ArUco, камнями, сеном и деревьями.', shape: '<rect x="8" y="8" width="76" height="44" rx="4"/><circle cx="46" cy="30" r="7"/><path d="M42 30h8M46 26v8M16 16h6v6h-6zM70 16h6v6h-6zM16 38h6v6h-6zM70 38h6v6h-6z"/>' },
     'training-forest': { text: 'Лес и посёлки с рекой: полёт по свободному коридору.', shape: '<path d="M10 46l9-18 9 18zM32 48l11-24 11 24zM58 46l9-18 9 18zM4 50h84"/>' },
@@ -109,7 +110,7 @@ export function registerSceneExperience({ elements, callbacks }: BindingOptions)
     };
     for (const button of [elements.addBtn, elements.presetBtn]) button?.addEventListener('click', () => {
         const type = button === elements.presetBtn ? elements.presetTypeEl?.value : elements.addTypeEl?.value;
-        if (type === 'map-kudrovo' || type?.startsWith('training-')) return;
+        if (type === 'map-kudrovo' || type === 'map-petersburg' || type?.startsWith('training-')) return;
         const selected = callbacks.sceneManager?.list().find(entry => entry.id === callbacks.sceneManager?.getSelectedId());
         if (selected) announce(`В сцену добавлен ${button === elements.presetBtn ? 'полигон' : 'объект'} «${getEntryTitle(selected)}».`);
     });

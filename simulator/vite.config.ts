@@ -5,6 +5,8 @@ import { defineConfig, type Plugin } from 'vite';
 import path from 'path';
 import { blocklyMediaPath } from './public/modules/editor/blockly/media-path.js';
 import { isBoardOnlyExample } from './server/example-catalog.js';
+import { cityPedestrianAssets } from './tools/city-people/vite-assets.js';
+import { petersburgTiles } from './tools/petersburg/vite-tiles.js';
 
 const htmlIncludePattern = /<!--\s*@include\s+(.+?)\s*-->/g;
 
@@ -166,13 +168,15 @@ export default defineConfig({
   // Файлы, которые попадают в сборку как есть (robots.txt, sitemap.xml, значок, картинка превью, Pyodide).
   // Папка public здесь корень приложения, поэтому свою статику держим отдельно.
   publicDir: path.resolve(__dirname, 'static'),
-  plugins: [htmlIncludesPlugin(path.resolve(__dirname, 'public')), blocklyMediaPlugin(__dirname), examplesApiPlugin(__dirname)],
+  plugins: [htmlIncludesPlugin(path.resolve(__dirname, 'public')), blocklyMediaPlugin(__dirname), examplesApiPlugin(__dirname), cityPedestrianAssets(__dirname), petersburgTiles(__dirname)],
   build: {
     outDir: '../dist/public',
     emptyOutDir: true,
     target: 'es2020',
     rollupOptions: {
       input: { simulator: path.resolve(__dirname, 'public/index.html'), kudrovo: path.resolve(__dirname, 'public/kudrovo.html'),
+        pedestrians: path.resolve(__dirname, 'public/pedestrians.html'),
+        people: path.resolve(__dirname, 'public/modules/world/people-preview.html'),
         'guest-lessons': path.resolve(__dirname, 'public/guest-lessons.js') },
       output: {
         entryFileNames: chunk => chunk.name === 'guest-lessons' ? 'guest-lessons.js' : 'assets/[name]-[hash].js',

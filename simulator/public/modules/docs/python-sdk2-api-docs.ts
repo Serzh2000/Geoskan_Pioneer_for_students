@@ -383,16 +383,16 @@ export const pythonSdk2ApiDocs: Record<string, ApiDoc> = {
         'reboot_board()'
     ]),
     'Pioneer.go_to_global_point': method([
-        'Полёт в точку по GPS на геопривязанной карте Кудрово. Перед запуском выберите Flight_com_navSystem = 0. Принятая спутниковая команда подключит учебный модуль.' + ORDER_NOTE,
+        'Полёт в точку по GPS на картах Кудрово и Санкт-Петербурга. Перед запуском выберите Flight_com_navSystem = 0. Принятая спутниковая команда подключит учебный модуль.' + ORDER_NOTE,
         'pioneer.go_to_global_point(latitude, longitude, altitude, yaw=0) -> bool',
-        'latitude, longitude — градусы. altitude — метры над уровнем моря в API SDK2. На карте Кудрово используется учебная отметка начала 0 м. yaw — градусы.',
+        'latitude, longitude — градусы. altitude — метры над уровнем моря в API SDK2. На обеих картах используется учебная отметка начала 0 м. yaw — градусы.',
         'True, если команда отправлена, иначе False',
         'pioneer.go_to_global_point(59.902201814, 30.501234518, 6, 0)',
         'go_to_global_point(latitude=${1:59.902201814}, longitude=${2:30.501234518}, altitude=${3:6}, yaw=${4:0})',
         ['gps', 'глобальная точка', 'широта', 'долгота']
     ]),
     'Pioneer.go_to_global_point_relative': method([
-        'Полёт со смещением от текущей спутниковой позиции. На карте Кудрово выберите GPS до запуска. Принятая команда подключает виртуальный модуль. В примере высота увеличивается на 6 м.' + ORDER_NOTE,
+        'Полёт со смещением от текущей спутниковой позиции. На геопривязанной карте выберите GPS до запуска. Принятая команда подключает виртуальный модуль. В примере высота увеличивается на 6 м.' + ORDER_NOTE,
         'pioneer.go_to_global_point_relative(latitude_offset, longitude_offset, altitude_offset, yaw=0) -> bool',
         'latitude_offset, longitude_offset - градусы; altitude_offset - метры; yaw - градусы',
         'True, если команда отправлена, иначе False',
@@ -409,7 +409,7 @@ export const pythonSdk2ApiDocs: Record<string, ApiDoc> = {
         ['gps', 'координаты gps']
     ]),
     'Pioneer.get_global_velocity_gps': method([
-        'Скорость по GPS: северная, восточная и направленная вверх вертикальная, м/с. Показание доступно при подключённом учебном модуле и спутниковом решении на карте Кудрово.',
+        'Скорость по GPS: северная, восточная и направленная вверх вертикальная, м/с. Показание доступно при подключённом учебном модуле и спутниковом решении на картах Кудрово и Санкт-Петербурга.',
         'pioneer.get_global_velocity_gps() -> (north, east, up)',
         'нет',
         'кортеж или None при отсутствии решения',
@@ -417,7 +417,7 @@ export const pythonSdk2ApiDocs: Record<string, ApiDoc> = {
         'get_global_velocity_gps()'
     ]),
     'Pioneer.get_satellites_count': method([
-        'Число видимых спутников GPS и ГЛОНАСС. Показание доступно при подключённом учебном модуле и спутниковом решении на карте Кудрово.',
+        'Число видимых спутников GPS и ГЛОНАСС. Показание доступно при подключённом учебном модуле и спутниковом решении на картах Кудрово и Санкт-Петербурга.',
         'pioneer.get_satellites_count() -> (gps, glonass)',
         'нет',
         'кортеж или None при отсутствии решения',
@@ -426,7 +426,7 @@ export const pythonSdk2ApiDocs: Record<string, ApiDoc> = {
         ['спутники']
     ]),
     'Pioneer.get_nav_status_gps': method([
-        'Качество GPS-навигации: NavStatus.NO_DATA, CANNOT, LOW или OK. Показание доступно при подключённом учебном модуле и спутниковом решении на карте Кудрово.',
+        'Качество GPS-навигации: NavStatus.NO_DATA, CANNOT, LOW или OK. Показание доступно при подключённом учебном модуле и спутниковом решении на картах Кудрово и Санкт-Петербурга.',
         'pioneer.get_nav_status_gps() -> NavStatus',
         'нет',
         'NavStatus или None при отсутствии решения',

@@ -81,6 +81,7 @@ export function createPerson(role: Role, seed = 0, options: {
     const s = options.scale ?? (outfit ? 1 + (o.stature - 1) * .6 : o.stature);
     const g = outfit ? 1 : o.girth;
     const size = personSize(profile, s, g);
+    if (outfit) size.hipY *= .92;
     const stride = options.stride ?? (profile === 'Child' ? 'child' : profile === 'Elder' ? 'elder' :
         profile === 'Schoolkid' ? 'school' : profile === 'Teen' ? 'teen' : 'adult');
     const root = new THREE.Group(), body = new THREE.Group(), upper = group(0, 0, size.hipZ);
@@ -293,19 +294,22 @@ function fill(mode: PoseMode, J: Float64Array, c: Ctx) {
 }
 
 /** The stance ankle moves backwards by exactly one step each half-cycle. */
-function civilianLegs(person: Person, j: Float64Array, weight: number, clearance: number): number {
-    const { size, stride, strideLength: length } = person;
+function civilianLegs(person: Person, j: Float64Array, weight: number, clearance: number, length: number, runBlend: number): number {
+    const { size, stride } = person;
     const cycle = ((person.phase / Math.PI + .5) % 2 + 2) % 2;
     const interval = cycle % 1;
-    const skipping = stride === 'skip', jogging = stride === 'jog' && person.mode === 'run';
-    const flight = jogging ? JOG_FLIGHT : 0;
+    const skipping = stride === 'skip' && runBlend === 0;
+    const flight = JOG_FLIGHT * runBlend;
     const exchange = Math.min(interval, 1 - interval);
     // Jogging has a short airborne exchange between left and right support.
-    const lift = exchange < flight ? .042 * person.scale * (1 - (exchange / flight) ** 2) :
+    const lift = exchange < flight ? .042 * person.scale * runBlend * (1 - (exchange / flight) ** 2) :
         skipping && interval > .80 ? .037 * person.scale * Math.sin(Math.PI * (interval - .80) / .20) : 0;
     person.flight = lift > .001 && weight > .9;
     const reach = size.thigh + size.shin;
-    const down = stanceDepth(size, stride, length, interval, person.scale, jogging);
+    const walkingDepth = stanceDepth(size, stride, length, interval, person.scale);
+    const down = runBlend > 0
+        ? lerp(walkingDepth, stanceDepth(size, stride, length, interval, person.scale, true), runBlend)
+        : walkingDepth;
     for (let i = 0; i < 2; i++) {
         const t = (cycle + i) % 2, grounded = t >= flight && t <= 1 - flight;
         const swingTime = 1 + 2 * flight, u = (t + 1 + flight) % 2 / swingTime;
@@ -359,7 +363,7 @@ export function poseNow(person: Person, mode: PoseMode, dt: number, speed = 1, s
     const A = lerp(gw.A, gr.A, r) * q;
     const ctx = CTX;
     ctx.stride = person.outfit ? person.stride : undefined;
-    ctx.ik = !!person.outfit && (mode === 'walk' || (mode === 'run' && person.stride === 'jog')) && m.w[mode] > .98;
+    ctx.ik = !!person.outfit && (mode === 'walk' || mode === 'run') && m.w[mode] > .98;
     ctx.t = m.clock; ctx.p = person.phase; ctx.gA = gA; ctx.r = r; ctx.A = A; ctx.K = lerp(gw.K, gr.K, r); ctx.S = lerp(gw.S, gr.S, r) * q;
     ctx.Eb = lerp(gw.Eb, gr.Eb, r); ctx.Ea = lerp(gw.Ea, gr.Ea, r); ctx.lean = lerp(gw.lean, gr.lean, r);
     ctx.twist = .2 + .1 * r;
@@ -370,8 +374,6 @@ export function poseNow(person: Person, mode: PoseMode, dt: number, speed = 1, s
         if (person.stride === 'elder') ctx.Eb += .10;
     }
     let clearance = (person.stride === 'skip' ? .14 : .10) * person.scale, footAngle = 0;
-    const jogging = person.outfit && person.stride === 'jog' && mode === 'run';
-    if (jogging) { clearance = .235 * (size.thigh + size.shin); footAngle = .53; }
     if (person.outfit && 'clearance' in stride && m.w.walk > 0) {
         const pace = clamp(vs / stride.speed, .60, 1.35), rad = Math.PI / 180;
         clearance = (size.thigh + size.shin) * stride.clearance * (.80 + .20 * pace);
@@ -386,8 +388,12 @@ export function poseNow(person: Person, mode: PoseMode, dt: number, speed = 1, s
             ctx.Ea *= .65 + .35 * pace;
         }
     }
+    const runBlend = person.outfit ? m.w.run * smooth(.7, 1.4, vs) : 0;
+    const civilianLength = lerp(person.strideLength, stepLength(size, 'jog', person.scale), runBlend);
+    clearance = lerp(clearance, .235 * (size.thigh + size.shin), runBlend);
+    footAngle = lerp(footAngle, .53, runBlend);
     if (locomotion) {
-        const length = person.outfit && (mode !== 'run' || person.stride === 'jog') ? person.strideLength : Math.max(.2, stanceTravel(size, A));
+        const length = person.outfit ? civilianLength : Math.max(.2, stanceTravel(size, A));
         person.phase += Math.PI * distance / length;
     } else if (mode === 'fight' || mode === 'work') person.phase += step * (mode === 'fight' ? 9 : 6) * speed;
     if (person.phase > 1e4) person.phase -= Math.floor(person.phase / TAU) * TAU;
@@ -420,9 +426,9 @@ export function poseNow(person: Person, mode: PoseMode, dt: number, speed = 1, s
         J[side > 0 ? S0 : S1] -= .085 * ease;
         if (profile === 'Child') J[LEAN] -= .025 * ease;
     }
-    const walkWeight = person.outfit ? (m.w.walk + (person.stride === 'jog' ? m.w.run : 0)) * gA : 0;
+    const walkWeight = person.outfit ? (m.w.walk + m.w.run) * gA : 0;
     person.flight = false;
-    const rise = walkWeight > .001 ? civilianLegs(person, J, walkWeight, clearance) : 0;
+    const rise = walkWeight > .001 ? civilianLegs(person, J, walkWeight, clearance, civilianLength, runBlend) : 0;
     if (person.stride === 'bags') {
         J[S0] *= .25;
         J[E0] *= .25;
@@ -450,7 +456,7 @@ export function poseNow(person: Person, mode: PoseMode, dt: number, speed = 1, s
     let low = Infinity;
     for (let i = 0; i < 2; i++) {
         const leg = i === 0 ? right : left;
-        const pitch = person.outfit ? (footAngle ? swingFootPitch(person.phase, i, footAngle * walkWeight, jogging ? JOG_FLIGHT : 0) : 0)
+        const pitch = person.outfit ? (footAngle ? swingFootPitch(person.phase, i, footAngle * walkWeight, JOG_FLIGHT * runBlend) : 0)
             : smooth(0, .06 * person.scale, leg.ankleZ - zmin) * toePitch(J[i === 0 ? F0 : F1]);
         person.ankles[i].rotation.set(0, pitch - leg.sum, 0);
         low = Math.min(low, size.hipZ + footLow(size, leg, pitch));

@@ -5,7 +5,7 @@ import { setCommonMeta } from '../obstacles/utils.js';
 import {addHorizon} from './horizon.js';
 import {addShopfronts} from './shopfronts.js';
 import {parkingFences} from './parking-fences.js';
-import {streetProps} from './street-props.js';
+import {streetProps, type PilotStopApproach} from './street-props.js';
 import { addGround } from './surfaces.js';
 import { facadeMaterial } from './facade-atlas.js';
 import { addEntrances } from './facades.js';
@@ -20,9 +20,9 @@ import { pedestrianNetwork } from './footpaths.js';
 import { IndexedLandscape } from './tiles.js';
 import { START, MAP_TYPE, resolveHeights, type Plan } from './plan.js';
 
-const local = ([x, y]: XY): XY => [x - START[0], y - START[1]];
-const shift = (p: Rings) => p.map((r) => r.map(local));
-export function relativePlan(p: Plan): Plan {
+export function relativePlan(p: Plan, start = START): Plan {
+    const local = ([x, y]: XY): XY => [x - start[0], y - start[1]];
+    const shift = (rings: Rings) => rings.map(ring => ring.map(local));
     return {
         ...p,
         extent: shift(p.extent),
@@ -39,7 +39,8 @@ export function relativePlan(p: Plan): Plan {
             ...b,
             rings: shift(b.rings),
             base: b.base && shift(b.base),
-            sections: b.sections?.map((s) => ({ ...s, rings: shift(s.rings) }))
+            sections: b.sections?.map((s) => ({ ...s, rings: shift(s.rings) })),
+            supports: b.supports?.map((s) => ({ ...s, rings: shift(s.rings) }))
         })),
         parts: p.parts.map((b) => ({ ...b, rings: shift(b.rings) })),
         zones: p.zones.map((z) => ({ ...z, rings: shift(z.rings) })),
@@ -95,11 +96,34 @@ function bridgeDecks(root: IndexedLandscape, plan: Plan, grid: SpatialGrid<Solid
     deck.finish(root, new THREE.MeshLambertMaterial({ vertexColors: true }), true);
 }
 
-export function createKudrovo(source: Plan) {
-    const plan = relativePlan(source),
+function installCityTraffic(root: IndexedLandscape, plan: Plan, grid: SpatialGrid<Solid>) {
+    const { households, pavements } = pedestrianNetwork(plan, grid);
+    root.userData.pedestrianPaths = { park: households.filter(w => w.park).length, total: households.length,
+        pavements: pavements.length, metres: Math.round(pavements.reduce((sum, p) => sum + p.length, 0)) };
+    const walkers = createStreetPedestrians(root, households, undefined, pavements);
+    const traffic = createStreetTraffic(root, plan.roads);
+    root.stepStreetActors = (time, dt, dronePositions) => {
+        walkers.advance(time);
+        traffic.step(dt, dronePositions);
+    };
+    root.streetSolidsNear = (time, x, y, range, output) => {
+        walkers.solidsNear(time, x, y, range, output);
+        traffic.solidsNear(x, y, range, output);
+    };
+    root.updateStreetWalkers = (time, eye, tier) => {
+        walkers.render(time, eye, tier);
+        traffic.render(eye, tier);
+    };
+}
+
+type CityOptions = {start?: XY; label?: string; type?: string; teachingMarkers?: boolean;
+    streetActors?: (root: IndexedLandscape, plan: Plan) => void; activeSignal?: XY; seatApproach?: XY[]; activeStop?: PilotStopApproach};
+
+export function createIndexedCity(source: Plan, { start = START, label = 'Кудрово', type = MAP_TYPE, teachingMarkers = true, streetActors, activeSignal, seatApproach, activeStop }: CityOptions = {}) {
+    const plan = relativePlan(source, start),
         bounds = extent(plan.extent);
-    const root = setCommonMeta(new IndexedLandscape(), 'Кудрово', {
-        presetName: MAP_TYPE,
+    const root = setCommonMeta(new IndexedLandscape(), label, {
+        presetName: type,
         mapVersion: plan.snapshot,
         worldBounds: bounds,
         collidableRadius: Math.max(...bounds.map(Math.abs)) * 1.5
@@ -127,6 +151,17 @@ export function createKudrovo(source: Plan) {
                 bottom: Math.min(part.minHeight ?? 0, top - 0.1),
                 roofShape: part.roofShape,
                 roofHeight: part.roofHeight
+            });
+        }
+        for (const support of house.supports ?? []) {
+            result.push({
+                ...house,
+                ...support,
+                parentId: house.id,
+                levels: null,
+                bounds: extent(support.rings),
+                roofShape: undefined,
+                roofHeight: undefined
             });
         }
         return result;
@@ -167,7 +202,7 @@ export function createKudrovo(source: Plan) {
         }
     }
     solidMaps.set(root, grid);
-    addGround(root, plan, bounds);
+    addGround(root, plan, bounds, type === MAP_TYPE);
     root.userData.horizonCalls=addHorizon(root,plan.horizon,bounds);
     const partTops = houses.map((house) => {
         const known = (house.sections ?? [])
@@ -179,7 +214,7 @@ export function createKudrovo(source: Plan) {
         };
     });
     const styles = plan.facadeStyles ?? [];
-    shells(root, sections, facadeMaterial(styles), partTops, styles, grid);
+    shells(root, sections, facadeMaterial(styles, type === MAP_TYPE), partTops, styles, grid);
     root.userData.sectionCount = sections.length;
     root.userData.housingEntrances = addEntrances(root, houses, plan.shops ?? [], sections, grid,
         new Set(styles.filter(style => style.family === 'home').map(style => style.id)));
@@ -192,33 +227,18 @@ export function createKudrovo(source: Plan) {
             return style ? [[b.id, style] as const] : [];
         })
     );
-    root.userData.streetFurniture=streetProps(root,plan,grid);
+    root.userData.streetFurniture=streetProps(root,plan,grid,activeSignal,seatApproach,activeStop);
     root.userData.fences=parkingFences(root,plan,grid);
     addShopfronts(root,plan.shops??[]);
-    addLandmarks(root, landmarkStyles, plan.snapshot);
+    if (type === MAP_TYPE) addLandmarks(root, landmarkStyles, plan.snapshot);
     bridgeDecks(root, plan, grid);
-    const { households, pavements } = pedestrianNetwork(plan, grid);
-    root.userData.pedestrianPaths = { park: households.filter(w => w.park).length, total: households.length,
-        pavements: pavements.length, metres: Math.round(pavements.reduce((sum, p) => sum + p.length, 0)) };
-    const walkers = createStreetPedestrians(root, households, undefined, pavements);
-    const traffic = createStreetTraffic(root, plan.roads);
-    root.stepStreetActors = (time, dt, dronePositions) => {
-        walkers.advance(time);
-        traffic.step(dt, dronePositions);
-    };
-    root.streetSolidsNear = (time, x, y, range, output) => {
-        walkers.solidsNear(time, x, y, range, output);
-        traffic.solidsNear(x, y, range, output);
-    };
-    root.updateStreetWalkers = (time, eye, tier) => {
-        walkers.render(time, eye, tier);
-        traffic.render(eye, tier);
-    };
+    if (streetActors) streetActors(root, plan);
+    else installCityTraffic(root, plan, grid);
     const pad = createStyledLandingPad('S', '#2563eb');
     pad.position.z = 0.025;
     pad.userData.draggable = false;
     root.addSurface(pad, [-2, -2, 2, 2]);
-    const checkpoints = [0, 1, 2, 3].map((i) => ({
+    const checkpoints = (teachingMarkers ? [0, 1, 2, 3] : []).map((i) => ({
         x: 0,
         y: 8 + (i * 34) / 3,
         z: 3,
@@ -238,3 +258,5 @@ export function createKudrovo(source: Plan) {
     }, {});
     return root;
 }
+
+export const createKudrovo = createIndexedCity;

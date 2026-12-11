@@ -4,8 +4,8 @@ import kit from '../../assets/models/props/people-ru-v2.mesh.json';
 import { bakedPersonSegment } from './person-lod-geometry.js';
 import { closeFace } from './person-close-face.js';
 import { closeClothing } from './person-close-clothes.js';
-import { civilianBodyForm } from './person-body-form.js';
-import { attachSkirt } from './person-skirt.js';
+import { civilianBodyForm, fitCivilianHips } from './person-body-form.js';
+import { attachSkirt, wardrobeGeometryName } from './person-skirt.js';
 import type { CivilianAppearance, CivilianSex } from './person-appearance.js';
 import { recolourCivilian, wardrobePalette } from './person-wardrobe-variation.js';
 import type { Season } from './atmosphere-model.js';
@@ -110,8 +110,9 @@ function dressedGeometry(name: string, look: CivilianAppearance) {
         }
     } else {
         const palette=wardrobePalette(outfit,look.wardrobe,look.skin,look.hair);
-        const neutral=peopleGeometry(name);
-        geometry=recolourCivilian(name,neutral,palette);
+        const sourceName = wardrobeGeometryName(outfit, name.slice(outfit.length + 1));
+        const neutral = peopleGeometry(sourceName);
+        geometry = recolourCivilian(sourceName, neutral, palette);
         geometry.morphAttributes=neutral.morphAttributes;
         geometry.morphTargetsRelative=neutral.morphTargetsRelative;
     }
@@ -121,9 +122,19 @@ function dressedGeometry(name: string, look: CivilianAppearance) {
 }
 
 export function peopleGeometry(name: string, appearance?: CivilianAppearance): THREE.BufferGeometry {
-    if (appearance && Object.hasOwn(kit.meta.outfits,name.split('_',2).join('_'))) return dressedGeometry(name,appearance);
+    const identityOutfit = name.split('_', 2).join('_');
+    if (appearance && Object.hasOwn(kit.meta.outfits, identityOutfit)) return dressedGeometry(name,appearance);
     let geometry = geometryCache.get(name);
     if (!geometry) {
+        const garmentName = wardrobeGeometryName(identityOutfit, name.slice(identityOutfit.length + 1));
+        if (garmentName !== name && Object.hasOwn(kit.meta.outfits, identityOutfit)) {
+            const source = peopleGeometry(garmentName);
+            geometry = recolourCivilian(garmentName, source, wardrobePalette(identityOutfit, 0));
+            geometry.morphAttributes = source.morphAttributes;
+            geometry.morphTargetsRelative = source.morphTargetsRelative;
+            geometryCache.set(name, geometry);
+            return geometry;
+        }
         const [part] = assets[name];
         geometry = sourceGeometry(name);
         const original = geometry;
@@ -131,7 +142,7 @@ export function peopleGeometry(name: string, appearance?: CivilianAppearance): T
         if (name.endsWith('_head') && Object.hasOwn(kit.meta.outfits, outfit)) {
             geometry = closeFace(outfit, original, part.zone);
         } else {
-            const shaped = civilianBodyForm(name, original);
+            const shaped = fitCivilianHips(name, civilianBodyForm(name, original));
             geometry = closeClothing(name, shaped);
             if (shaped !== original && shaped !== geometry) shaped.dispose();
             if (name.endsWith('_torso')) attachSkirt(name.slice(0,-6), geometry);
@@ -145,10 +156,10 @@ export function peopleGeometry(name: string, appearance?: CivilianAppearance): T
 
 const simplifiedCache = new Map<string, THREE.BufferGeometry>();
 export function simplifiedSegment(outfit: CivilianOutfit, segment: string, level: 1 | 2 | 3): THREE.BufferGeometry {
-    const name = outfit + '_' + segment, key = name + ':' + level;
+    const name = wardrobeGeometryName(outfit, segment), key = name + ':' + level;
     let geometry = simplifiedCache.get(key);
     if (!geometry && level !== 3) {
-        geometry = bakedPersonSegment(name, level);
+        geometry = fitCivilianHips(name, bakedPersonSegment(name, level));
         simplifiedCache.set(key, geometry);
     }
     if (!geometry) {
@@ -167,8 +178,10 @@ export function simplifiedSegment(outfit: CivilianOutfit, segment: string, level
         if (segment.startsWith('foot')) {
             geometry = box(size.x, size.y, size.z * .72, center.x, center.y, bounds.min.z + size.z * .36, color);
         } else {
-            geometry = ell(size.x * .5, size.y * .5, size.z * .5, center.x, center.y, center.z, color, 4, 2);
+            const bands = segment === 'torso' ? 3 : 2;
+            geometry = ell(size.x * .5, size.y * .5, size.z * .5, center.x, center.y, center.z, color, 4, bands);
         }
+        fitCivilianHips(name, geometry, true);
         simplifiedCache.set(key, geometry);
     }
     return geometry;

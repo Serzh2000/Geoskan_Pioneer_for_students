@@ -82,6 +82,7 @@
     box-shadow: 0 6px 20px #0002;
 }
 .viewport-run-controls[hidden] { display: none; }
+.viewport-run-controls__label { display: none; }
 
 .viewport-run-controls .viewport-run-controls__btn {
     display: grid;

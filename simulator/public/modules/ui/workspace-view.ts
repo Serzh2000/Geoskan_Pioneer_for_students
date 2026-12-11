@@ -13,18 +13,22 @@ export function initWorkspaceView(): void {
     ) as HTMLElement[];
     const mediaQuery = window.matchMedia(MOBILE_WORKSPACE_QUERY);
     const runControls = document.querySelector<HTMLElement>('.viewport-run-controls');
+    const runControlsHome = runControls?.parentElement;
+    const editorRunSlot = document.getElementById('editor-run-controls-slot');
     const split = document.getElementById('editor-split-toggle') as HTMLButtonElement | null;
     let splitView = false;
     try { splitView = localStorage.getItem('geoskan_editor_expanded_v1') === '0'; } catch { /* Use the full editor. */ }
     let currentPage: WorkspacePage = 'scene';
+    let resizeFrame = 0;
 
     const isEditorOpen = () => !!document.getElementById('editor-panel')?.classList.contains('active');
     const hasOpenPanel = () => !!document.querySelector('.sidebar-panel.active');
 
     const refreshViewports = () => {
-        window.requestAnimationFrame(() => {
+        if (resizeFrame) return;
+        resizeFrame = window.requestAnimationFrame(() => {
+            resizeFrame = 0;
             window.dispatchEvent(new Event('resize'));
-            window.setTimeout(() => window.dispatchEvent(new Event('resize')), 120);
         });
     };
 
@@ -54,7 +58,11 @@ export function initWorkspaceView(): void {
         const activePanelId = panelsHost.querySelector('.sidebar-panel.active')?.id;
         if (activePanelId) container.dataset.activePanel = activePanelId;
         else delete container.dataset.activePanel;
-        if (runControls) runControls.hidden = isMobile && activePanelId === 'account-panel';
+        if (runControls) {
+            const destination = activePanelId === 'editor-panel' ? editorRunSlot : runControlsHome;
+            if (destination && runControls.parentElement !== destination) destination.append(runControls);
+            runControls.hidden = isMobile && activePanelId === 'account-panel';
+        }
 
         pagePanels.forEach((panel) => {
             const isActive = panel.dataset.mobileWorkspacePanel === page;

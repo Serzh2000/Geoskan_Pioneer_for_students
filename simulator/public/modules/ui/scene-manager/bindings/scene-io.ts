@@ -1,4 +1,5 @@
-import { prepareKudrovo, beginMapSelection } from '../../../environment/kudrovo/loader.js';
+import { isFixedCityMap } from '../../../environment/city-maps.js';
+import { prepareCityMap, beginMapSelection } from '../../../environment/kudrovo/loader.js';
 import { log } from '../../../shared/logging/logger.js';
 import { sceneFileName } from '../../../shared/funny-names.js';
 import { sceneEmptyNotice, sceneLoadFailedNotice, sceneLoadedNotice, sceneSavedNotice } from '../../../shared/notice-messages/catalog.js';
@@ -52,8 +53,8 @@ export function registerSceneIoBindings({ callbacks, render }: BindingOptions) {
             try {
                 const raw = String(loadEvent.target?.result || '');
                 const data = parseSceneImport(raw);
-                const map = data.objects.find(o => o.sceneType === 'map-kudrovo');
-                if (map) await prepareKudrovo(map.mapVersion);
+                const map = data.objects.find(o => isFixedCityMap(o.sceneType));
+                if (map && isFixedCityMap(map.sceneType)) await prepareCityMap(map.sceneType, map.mapVersion);
                 if (selection.aborted) return;
                 const { added, failed } = open ? replaceSceneObjects(callbacks, data) : applySceneImport(callbacks, data);
                 render();

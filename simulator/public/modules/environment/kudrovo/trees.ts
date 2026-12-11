@@ -12,7 +12,7 @@ function noise(x:number,y:number,salt:number){
     n=Math.imul(n^(n>>>16),2246822507);return ((n^(n>>>13))>>>0)/4294967296;
 }
 
-export function addTrees(root:IndexedLandscape,plan:Plan,grid:SpatialGrid<Solid>){
+export function addTrees(root:IndexedLandscape,plan:Pick<Plan,'roads'|'streets'|'water'|'zones'|'trees'|'treeRows'>,grid:SpatialGrid<Solid>){
     const byTile=new Map<string,{x:number;y:number;trees:Tree[]}>();
     const centres=new SpatialGrid<XY>(12), excludes=new SpatialGrid<Rings>(64);
     const roads=new SpatialGrid<Plan['roads'][number]>(48);

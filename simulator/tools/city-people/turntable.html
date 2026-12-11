@@ -1,0 +1,470 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<title>Контрольный лист городских пешеходов</title>
+<script type="importmap">
+{"imports":{"three":"/three/build/three.module.js","three/addons/":"/three/examples/jsm/"}}
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { measureBody } from '/body-metrics.js';
+
+const views = [
+    { title: 'Спереди', angle: 0 },
+    { title: 'Сбоку', angle: Math.PI / 2 },
+    { title: 'Сзади', angle: Math.PI },
+    { title: 'Лицо', angle: .36, portrait: true }
+];
+const years = new Intl.PluralRules('ru');
+const meters = new Intl.NumberFormat('ru', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+function background(context, x, y, width, height, color, radius = 0) {
+    context.fillStyle = color;
+    context.beginPath();
+    context.roundRect(x, y, width, height, radius);
+    context.fill();
+}
+
+function stage() {
+    const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.NeutralToneMapping;
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0xdce4eb);
+    scene.add(new THREE.HemisphereLight(0xf5f9ff, 0x828b97, 2.2));
+    for (const [x, y, z, intensity] of [[3, 6, 8, 2.4], [-5, 2, 3, 2.4], [0, 5, -4, 1.5]]) {
+        const light = new THREE.DirectionalLight(0xffffff, intensity);
+        light.position.set(x, y, z);
+        scene.add(light);
+    }
+    const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+    return { renderer, scene, loader };
+}
+
+function pose(model, animations, file) {
+    const idle = THREE.AnimationClip.findByName(animations, 'Idle');
+    if (!idle) throw new Error(`Missing Idle animation for ${file}`);
+    const mixer = new THREE.AnimationMixer(model);
+    mixer.clipAction(idle).play();
+    mixer.setTime(.25);
+    model.updateWorldMatrix(true, true);
+    model.traverse(node => {
+        if (node.isSkinnedMesh) {
+            node.frustumCulled = false;
+            node.skeleton.update();
+        }
+    });
+    const box = new THREE.Box3().setFromObject(model, true);
+    const size = box.getSize(new THREE.Vector3());
+    const head = model.getObjectByName('Head');
+    if (!head || ![size.x, size.y, size.z].every(value => Number.isFinite(value) && value > 0)) {
+        throw new Error(`Invalid character bounds or head bone for ${file}`);
+    }
+    return { box, size, head };
+}
+
+function age(value) {
+    const unit = { one: 'год', few: 'года', many: 'лет', other: 'года' }[years.select(value)];
+    return `${value} ${unit}`;
+}
+
+function canvas(width, height) {
+    const surface = document.createElement('canvas');
+    surface.width = width;
+    surface.height = height;
+    return { surface, context: surface.getContext('2d') };
+}
+
+function textOn(context, font) {
+    context.textBaseline = 'top';
+    return (value, x, y, size, color, weight = '400', maxWidth) => {
+        context.font = `${weight} ${size}px ${font}, system-ui, sans-serif`;
+        context.fillStyle = color;
+        context.fillText(value, x, y, maxWidth);
+    };
+}
+
+window.renderTurntable = async ({ cards, font }) => {
+    const { renderer, scene, loader } = stage();
+    renderer.setSize(350, 430);
+    const camera = new THREE.PerspectiveCamera(29, 350 / 430, .1, 200);
+    const { surface: sheet, context } = canvas(2160, 1100);
+    const text = textOn(context, font);
+    background(context, 0, 0, sheet.width, sheet.height, '#f3f6f8');
+    text('Городские пешеходы', 40, 27, 41, '#172734', '700');
+    text('Шесть персонажей · Вид спереди, сбоку и сзади · Лица крупным планом', 41, 79, 21, '#536573');
+    try {
+        for (const [index, card] of cards.entries()) {
+            const { scene: model, animations } = await loader.loadAsync(`/models/${card.file}`);
+            scene.add(model);
+            try {
+                const { box, size, head } = pose(model, animations, card.file);
+                const height = size.y;
+                const center = box.getCenter(new THREE.Vector3());
+                const x = 30 + index % 3 * 707;
+                const y = 124 + Math.floor(index / 3) * 477;
+                background(context, x, y, 685, 459, '#ffffff', 15);
+                text(card.title, x + 18, y + 19, 28, '#172734', '700');
+                text(`${age(card.age)} · ${meters.format(card.height)} м`, x + 18, y + 57, 21, '#536573');
+                for (const [column, view] of views.entries()) {
+                    const target = view.portrait ? head.getWorldPosition(new THREE.Vector3())
+                        .add(new THREE.Vector3(0, .088, .022)) : center;
+                    const distance = view.portrait ? .94 : height * 2.43;
+                    camera.position.set(target.x + Math.sin(view.angle) * distance,
+                        target.y + (view.portrait ? .038 : .12), target.z + Math.cos(view.angle) * distance);
+                    camera.lookAt(target);
+                    renderer.render(scene, camera);
+                    const tileX = x + 15 + column * 165;
+                    if (view.portrait) {
+                        context.drawImage(renderer.domElement, 38, 54, 274, 328, tileX, y + 153, 158, 189);
+                    } else {
+                        context.drawImage(renderer.domElement, 62, 14, 226, 402, tileX, y + 107, 158, 281);
+                    }
+                    text(view.title, tileX + 6, y + 420, 21, '#334859');
+                }
+            } finally {
+                scene.remove(model);
+            }
+        }
+        return sheet.toDataURL('image/png').split(',')[1];
+    } finally {
+        renderer.dispose();
+    }
+};
+
+const portraitAngle = .3;
+const cityViews = [
+    { title: 'Спереди', angle: 0 },
+    { title: 'Слева', angle: Math.PI / 2 },
+    { title: 'Сзади', angle: Math.PI },
+    { title: 'Справа', angle: -Math.PI / 2 },
+    { title: 'Портрет', angle: portraitAngle, portrait: true }
+];
+const tile = { width: 176, height: 302, gap: 8 };
+const cityCard = { width: 950, height: 440 };
+const ink = '#172734';
+const muted = '#536573';
+const paper = '#f3f6f8';
+const genders = { female: 'Ж', male: 'М' };
+const groups = { child: 'ребёнок', teen: 'подросток', adult: 'взрослый возраст', elder: 'пожилой возраст' };
+const builds = {
+    slim: 'худощавое', medium: 'среднее', full: 'полное',
+    athletic: 'атлетическое', stocky: 'коренастое'
+};
+
+function asPng(surface) {
+    return surface.toDataURL('image/png').split(',')[1];
+}
+
+function cityCardTitle(context, text, x, y, card) {
+    background(context, x, y, cityCard.width, cityCard.height, '#fff', 15);
+    text(`${card.id} · ${age(card.age)} · ${meters.format(card.height)} м`, x + 19, y + 14, 26, ink, '700');
+    text(card.wardrobe, x + 19, y + 49, 21, muted, '400', cityCard.width - 38);
+    const description = [genders[card.sex], groups[card.ageGroup], builds[card.build]].filter(Boolean).join(' · ');
+    context.textAlign = 'right';
+    text(description, x + cityCard.width - 20, y + 20, 18, muted);
+    context.textAlign = 'left';
+}
+
+function framePortrait(model, { head, size }) {
+    // Include the posed hair and headwear even when they are part of the body mesh.
+    const toCamera = new THREE.Matrix4().makeRotationY(-portraitAngle);
+    const bounds = new THREE.Box3();
+    const point = new THREE.Vector3();
+    model.traverse(node => {
+        if (!node.isSkinnedMesh) return;
+        const joint = node.skeleton.bones.indexOf(head);
+        if (joint < 0) return;
+        const { skinIndex, skinWeight } = node.geometry.attributes;
+        for (let index = 0; index < skinIndex.count; index++) {
+            let headWeight = 0;
+            for (let component = 0; component < skinIndex.itemSize; component++) {
+                if (skinIndex.getComponent(index, component) === joint) {
+                    headWeight += skinWeight.getComponent(index, component);
+                }
+            }
+            if (headWeight < .5) continue;
+            node.getVertexPosition(index, point).applyMatrix4(node.matrixWorld).applyMatrix4(toCamera);
+            bounds.expandByPoint(point);
+        }
+    });
+    if (bounds.isEmpty()) {
+        return { target: head.getWorldPosition(point), extent: Math.max(.44, size.y * .30) };
+    }
+    const headSize = bounds.getSize(point);
+    const lower = Math.min(.038 * size.y, headSize.y * .25);
+    const extent = Math.max(.38, headSize.y + 2 * lower + .045, headSize.x * 1.14 * tile.height / tile.width);
+    const target = bounds.getCenter(new THREE.Vector3()).applyMatrix4(toCamera.invert());
+    target.y -= lower;
+    return { target, extent };
+}
+
+function drawCityView(renderer, scene, camera, figure, view, contactExtent) {
+    const aspect = tile.width / tile.height;
+    const { box, size, portrait } = figure;
+    const target = view.portrait
+        ? portrait.target : box.getCenter(new THREE.Vector3());
+    const extent = view.portrait
+        ? portrait.extent : contactExtent ?? Math.max(size.y * 1.12, Math.max(size.x, size.z) * 1.13 / aspect);
+    if (contactExtent) target.y = box.min.y + contactExtent / 2 - .09;
+    camera.left = -extent * aspect / 2;
+    camera.right = extent * aspect / 2;
+    camera.top = extent / 2;
+    camera.bottom = -extent / 2;
+    camera.updateProjectionMatrix();
+    camera.position.copy(target).add(new THREE.Vector3(
+        Math.sin(view.angle) * 6, view.portrait ? .16 : .10, Math.cos(view.angle) * 6
+    ));
+    camera.lookAt(target);
+    renderer.render(scene, camera);
+    if (renderer.getContext().isContextLost()) throw new Error('WebGL context lost during capture');
+}
+
+function drawCityTile(context, text, image, title, x, y, column) {
+    const tileX = x + 19 + column * (tile.width + tile.gap);
+    context.drawImage(image, tileX, y + 82, tile.width, tile.height);
+    text(title, tileX, y + 399, 19, ink, '600');
+}
+
+function characterResources(model, textures) {
+    const geometries = new Set();
+    const skeletons = new Set();
+    const materials = new Set();
+    const maps = new Set(textures.filter(Boolean));
+    let meshes = 0;
+    model.traverse(node => {
+        if (!node.isMesh) return;
+        meshes++;
+        geometries.add(node.geometry);
+        if (node.isSkinnedMesh) skeletons.add(node.skeleton);
+        for (const material of Array.isArray(node.material) ? node.material : [node.material]) {
+            materials.add(material);
+            for (const value of Object.values(material)) {
+                if (value?.isTexture) maps.add(value);
+            }
+        }
+    });
+    return {
+        meshes,
+        materials: materials.size,
+        release() {
+            const images = new Set();
+            for (const map of maps) {
+                images.add(map.image);
+                map.dispose();
+            }
+            for (const image of images) image?.close?.();
+            for (const material of materials) material.dispose();
+            for (const geometry of geometries) geometry.dispose();
+            for (const skeleton of skeletons) skeleton.dispose();
+        }
+    };
+}
+
+window.captureBodyStudy = async ({ cards, exampleIds, contactExtent }) => {
+    const { renderer, scene, loader } = stage();
+    const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, .1, 50);
+    const angles = [0, 2, 3].map(index => cityViews[index]);
+    renderer.setSize(tile.width, tile.height);
+    try {
+        const result = [];
+        for (const card of cards) {
+            const { scene: model, animations, parser } = await loader.loadAsync(`/models/${card.file}`);
+            const resources = characterResources(model, await parser.getDependencies('texture'));
+            try {
+                const measures = measureBody(model, card.height);
+                const shots = [];
+                if (exampleIds.includes(card.id)) {
+                    scene.add(model);
+                    const figure = pose(model, animations, card.file);
+                    await renderer.compileAsync(scene, camera);
+                    for (const view of angles) {
+                        drawCityView(renderer, scene, camera, figure, view, contactExtent);
+                        shots.push(asPng(renderer.domElement));
+                    }
+                }
+                result.push({ id: card.id, measures, shots });
+            } finally {
+                scene.remove(model);
+                resources.release();
+            }
+        }
+        return result;
+    } finally {
+        renderer.dispose();
+        renderer.forceContextLoss();
+    }
+};
+
+window.renderBodyStudy = async ({ rows, font }) => {
+    await document.fonts.ready;
+    const gutter = 244;
+    const origin = 30;
+    const top = 162;
+    const stride = tile.width + tile.gap;
+    const rowHeight = tile.height + 12;
+    const { surface, context } = canvas(2 * origin + gutter + 6 * stride + 10, top + rows.length * rowHeight + 26);
+    const text = textOn(context, font);
+    background(context, 0, 0, surface.width, surface.height, paper);
+    text('Телосложения городских пешеходов', origin, 24, 37, ink, '700');
+    text('Те же модели и одежда · Единый масштаб в метрах · Поза Idle, 0,25 с', origin, 74, 20, muted);
+    const groupX = [origin + gutter, origin + gutter + 3 * stride + 10];
+    const groupColor = ['#596877', '#386467'];
+    for (const [group, label] of ['До', 'После'].entries()) {
+        background(context, groupX[group], 108, 3 * stride - tile.gap, 25, groupColor[group], 5);
+        text(label, groupX[group] + 10, 109, 18, '#fff', '700');
+        for (const [column, angle] of ['Спереди', 'Сзади', 'Сбоку'].entries()) {
+            text(angle, groupX[group] + stride * column + 9, 140, 16, muted, '600');
+        }
+    }
+    const cm = value => (100 * value).toLocaleString('ru', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+    for (const [index, row] of rows.entries()) {
+        const y = top + rowHeight * index;
+        if (index > 0 && rows[index - 1].card.sex !== row.card.sex) background(context, origin, y - 7, surface.width - 2 * origin, 3, '#a4b1be');
+        background(context, origin, y, gutter - 12, tile.height, '#fff', 9);
+        text(`${row.card.id} · ${row.card.sex === 'female' ? 'Женщина' : 'Мужчина'}`, origin + 14, y + 19, 21, ink, '700');
+        text(builds[row.card.build], origin + 14, y + 49, 19, muted);
+        text(`${age(row.card.age)} · ${meters.format(row.card.height)} м`, origin + 14, y + 79, 17, muted);
+        text('Ширина среза, см', origin + 14, y + 122, 16, muted, '600');
+        const bands = [['Таз', 'pelvis'], ['Бедро', 'perLeg'], ['Талия', 'waist'], ['Плечи', 'shoulders']];
+        for (const [line, [name, band]] of bands.entries()) {
+            const before = row.before.measures[band].width, after = row.after.measures[band].width;
+            text(`${name}  ${cm(before)} → ${cm(after)}`, origin + 14, y + 150 + line * 28, 16, ink);
+        }
+        for (const [group, study] of [row.before, row.after].entries()) {
+            for (const [column, shot] of study.shots.entries()) {
+                const photo = new Image();
+                photo.src = `data:image/png;base64,${shot}`;
+                await photo.decode();
+                context.drawImage(photo, groupX[group] + stride * column, y);
+            }
+        }
+    }
+    return asPng(surface);
+};
+
+window.renderCitySheet = async ({ cards, font, isProbe, contactExtent, exampleIds, caption }) => {
+    await document.fonts.ready;
+    const columns = Math.min(3, cards.length);
+    const rows = Math.ceil(cards.length / columns);
+    const width = 64 + columns * cityCard.width + (columns - 1) * 20;
+    const height = 138 + rows * cityCard.height + (rows - 1) * 20;
+    const { surface, context } = canvas(width, height);
+    const text = textOn(context, font);
+    background(context, 0, 0, width, height, paper);
+    text(isProbe ? 'Пробные городские модели' : 'Городские пешеходы', 32, 23, 38, ink, '700', width - 64);
+    text(`Quaternius · ${caption}`, 33, 75, 21, muted);
+
+    const { renderer, scene, loader } = stage();
+    const gl = renderer.getContext();
+    const rendererInfo = gl.getExtension('WEBGL_debug_renderer_info');
+    const rendererName = gl.getParameter(rendererInfo ? rendererInfo.UNMASKED_RENDERER_WEBGL : gl.RENDERER);
+    const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, .1, 30);
+    const result = { renderer: rendererName, thumbnails: [], examples: [], characters: [] };
+    let onContextLost;
+    const lostContext = new Promise((_, reject) => {
+        onContextLost = () => reject(new Error('WebGL context lost during capture'));
+        renderer.domElement.addEventListener('webglcontextlost', onContextLost, { once: true });
+    });
+    const draw = async () => {
+        for (const [index, card] of cards.entries()) {
+            const gltf = await loader.loadAsync(`/models/${card.file}`);
+            const { scene: model, animations, parser } = gltf;
+            const textures = await parser.getDependencies('texture');
+            const resources = characterResources(model, textures);
+            scene.add(model);
+            try {
+                if (!resources.meshes || !resources.materials || !textures.length
+                    || textures.some(texture => !texture?.image?.width || !texture.image.height)) {
+                    throw new Error(`Missing mesh, material or decoded texture for ${card.file}`);
+                }
+                const figure = pose(model, animations, card.file);
+                figure.portrait = framePortrait(model, figure);
+                const x = 32 + index % columns * (cityCard.width + 20);
+                const y = 110 + Math.floor(index / columns) * (cityCard.height + 20);
+                cityCardTitle(context, text, x, y, card);
+
+                const large = exampleIds.includes(card.id);
+                const scale = large ? 2 : 1;
+                renderer.setSize(tile.width * scale, tile.height * scale, false);
+                await renderer.compileAsync(scene, camera);
+
+                const example = large ? canvas((cityCard.width + 24) * 2, (cityCard.height + 70) * 2) : null;
+                let exampleText;
+                if (example) {
+                    example.context.scale(2, 2);
+                    exampleText = textOn(example.context, font);
+                    background(example.context, 0, 0, example.surface.width / 2, example.surface.height / 2, paper);
+                    exampleText(isProbe ? 'Quaternius · Пробная модель' : 'Quaternius · Городские пешеходы',
+                        16, 12, 22, muted, '600');
+                    cityCardTitle(example.context, exampleText, 12, 53, card);
+                }
+                for (const [column, view] of cityViews.entries()) {
+                    drawCityView(renderer, scene, camera, figure, view);
+                    drawCityTile(context, text, renderer.domElement, view.title, x, y, column);
+                    if (example) {
+                        drawCityTile(example.context, exampleText, renderer.domElement, view.title, 12, 53, column);
+                    }
+                }
+                drawCityView(renderer, scene, camera, figure, cityViews[0], contactExtent);
+                const thumbnail = canvas(116, 199);
+                thumbnail.context.drawImage(renderer.domElement, 0, 0, 116, 199);
+                result.thumbnails.push(asPng(thumbnail.surface));
+                if (example) result.examples.push({ id: card.id, image: asPng(example.surface) });
+                result.characters.push({
+                    id: card.id, sex: card.sex, age: card.age, ageGroup: card.ageGroup,
+                    height: card.height, posedHeight: Number(figure.size.y.toFixed(3)),
+                    build: card.build, wardrobe: card.wardrobe,
+                    wardrobeStyle: card.wardrobeStyle, views: cityViews.length,
+                    meshes: resources.meshes, materials: resources.materials, textures: textures.length
+                });
+            } finally {
+                scene.remove(model);
+                resources.release();
+            }
+        }
+        result.sheet = asPng(surface);
+        return result;
+    };
+    try {
+        return await Promise.race([draw(), lostContext]);
+    } finally {
+        renderer.domElement.removeEventListener('webglcontextlost', onContextLost);
+        renderer.dispose();
+        renderer.forceContextLoss();
+    }
+};
+
+window.renderCityContactSheet = async ({ cards, thumbnails, font, isProbe }) => {
+    await document.fonts.ready;
+    const columns = Math.min(12, cards.length);
+    const rows = Math.ceil(cards.length / columns);
+    const width = 32 + columns * 180;
+    const height = 122 + rows * 252;
+    const { surface, context } = canvas(width, height);
+    const text = textOn(context, font);
+    background(context, 0, 0, width, height, paper);
+    text(isProbe ? 'Пробные городские модели' : 'Городские пешеходы', 26, 23, 38, ink, '700', width - 52);
+    text(`Quaternius · ${cards.length} моделей · Общий масштаб`, 27, 74, 21, muted);
+    const images = await Promise.all(thumbnails.map(async data => {
+        const image = new Image();
+        image.src = `data:image/png;base64,${data}`;
+        await image.decode();
+        return image;
+    }));
+    for (const [index, card] of cards.entries()) {
+        const x = 21 + index % columns * 180;
+        const y = 112 + Math.floor(index / columns) * 252;
+        background(context, x, y, 170, 241, '#fff', 10);
+        context.drawImage(images[index], x + 27, y + 7);
+        text(card.id, x + 10, y + 213, 19, ink, '700');
+        context.textAlign = 'right';
+        text(age(card.age), x + 160, y + 214, 18, muted);
+        context.textAlign = 'left';
+    }
+    return asPng(surface);
+};
+</script>
+</html>

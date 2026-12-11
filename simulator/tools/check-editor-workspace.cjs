@@ -7,17 +7,22 @@ const { chromium } = require('playwright-core');
 async function layout(page, label) {
     const bounds = await page.locator('#editor-panel').evaluate(panel => {
         const header = panel.querySelector('.panel-header--editor');
-        const context = panel.querySelector('.editor-context');
+        const footer = panel.querySelector('.editor-footer');
         const select = panel.querySelector('#script-language-select');
         const css = getComputedStyle(select);
+        const target = panel.querySelector('.editor-target').getBoundingClientRect();
+        const actions = panel.querySelector('.editor-header-actions').getBoundingClientRect();
+        const controlsOverlap = target.right > actions.left && target.left < actions.right
+            && target.bottom > actions.top && target.top < actions.bottom;
         const measure = document.createElement('canvas').getContext('2d');
         measure.font = css.fontWeight + ' ' + css.fontSize + ' ' + css.fontFamily;
         const text = measure.measureText('Python · SDK2').width;
-        return { panel: panel.clientWidth, overflow: [header, context].some(row => row.scrollWidth > row.clientWidth + 1),
+        return { panel: panel.clientWidth, controlsOverlap, overflow: [header, footer].some(row => row.scrollWidth > row.clientWidth + 1),
             fits: css.appearance === 'none' && select.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight) >= text + 4,
             height: panel.querySelector('#editor').clientHeight };
     });
     assert.equal(bounds.overflow, false, label + ': toolbar scrolls horizontally');
+    assert.equal(bounds.controlsOverlap, false, label + ': runtime controls overlap the reference or view controls');
     assert.equal(bounds.fits, true, label + ': SDK label is clipped');
     assert.ok(bounds.height > 160, label + ': code viewport is collapsed');
     if (process.env.EDITOR_SCREENSHOTS) {
@@ -72,6 +77,22 @@ async function layout(page, label) {
         assert.notEqual(await panel.locator('#editor-document-name').innerText(), 'unsupported.lua');
         await mini.press('Home');
         await page.waitForFunction(() => document.querySelector('[data-editor-drone-model="pioneer-basic"]').getAttribute('aria-checked') === 'true');
+        assert.equal(await panel.locator('#editor-file-error').textContent(), '', 'The previous model file error stayed visible');
+        await language.selectOption('blockly');
+        await panel.locator('.blocklyToolbox').waitFor();
+        await file.click();
+        const menuButtons = panel.locator('.editor-file-menu__actions button:visible');
+        assert.ok(await menuButtons.evaluateAll(buttons => buttons.every(button => {
+            const bounds = button.getBoundingClientRect();
+            return button.contains(document.elementFromPoint(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2));
+        })), 'Blockly covers actions in the file menu');
+        await layout(page, 'split-blockly-file-menu');
+        const openFile = panel.getByRole('button', { name: 'Открыть файл с компьютера' });
+        const fileChooser = page.waitForEvent('filechooser');
+        await openFile.click({ timeout: 5000 });
+        await fileChooser;
+        await file.press('Escape');
+        assert.ok(await openFile.isHidden(), 'The file menu stayed open after Escape');
         await language.selectOption('lua');
         await fileInput.setInputFiles({ name: 'sensor.py', mimeType: 'text/plain', buffer: Buffer.from('from pioneer_sdk2 import Pioneer') });
         await page.waitForFunction(() => document.getElementById('editor-document-name').textContent === 'sensor.py');
@@ -92,6 +113,17 @@ async function layout(page, label) {
         await page.setViewportSize({ width: 390, height: 844 });
         await page.waitForFunction(() => document.getElementById('editor-split-toggle').hidden);
         await layout(page, 'mobile-light');
+        const editorSize = () => panel.locator('#editor').evaluate(element => [element.clientWidth, element.clientHeight]);
+        const beforeNotice = await editorSize();
+        await page.evaluate(() => window.showSimulationNotice({
+            title: 'Сообщение с длинным заголовком для проверки узкой панели редактора',
+            message: 'Редактор сохраняет высоту при появлении сообщения.',
+            level: 'warn'
+        }));
+        await panel.locator('#editor-notice-preview').waitFor();
+        assert.deepEqual(await editorSize(), beforeNotice, 'A notice moves the mobile code viewport');
+        await page.locator('#theme-toggle').click();
+        await layout(page, 'mobile-dark');
         console.log('Editor passed at 1579×1013, split width and 390×844, both themes.');
     } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

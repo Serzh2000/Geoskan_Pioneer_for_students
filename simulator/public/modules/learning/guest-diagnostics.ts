@@ -143,12 +143,12 @@ export function recordSimulatorAction(name: 'program_run' | 'program_stop' | 'ex
     const fields: Fields = {};
     if (mapped && tracks.includes(mapped)) fields.track = mapped;
     if (name === 'program_run' && fields.track) lastRunTrack = fields.track;
-    // Код уходит, только если изменился с прошлого запуска; сервер хранит его лишь у гостей и с ограничением объёма.
-    if (name === 'program_run' && code?.trim() && code !== lastProgramCode) { lastProgramCode = code; fields.code = code.slice(0, MAX_CODE); }
+    const guestCode = name === 'program_run' && visit && !visit.owner && code?.trim() && code !== lastProgramCode ? code : undefined;
+    if (guestCode) fields.code = guestCode.slice(0, MAX_CODE);
     // Only the library sends example_open. The server checks its own catalogue before storing a path.
     if (name === 'example_open' && fields.track && example && example.length <= 240
         && /^(?:@tutorial\/)?[\p{L}\d_-][\p{L}\d_ ./-]*\.(lua|py|json|xml)$/iu.test(example) && !example.includes('..')) fields.detail = example;
-    enqueue(name, fields);
+    if (enqueue(name, fields) && guestCode) lastProgramCode = guestCode;
 }
 
 /** Report preparation time only if the run actually started in the same visit. */
@@ -289,8 +289,10 @@ function startVisit(owner: string | null, page?: Page, linked?: Visit) {
     const path = window.location.pathname;
     // Arbitrary paths can contain personal slugs or invite tokens.
     const entryPath = continuation?.entryPath ?? page?.entryPath ?? (/^\/(?:index\.html|simulator\/?|demo=(?:admin|teacher|student))?$/.test(path) ? path : '/');
+    // Переносим очередь действий в именной визит без текста программ.
+    const events = linked?.events.map(({ code: _code, ...event }) => event) ?? [];
     const v: Visit = { sid, proof: continuation?.proof ?? newVisitId(crypto), owner, revision: accountRevision(), page,
-        entryPath, sourceHost: continuation?.sourceHost ?? sourceHost, events: linked?.events ?? [], seq: continuation?.seq ?? 0,
+        entryPath, sourceHost: continuation?.sourceHost ?? sourceHost, events, seq: continuation?.seq ?? 0,
         activeMs: continuation?.activeMs ?? 0, activeSince: null, lastActivity: window.performance.now(),
         suspended: false, focused: document.hasFocus(),
         requests: 0, debounce: 0, timer: 0, abort: new window.AbortController() };

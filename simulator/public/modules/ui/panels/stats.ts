@@ -20,7 +20,7 @@ const stateBatBar = document.getElementById('state-bat-bar') as HTMLElement | nu
 const stateTime = document.getElementById('state-time') as HTMLElement | null;
 const stateMode = document.getElementById('state-mode') as HTMLElement | null;
 const hudStatMode = document.getElementById('hud-stat-mode') as HTMLElement | null;
-// #run-state-chip lives in the editor header, which can be mounted after this module is evaluated.
+// The editor's run controls can be mounted after this module is evaluated.
 let runStateChip: HTMLElement | null = null;
 function getRunStateChip(): HTMLElement | null {
     if (!runStateChip || !runStateChip.isConnected) runStateChip = document.getElementById('run-state-chip');
@@ -59,7 +59,7 @@ let lastStopButtonDisabled: boolean | null = null;
 const lastLedStyles = Array.from({ length: 29 }, () => '');
 let lastStatsUpdateAt = 0;
 
-// Состояние автопилота - один словарь для чипа телеметрии (#state-status), чипа в шапке
+// Состояние автопилота - один словарь для чипа телеметрии (#state-status), чипа запуска
 // редактора (#run-state-chip) и строки «Автопилот». Тон задаёт класс чипа (panel-kit.css),
 // поэтому тему разбирает CSS, а не JS.
 export type AutopilotTone = 'plain' | 'accent' | 'success' | 'warning' | 'danger';

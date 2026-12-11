@@ -1,0 +1,335 @@
+{
+  "people": [
+    {
+      "name": "UBC_Female_01",
+      "sex": "female",
+      "age": 8,
+      "ageGroup": "child",
+      "height": 1.3,
+      "build": "medium",
+      "wardrobe": "Свитшот и свободные джинсы",
+      "tiers": {
+        "hero": {
+          "triangles": 12820,
+          "bytes": 1205464,
+          "sha256": "a43ab42c3ab85d97c24f3f6093bfb9297d4a118cd78f0c941051d572d4678755"
+        },
+        "mid": {
+          "triangles": 896,
+          "bytes": 197656,
+          "sha256": "7ea3327af991c2d890532a3cfa958f821d9bafd90b3c3c1688ee849180a9d640"
+        },
+        "far": {
+          "triangles": 219,
+          "bytes": 69088,
+          "sha256": "dafa3fa4e04f8a03d62a5e22ef3b88fd105d46008040979858d23dacecd0e9ff"
+        }
+      }
+    },
+    {
+      "name": "UBC_Female_02",
+      "sex": "female",
+      "age": 30,
+      "ageGroup": "adult",
+      "height": 1.64,
+      "build": "full",
+      "wardrobe": "Короткая куртка и чиносы",
+      "tiers": {
+        "hero": {
+          "triangles": 12819,
+          "bytes": 1198536,
+          "sha256": "8121b7d4b83ed1860f30c04abca5e6c52a40be5f2bc29521499f140f75dc33e9"
+        },
+        "mid": {
+          "triangles": 896,
+          "bytes": 183044,
+          "sha256": "eea9ff8e0cd17811452ac4abe294a24bdd758d2d1cb8f6ed5a84d6740a9837ae"
+        },
+        "far": {
+          "triangles": 223,
+          "bytes": 63512,
+          "sha256": "4afb8ce3024daad495ff62988cacdbc9df822806c3998cbe806538cd57e2b4c9"
+        }
+      }
+    },
+    {
+      "name": "UBC_Female_03",
+      "sex": "female",
+      "age": 72,
+      "ageGroup": "elder",
+      "height": 1.57,
+      "build": "medium",
+      "wardrobe": "Длинное пальто и брюки",
+      "tiers": {
+        "hero": {
+          "triangles": 12820,
+          "bytes": 1127896,
+          "sha256": "9bd70cffcfa59c9a35c9b6258225870a16d6c01ec1891f111e5535d4dc698ed3"
+        },
+        "mid": {
+          "triangles": 896,
+          "bytes": 154332,
+          "sha256": "959f82df2502fdeff11b524837d6423a2a1c047068fb989136b5b08bc8a4a9a7"
+        },
+        "far": {
+          "triangles": 218,
+          "bytes": 53640,
+          "sha256": "92f6713d4c7d6bc66eaed8e8c513a0ea11c1e81d5f3af820c71a64a9c8bc95fa"
+        }
+      }
+    },
+    {
+      "name": "UBC_Male_01",
+      "sex": "male",
+      "age": 15,
+      "ageGroup": "teen",
+      "height": 1.67,
+      "build": "slim",
+      "wardrobe": "Футболка и прямые джинсы",
+      "tiers": {
+        "hero": {
+          "triangles": 12820,
+          "bytes": 1091392,
+          "sha256": "e66bf1ff500b770cd37c960cfc999440fb9da547b8ebba92a277f86755944b4a"
+        },
+        "mid": {
+          "triangles": 895,
+          "bytes": 148896,
+          "sha256": "2cff9dec41eb50fb4611cab2980f8528beec4dbb686c93c9e032f2aaafe19272"
+        },
+        "far": {
+          "triangles": 231,
+          "bytes": 55840,
+          "sha256": "a80a9daa2e1e1f8c55e3637a0f0328808b8c1ed3a49ae8072e2191321396f14d"
+        }
+      }
+    },
+    {
+      "name": "UBC_Male_02",
+      "sex": "male",
+      "age": 25,
+      "ageGroup": "adult",
+      "height": 1.85,
+      "build": "athletic",
+      "wardrobe": "Спортивный комплект",
+      "tiers": {
+        "hero": {
+          "triangles": 12819,
+          "bytes": 1114188,
+          "sha256": "8e859dbe6f6dad557889c46f8c1da2d53bd73e37c5b0a59b93e4c627a0d552b7"
+        },
+        "mid": {
+          "triangles": 898,
+          "bytes": 152356,
+          "sha256": "0d7494a5edb46d73c5348a0cac9b15cf383e450925e41738d4fd15e0a09852c7"
+        },
+        "far": {
+          "triangles": 235,
+          "bytes": 54876,
+          "sha256": "dc6e6037a079d44ebdd80f743cb06f3852b1fd0bfebd1d81eeb70d0f382792e1"
+        }
+      }
+    },
+    {
+      "name": "UBC_Male_03",
+      "sex": "male",
+      "age": 52,
+      "ageGroup": "adult",
+      "height": 1.72,
+      "build": "stocky",
+      "wardrobe": "Рубашка и брюки карго",
+      "tiers": {
+        "hero": {
+          "triangles": 12819,
+          "bytes": 1099564,
+          "sha256": "4f6f560620f450104c88daee92a04ac2e53dc82bb9d3c2429bed78aef0ffccf3"
+        },
+        "mid": {
+          "triangles": 895,
+          "bytes": 148904,
+          "sha256": "d472edeffd8787f3da0e046f36c8f92f51ad5ef8b1f9134e634e536bc37de4fb"
+        },
+        "far": {
+          "triangles": 230,
+          "bytes": 55016,
+          "sha256": "0b45690ce91560a24248ceb3d3775b194ce60b933f10509d155c059c9e779fdd"
+        }
+      }
+    }
+  ],
+  "totalBytes": 8174200,
+  "covered": 6,
+  "possible": 40,
+  "missing": [
+    [
+      "female",
+      "adult",
+      "athletic"
+    ],
+    [
+      "female",
+      "adult",
+      "medium"
+    ],
+    [
+      "female",
+      "adult",
+      "slim"
+    ],
+    [
+      "female",
+      "adult",
+      "stocky"
+    ],
+    [
+      "female",
+      "child",
+      "athletic"
+    ],
+    [
+      "female",
+      "child",
+      "full"
+    ],
+    [
+      "female",
+      "child",
+      "slim"
+    ],
+    [
+      "female",
+      "child",
+      "stocky"
+    ],
+    [
+      "female",
+      "elder",
+      "athletic"
+    ],
+    [
+      "female",
+      "elder",
+      "full"
+    ],
+    [
+      "female",
+      "elder",
+      "slim"
+    ],
+    [
+      "female",
+      "elder",
+      "stocky"
+    ],
+    [
+      "female",
+      "teen",
+      "athletic"
+    ],
+    [
+      "female",
+      "teen",
+      "full"
+    ],
+    [
+      "female",
+      "teen",
+      "medium"
+    ],
+    [
+      "female",
+      "teen",
+      "slim"
+    ],
+    [
+      "female",
+      "teen",
+      "stocky"
+    ],
+    [
+      "male",
+      "adult",
+      "full"
+    ],
+    [
+      "male",
+      "adult",
+      "medium"
+    ],
+    [
+      "male",
+      "adult",
+      "slim"
+    ],
+    [
+      "male",
+      "child",
+      "athletic"
+    ],
+    [
+      "male",
+      "child",
+      "full"
+    ],
+    [
+      "male",
+      "child",
+      "medium"
+    ],
+    [
+      "male",
+      "child",
+      "slim"
+    ],
+    [
+      "male",
+      "child",
+      "stocky"
+    ],
+    [
+      "male",
+      "elder",
+      "athletic"
+    ],
+    [
+      "male",
+      "elder",
+      "full"
+    ],
+    [
+      "male",
+      "elder",
+      "medium"
+    ],
+    [
+      "male",
+      "elder",
+      "slim"
+    ],
+    [
+      "male",
+      "elder",
+      "stocky"
+    ],
+    [
+      "male",
+      "teen",
+      "athletic"
+    ],
+    [
+      "male",
+      "teen",
+      "full"
+    ],
+    [
+      "male",
+      "teen",
+      "medium"
+    ],
+    [
+      "male",
+      "teen",
+      "stocky"
+    ]
+  ]
+}

@@ -16,6 +16,7 @@ export function trimRoadSurfaces(plan) {
     for (const b of plan.buildings) {
         add(b.base ?? b.rings, b);
         for (const s of b.sections ?? []) add(s.rings, sections.get(s.part));
+        for (const s of b.supports ?? []) add(s.rings, { kind: b.kind, minHeight: s.bottom });
     }
     for (const r of plan.roads) {
         if (r.path || r.bridge || r.layer || r.covered) continue;

@@ -1,13 +1,37 @@
 <!doctype html>
-<html lang="ru"><head><meta charset="utf-8"><title>Люди: просмотр моделей</title>
-<style>html,body{margin:0;background:#9fb4c4;overflow:hidden}canvas{display:block}#hud{position:fixed;left:8px;top:8px;font:12px monospace;color:#012;background:#fff8;padding:4px}</style></head>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Пешеходы · Просмотр моделей</title>
+<link rel="icon" href="data:,">
+<style>
+html,body{margin:0;background:#9fb4c4;overflow:hidden}canvas{display:block}#hud{position:fixed;left:8px;top:8px;font:12px monospace;color:#012;background:#fff8;padding:4px}
+#inspector{position:fixed;z-index:1;bottom:12px;left:50%;transform:translateX(-50%);box-sizing:border-box;max-width:calc(100% - 20px);width:max-content;display:flex;flex-wrap:wrap;align-items:end;gap:10px;padding:10px 14px;background:#172028f2;color:white;border-radius:10px;font:13px system-ui,sans-serif}
+#inspector a{color:#def1ff;padding:8px 4px}#hud{z-index:1}
+#inspector[hidden]{display:none}#inspector label{display:grid;gap:3px;color:#c6d3dc}#inspector select,#inspector button{font:inherit;min-height:32px;color:white;background:#30404e;border:1px solid #607382;border-radius:4px;padding:3px 7px}#inspector :focus-visible{outline:2px solid #fee699;outline-offset:2px}
+#city-people-gallery{position:fixed;bottom:12px;left:50%;transform:translateX(-50%);box-sizing:border-box;width:max-content;max-width:calc(100% - 20px);border-radius:12px;padding:10px 13px;background:#172028f2;color:white;font:13px system-ui,sans-serif;display:grid;gap:8px}
+.city-gallery__filters,.city-gallery__pagination{display:flex;flex-wrap:wrap;gap:7px 12px;align-items:end}
+#city-people-gallery label{display:grid;gap:3px;color:#c6d3dc}
+#city-people-gallery select,#city-people-gallery button{font:inherit;min-height:32px;color:white;background:#30404e;border:1px solid #607382;border-radius:4px;padding:3px 7px}
+#city-people-gallery a{color:#def1ff;align-self:center}
+#city-people-gallery :focus-visible{outline:2px solid #fee699;outline-offset:2px}
+#city-people-gallery button:disabled{opacity:.45}.city-gallery__result{color:#d0deea}
+</style></head>
 <body><div id="hud"></div>
+<div id="inspector" hidden role="group" aria-label="Просмотр пешеходов">
+    <label>Персонаж<select id="person-choice"><option value="all">Все персонажи</option></select></label>
+    <label>План<select id="framing"><option value="full">В полный рост</option><option value="face">Лица</option></select></label>
+    <label>Движение<select id="motion-choice"><option value="mixed">Разные движения</option><option value="idle">Стоять</option><option value="walk">Идти</option><option value="run">Бежать</option><option value="sit">Сидеть</option><option value="wait">Ждать</option><option value="talk">Разговаривать</option><option value="phone">Говорить по телефону</option></select></label>
+    <button type="button" id="playback">Пауза</button>
+    <a href="?animated">Полный каталог</a>
+    <a href="?crowd=200&amp;map=kudrovo">Кудрово · 200 человек</a>
+</div>
 <script type="module">
 // Отладочная страница: все роли x позы, камера задаётся из консоли/скриншотов. Не часть приложения.
 import * as THREE from 'three';
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { createPerson, poseNow, placePerson, giveSack, giveCuffs } from './actors.ts';
 import { PersonAccessory } from './person-accessories.ts';
 import { STRIDES } from './person-gait.ts';
+import { loadAnimatedPedestrian, pedestrianCastHeight } from './animated-pedestrian.ts';
+import { civilianAppearance } from './person-appearance.ts';
 
 const ROLES = ['civilian', 'firefighter', 'police', 'worker', 'thief', 'fighter'];
 const POSES = ['idle', 'walk', 'run', 'work', 'fight', 'handsUp', 'cuffed', 'sit', 'carry', 'crouch'];
@@ -26,6 +50,7 @@ ground.receiveShadow = true; scene.add(ground);
 const people = [];
 const group = new THREE.Group(); scene.add(group);
 function build(opts = {}) {
+    for (const entry of people) entry.animated?.dispose();
     group.clear(); people.length = 0;
     const roles = opts.roles || ROLES, poses = opts.poses || POSES, gap = opts.gap || 1.6;
     roles.forEach((role, r) => poses.forEach((pose, c) => {
@@ -39,11 +64,35 @@ function build(opts = {}) {
     }));
     return people.length;
 }
+async function showAnimated() {
+    build({ roles: ['civilian'], poses: ['idle', 'walk', 'run', 'idle', 'walk', 'run'], profile: 'Adult', gap: 1.35, heading: -Math.PI / 3 });
+    await Promise.all(people.map(async (entry, i) => {
+        const sex = i < 3 ? 'female' : 'male', variant = i % 3;
+        const profile = ['Schoolkid', 'Adult', 'Elder', 'Teen', 'Adult', 'Adult'][i];
+        const ordinal = [0, 1, 2, 0, 2, 3][i];
+        entry.height = pedestrianCastHeight(sex, variant);
+        entry.person.root.scale.setScalar(1);
+        const animated = await loadAnimatedPedestrian(sex, entry.height, variant, civilianAppearance(profile, sex, ordinal));
+        if (!people.includes(entry)) { animated.dispose(); return; }
+        entry.animated = animated;
+        entry.person.root.add(animated.root);
+        entry.person.body.visible = false;
+    }));
+    for (const entry of people) entry.animated.update(entry.pose, { idle: 0, walk: 1.35, run: 2.7 }[entry.pose], .1);
+    if (!scene.getObjectByName('Portrait fill')) {
+        const fill = new THREE.DirectionalLight(0xf4f7ff, 1.4);
+        fill.name = 'Portrait fill';
+        fill.position.set(5, -8, 5);
+        scene.add(fill);
+    }
+    cam([3.4, -9.2, 2.6], [3.4, 0, .9], 31);
+}
 function step(seconds, dt = 1 / 60) {
     const V = { walk: 1.4, run: 3.6, carry: 1.2 };
     for (let t = 0; t < seconds; t += dt) people.forEach(e => {
         const v = window.NOMOVE ? 0 : e.pose === 'walk' ? STRIDES[e.person.stride].speed : (V[e.pose] || 0), r = e.person.root;
         if (v) { e.x = (e.x ?? r.position.x) + v * dt; placePerson(e.person, e.x, r.position.y, 0, 0); }
+        if (e.animated) { e.animated.update(e.pose, v, dt); return; }
         poseNow(e.person, e.pose, dt, 1, e.pose === 'sit' ? .489 : undefined);
         e.accessory?.update(e.person, () => 0, undefined, e.pose === 'sit', 0, v > 0);
     });
@@ -58,8 +107,72 @@ function bench(frames = 120) {
     renderer.getContext().finish();
     return (performance.now() - t0) / frames;
 }
-window.P = { THREE, scene, camera, renderer, build, step, cam, bench, people, group, createPerson, poseNow, placePerson, ROLES, POSES };
-build(); step(1.3);
-cam([8, -20, 12], [8, -4, 1], 45);
-document.getElementById('hud').textContent = renderer.info.render.calls + ' draw calls, ' + people.length + ' people';
+window.P = { THREE, scene, camera, renderer, build, showAnimated, step, cam, bench, people, group, createPerson, poseNow, placePerson, ROLES, POSES };
+async function startPreview() {
+if (new URLSearchParams(location.search).has('crowd')) {
+    const { startCrowdPreview } = await import('./people-crowd-preview.ts');
+    await startCrowdPreview(renderer, scene, camera);
+} else if (new URLSearchParams(location.search).has('animated')) {
+    ground.material.color.set(0xb7bdc3);
+    const { startCityPeopleGallery } = await import('./city-people-gallery.ts');
+    await startCityPeopleGallery(renderer, scene, camera);
+} else if (new URLSearchParams(location.search).has('pilot')) {
+    document.getElementById('hud').textContent = 'Загружаем модели пешеходов…';
+    scene.background.set(0xd7e2ea);
+    ground.material.color.set(0xb7bdc3);
+    const fill = new THREE.DirectionalLight(0xfff6ed, 2.3);
+    fill.position.set(4, -7, 4);
+    scene.add(fill);
+    await showAnimated();
+    document.getElementById('hud').hidden = true;
+    const orbit = new OrbitControls(camera, renderer.domElement);
+    orbit.maxPolarAngle = Math.PI * .495;
+    orbit.minDistance = .4;
+    orbit.maxDistance = 35;
+    const choice = document.querySelector('#person-choice');
+    const motion = document.querySelector('#motion-choice');
+    const framing = document.querySelector('#framing');
+    const playback = document.querySelector('#playback');
+    const original = people.map(entry => entry.pose);
+    const labels = ['Школьница', 'Молодая женщина', 'Пожилая женщина', 'Подросток', 'Спортсмен', 'Рабочий'];
+    for (let i = 0; i < people.length; i++) choice.add(new Option(labels[i], String(i)));
+    function frame() {
+        if (framing.value === 'face' && choice.value === 'all') choice.value = '0';
+        const selected = choice.value === 'all' ? undefined : people[Number(choice.value)];
+        const width = people.at(-1).person.root.position.x - people[0].person.root.position.x;
+        const center = selected ? selected.person.root.position.x : people[0].person.root.position.x + width / 2;
+        const portrait = framing.value === 'face';
+        const distance = portrait ? .91 : selected ? 4.2 : Math.max(8.6, (width + 1.5) / (2 * camera.aspect * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))));
+        const z = portrait ? selected.height - .17 : .85;
+        orbit.target.set(center, 0, z);
+        camera.position.set(center + distance * .13, -distance, z + (portrait ? .02 : selected ? .3 : 1.3));
+        orbit.update();
+    }
+    choice.onchange = () => { if (choice.value === 'all') framing.value = 'full'; frame(); };
+    framing.onchange = frame;
+    motion.onchange = () => people.forEach((entry, i) => { entry.pose = motion.value === 'mixed' ? original[i] : motion.value; });
+    let playing = true;
+    playback.onclick = () => { playing = !playing; playback.textContent = playing ? 'Пауза' : 'Продолжить'; };
+    addEventListener('resize', () => {
+        renderer.setSize(innerWidth, innerHeight);
+        camera.aspect = innerWidth / innerHeight;
+        camera.updateProjectionMatrix();
+        frame();
+    });
+    document.querySelector('#inspector').hidden = false;
+    frame();
+    let previous = performance.now();
+    renderer.setAnimationLoop(now => {
+        const dt = (now - previous) / 1000;
+        previous = now;
+        if (playing) for (const actor of people) actor.animated?.update(actor.pose, { walk: 1.35, run: 2.7 }[actor.pose] ?? 0, dt);
+        renderer.render(scene, camera);
+    });
+} else {
+    build(); step(1.3);
+    cam([8, -20, 12], [8, -4, 1], 45);
+    document.getElementById('hud').textContent = renderer.info.render.calls + ' draw calls, ' + people.length + ' people';
+}
+}
+startPreview().catch(error => { document.getElementById('hud').textContent = 'Ошибка загрузки: ' + error.message; console.error(error); });
 </script></body></html>

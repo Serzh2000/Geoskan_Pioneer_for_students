@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, jest, test } from '@jest/globals';
 // @ts-expect-error jsdom is used by the project's DOM tests without @types/jsdom.
 import { JSDOM } from 'jsdom';
-import { getUser, restoreSession } from '../public/modules/learning/account.js';
+import { getUser, replaceUser, restoreSession } from '../public/modules/learning/account.js';
 import { initAccountUi, initLocalDemoUi } from '../public/modules/learning/account-ui.js';
 import { stopDiagnostics } from '../public/modules/learning/guest-diagnostics.js';
 import { initOnboardingTour } from '../public/modules/ui/onboarding-tour.js';
@@ -134,4 +134,17 @@ test('при ошибке входа видна возможность повт�
     await tick();
     expect(login).toHaveBeenCalledTimes(2);
     expect(openTeacher).toHaveReturnedWith('teacher');
+});
+
+test('кабинет демоучителя открывается после подтверждения новой версии политики', async () => {
+    window.history.replaceState(null, '', '/?demo=teacher');
+    const user = { id: 'teacher', login: 'demo.teacher', role: 'teacher' as const, fullName: 'Учитель', needsConsent: true };
+    mockDemoServer({ user: null, localDemo: true }, () => Response.json({ user }));
+    await restoreSession();
+    await expect(initLocalDemoUi()).resolves.toBe(true);
+    expect(openTeacher).not.toHaveBeenCalled();
+    replaceUser({ ...user, needsConsent: false });
+    expect(openTeacher).toHaveReturnedWith('teacher');
+    replaceUser({ ...user, needsConsent: false, fullName: 'Новое имя' });
+    expect(openTeacher).toHaveBeenCalledTimes(1);
 });

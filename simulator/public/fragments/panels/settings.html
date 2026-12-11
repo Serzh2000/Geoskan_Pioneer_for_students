@@ -1,28 +1,28 @@
-            <div id="settings-panel" class="sidebar-panel">
-                <div class="panel-header">
+            <div id="settings-panel" class="sidebar-panel sidebar-panel--tool" role="region" aria-labelledby="settings-panel-title">
+                <header class="panel-header">
                     <div class="panel-header__lead">
-                        <span class="panel-title">Настройки</span>
+                        <h2 id="settings-panel-title" class="panel-title">Настройки</h2>
                     </div>
-                    <button type="button" class="panel-close-btn" onclick="closePanel()" aria-label="Закрыть настройки"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6l-12 12"/><path d="M6 6l12 12"/></svg></button>
-                </div>
+                    <button type="button" class="panel-close-btn" onclick="closePanel()" aria-label="Закрыть панель «Настройки»"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6l-12 12"/><path d="M6 6l12 12"/></svg></button>
+                </header>
                 <div class="panel-content settings-panel-content">
                     <div class="settings-stack">
-                        <section class="pk-section" aria-labelledby="settings-simulation-title">
+                        <section class="pk-section pk-section--framed" aria-labelledby="settings-simulation-title">
                             <div class="pk-section__head"><h3 id="settings-simulation-title" class="pk-section__title">Симуляция</h3></div>
                             <div class="pk-field">
                                 <label class="pk-field__label" for="setting-sim-speed"><span>Скорость</span><span class="pk-field__value" id="sim-speed-val">1×</span></label>
-                                <div class="pk-seg settings-speed-presets" role="group" aria-label="Быстрый выбор скорости">
+                                <div class="pk-seg" role="group" aria-label="Быстрый выбор скорости">
                                     <button type="button" class="pk-seg__btn" data-speed-preset="0.5">0.5×</button>
                                     <button type="button" class="pk-seg__btn" data-speed-preset="1">1×</button>
                                     <button type="button" class="pk-seg__btn" data-speed-preset="2">2×</button>
                                     <button type="button" class="pk-seg__btn" data-speed-preset="3">3×</button>
                                 </div>
                                 <details class="pk-disclosure settings-speed-fine">
-                                    <summary>Точнее</summary>
+                                    <summary>Точная скорость</summary>
                                     <input type="range" id="setting-sim-speed" min="0.25" max="3" step="0.25" value="1">
                                 </details>
                             </div>
-                            <div class="pk-field">
+                            <div class="pk-field settings-control-row">
                                 <label class="pk-field__label" for="setting-graphics-quality">Качество графики</label>
                                 <select id="setting-graphics-quality">
                                     <option value="auto">Авто</option>
@@ -39,32 +39,28 @@
                             </label>
                         </section>
 
-                        <section class="pk-section settings-tracer-section" aria-labelledby="settings-tracer-title">
+                        <section class="pk-section pk-section--framed" aria-labelledby="settings-tracer-title">
                             <div class="pk-section__head"><h3 id="settings-tracer-title" class="pk-section__title">След дрона</h3></div>
                             <label class="pk-toggle">
                                 <span class="pk-toggle__text"><span class="pk-toggle__title">Показывать траекторию</span></span>
                                 <input type="checkbox" id="setting-show-tracer" role="switch" checked>
                                 <span class="pk-switch" aria-hidden="true"></span>
                             </label>
-                            <div class="settings-tracer-sample" aria-hidden="true">
-                                <svg viewBox="0 0 240 40" preserveAspectRatio="xMidYMid meet">
-                                    <polyline id="settings-tracer-line" points="8,30 40,22 72,26 104,12 136,18 168,8 200,14 232,6" fill="none" stroke-linecap="round" stroke-linejoin="round"></polyline>
-                                    <g id="settings-tracer-dots"></g>
-                                </svg>
-                                <span>Так будет выглядеть след</span>
-                            </div>
-                            <div class="pk-field">
+                            <div class="pk-field settings-control-row">
                                 <label class="pk-field__label" for="setting-tracer-color">Цвет</label>
                                 <div class="pk-inline">
                                     <input type="color" id="setting-tracer-color" value="#38bdf8">
                                     <span class="settings-color-value" id="setting-tracer-color-val">#38BDF8</span>
                                 </div>
                             </div>
-                            <div class="pk-field">
-                                <label class="pk-field__label" for="setting-tracer-width"><span>Толщина</span><span class="pk-field__value" id="tracer-width-val">2 px</span></label>
-                                <input type="range" id="setting-tracer-width" min="1" max="12" step="1" value="2">
+                            <div class="pk-field settings-control-row">
+                                <label class="pk-field__label" for="setting-tracer-width">Толщина</label>
+                                <div class="settings-range-control">
+                                    <input type="range" id="setting-tracer-width" min="1" max="12" step="1" value="2">
+                                    <span class="pk-field__value" id="tracer-width-val">2 px</span>
+                                </div>
                             </div>
-                            <div class="pk-field">
+                            <div class="pk-field settings-control-row">
                                 <label class="pk-field__label" for="setting-tracer-shape">Вид следа</label>
                                 <select id="setting-tracer-shape">
                                     <option value="line">Линия</option>
@@ -72,19 +68,30 @@
                                     <option value="both">Линия и точки</option>
                                 </select>
                             </div>
+                            <div class="settings-tracer-sample" aria-hidden="true">
+                                <svg viewBox="0 0 240 40" preserveAspectRatio="xMidYMid meet">
+                                    <polyline id="settings-tracer-line" points="8,30 40,22 72,26 104,12 136,18 168,8 200,14 232,6" fill="none" stroke-linecap="round" stroke-linejoin="round"></polyline>
+                                    <g id="settings-tracer-dots"></g>
+                                </svg>
+                                <span>Так будет выглядеть след</span>
+                            </div>
                         </section>
 
-                        <section class="pk-section" aria-labelledby="settings-help-title">
+                        <section class="pk-section pk-section--framed" aria-labelledby="settings-help-title">
                             <div class="pk-section__head"><h3 id="settings-help-title" class="pk-section__title">Помощь и параметры</h3></div>
-                            <button type="button" id="restart-onboarding-tour-btn" class="btn-secondary btn--full">Пройти тур ещё раз</button>
-                            <button type="button" id="open-autopilot-params-btn" class="btn-secondary btn--full" aria-expanded="false" aria-haspopup="dialog">Мастер настройки автопилота</button>
                             <p class="pk-section__hint">Настройка симулятора по шагам или по отдельным параметрам. Готовый профиль можно перенести на настоящий дрон.</p>
+                            <div class="pk-btn-row">
+                                <button type="button" id="open-autopilot-params-btn" class="btn-secondary" aria-expanded="false" aria-haspopup="dialog">Мастер настройки автопилота</button>
+                                <button type="button" id="restart-onboarding-tour-btn" class="btn-secondary">Пройти тур ещё раз</button>
+                            </div>
                         </section>
 
-                        <section class="pk-section settings-danger" aria-labelledby="settings-workspace-title">
+                        <section class="pk-section pk-section--framed settings-danger" aria-labelledby="settings-workspace-title">
                             <div class="pk-section__head"><h3 id="settings-workspace-title" class="pk-section__title">Сброс</h3></div>
                             <p class="pk-section__hint">Вернёт панели, их ширину, рельсу и тему к исходным. Прогресс курса и черновики кода останутся на месте.</p>
-                            <button type="button" id="workspace-reset-btn" class="btn-secondary btn--full btn--danger">Сбросить рабочее место</button>
+                            <div class="pk-btn-row">
+                                <button type="button" id="workspace-reset-btn" class="btn-secondary btn--danger">Сбросить рабочее место</button>
+                            </div>
                             <div id="workspace-reset-confirm" class="settings-confirm" role="group" aria-labelledby="workspace-reset-question" hidden>
                                 <p id="workspace-reset-question" class="settings-confirm__text">Сбросить панели, их ширину, рельсу и тему? Страница перезагрузится.</p>
                                 <div class="pk-btn-row">

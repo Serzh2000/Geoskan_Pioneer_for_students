@@ -1,25 +1,26 @@
 import { drones, currentDroneId } from '../../core/state.js';
 import { getLogEntries, onLogsChanged, type LogRecord } from '../../shared/logging/logger.js';
-import { cleanJournalMessage, describeLogEntry } from './journal-lines.js';
+import { cleanJournalMessage, describeLogEntry, isScriptDiagnostic } from './journal-lines.js';
 import { initRos2Console, type Ros2ConsoleHandle } from './ros2-console.js';
 import { appendTerminalLine, createTerminalSession, executeTerminalCommand, matchesTerminalShortcut, navigateTerminalHistory, type TerminalActions, type TerminalLine } from './terminal-session.js';
 
 type TerminalView = 'console' | 'ros2' | 'output' | 'problems';
 
-/** VS Code panel geometry, with browser-native simulator console sessions. */
+/** Tabs and simulator command sessions in the editor's execution panel. */
 export function initTerminalWorkbench(panel: HTMLElement, resize: () => void, clearOutput: () => void) {
     const input = panel.querySelector<HTMLInputElement>('#terminal-command-input')!;
     const consoleStream = panel.querySelector<HTMLElement>('#terminal-console-stream')!;
     const consoleScroll = consoleStream.parentElement!;
     const selector = panel.querySelector<HTMLSelectElement>('#terminal-session-select')!;
-    const sessionList = panel.querySelector<HTMLElement>('#terminal-session-list')!;
+    const commandIntro = panel.querySelector<HTMLElement>('#terminal-command-intro')!;
+    const submit = panel.querySelector<HTMLButtonElement>('#terminal-command-submit')!;
     const problems = panel.querySelector<HTMLElement>('#terminal-problems')!;
     const maximize = panel.querySelector<HTMLButtonElement>('#terminal-maximize-btn')!;
     const sessions = [createTerminalSession(1)];
     let sequence = 1;
     let active = sessions[0];
     let outputOwner = active;
-    let view: TerminalView = 'console';
+    let view: TerminalView = 'output';
     let ros2: Ros2ConsoleHandle | null = null;
     let previousProblemCount = -1;
     let lastProblem: LogRecord | undefined;
@@ -42,6 +43,7 @@ export function initTerminalWorkbench(panel: HTMLElement, resize: () => void, cl
     const renderConsole = () => {
         const follow = consoleScroll.scrollHeight - consoleScroll.scrollTop - consoleScroll.clientHeight < 28;
         const top = consoleScroll.scrollTop;
+        commandIntro.hidden = active.history.length > 0 && active.lines.length > 0;
         const wanted = active.lines.map(line => {
             const cached = rows.get(line);
             if (cached) return cached;
@@ -60,27 +62,15 @@ export function initTerminalWorkbench(panel: HTMLElement, resize: () => void, cl
     };
     const renderSessions = () => {
         selector.replaceChildren(...sessions.map(session => new Option(session.label, String(session.id), false, session === active)));
-        sessionList.hidden = sessions.length < 2;
-        sessionList.replaceChildren(...sessions.map(session => {
-            const button = document.createElement('button');
-            button.type = 'button'; button.className = 'terminal-session'; button.textContent = session.label;
-            button.setAttribute('role', 'tab'); button.setAttribute('aria-selected', String(session === active));
-            button.setAttribute('aria-controls', 'terminal-console-pane');
-            button.addEventListener('click', () => selectSession(session.id));
-            button.addEventListener('keydown', event => {
-                if (!['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)) return;
-                event.preventDefault();
-                const index = sessions.indexOf(session);
-                const next = event.key === 'Home' ? 0 : event.key === 'End' ? sessions.length - 1 : (index + (event.key === 'ArrowDown' ? 1 : -1) + sessions.length) % sessions.length;
-                selectSession(sessions[next].id);
-                sessionList.querySelectorAll<HTMLButtonElement>('button')[next]?.focus();
-            }); return button;
-        }));
     };
+    const syncSubmit = () => { submit.disabled = !input.value.trim(); };
     const selectSession = (id: number) => {
         active.draft = input.value;
         active = sessions.find(session => session.id === id) ?? sessions[0];
-        input.value = active.draft; renderConsole(); renderSessions(); input.focus({ preventScroll: true });
+        input.value = active.draft;
+        selector.value = String(active.id);
+        syncSubmit();
+        renderConsole();
     };
     const selectView = (next: TerminalView) => {
         view = next;
@@ -89,12 +79,10 @@ export function initTerminalWorkbench(panel: HTMLElement, resize: () => void, cl
             button.setAttribute('aria-selected', String(selected)); button.tabIndex = selected ? 0 : -1;
         });
         panel.querySelectorAll<HTMLElement>('[data-terminal-pane]').forEach(pane => { pane.hidden = pane.dataset.terminalPane !== view; });
-        panel.querySelectorAll<HTMLElement>('[data-console-action]').forEach(button => { button.hidden = view !== 'console'; });
         const system = panel.querySelector<HTMLElement>('.editor-terminal__system-toggle');
         if (system) system.hidden = view !== 'output';
         const clear = panel.querySelector<HTMLButtonElement>('#terminal-clear-btn');
         if (clear) { clear.disabled = view === 'problems'; clear.title = view === 'output' ? 'Очистить вывод' : view === 'ros2' ? 'Очистить консоль ROS 2' : 'Очистить сеанс'; clear.setAttribute('aria-label', clear.title); }
-        if (view === 'ros2') ros2?.focus();
     };
     panel.querySelectorAll<HTMLButtonElement>('[data-terminal-view]').forEach(button => {
         button.addEventListener('click', () => selectView(button.dataset.terminalView as TerminalView));
@@ -108,7 +96,11 @@ export function initTerminalWorkbench(panel: HTMLElement, resize: () => void, cl
         });
     });
     panel.querySelector('#terminal-new-btn')?.addEventListener('click', () => {
-        sessions.push(createTerminalSession(++sequence)); selectView('console'); selectSession(sequence);
+        sessions.push(createTerminalSession(++sequence));
+        selectView('console');
+        selectSession(sequence);
+        renderSessions();
+        input.focus({ preventScroll: true });
     });
     panel.querySelector('#terminal-kill-btn')?.addEventListener('click', () => {
         const closeLast = sessions.length === 1;
@@ -119,7 +111,10 @@ export function initTerminalWorkbench(panel: HTMLElement, resize: () => void, cl
         if (!sessions.length) sessions.push(createTerminalSession(++sequence));
         active = sessions[Math.min(index, sessions.length - 1)];
         if (ownsOutput) outputOwner = active;
-        input.value = active.draft; renderSessions(); renderConsole();
+        input.value = active.draft;
+        syncSubmit();
+        renderSessions();
+        renderConsole();
         if (closeLast) panel.querySelector<HTMLButtonElement>('#editor-terminal-close-btn')?.click();
         else input.focus();
     });
@@ -136,18 +131,34 @@ export function initTerminalWorkbench(panel: HTMLElement, resize: () => void, cl
         maximize.title = expanded ? 'Восстановить высоту панели' : 'Развернуть панель';
         resize();
     });
-    panel.querySelector('#terminal-command-form')?.addEventListener('submit', event => {
-        event.preventDefault(); executeTerminalCommand(active, input.value, actions); input.value = ''; renderConsole();
+    const enterCommand = (command: string) => {
+        executeTerminalCommand(active, command, actions);
+        renderConsole();
         consoleScroll.scrollTop = consoleScroll.scrollHeight;
+    };
+    panel.querySelector('#terminal-command-form')?.addEventListener('submit', event => {
+        event.preventDefault();
+        enterCommand(input.value);
+        input.value = '';
+        syncSubmit();
+        input.focus({ preventScroll: true });
     });
+    panel.querySelectorAll<HTMLButtonElement>('[data-terminal-command]').forEach(button => {
+        button.addEventListener('click', () => {
+            enterCommand(button.dataset.terminalCommand ?? '');
+            input.focus({ preventScroll: true });
+        });
+    });
+    input.addEventListener('input', syncSubmit);
     input.addEventListener('keydown', event => {
         if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
             event.preventDefault(); input.value = navigateTerminalHistory(active, event.key === 'ArrowUp' ? -1 : 1, input.value);
             input.setSelectionRange(input.value.length, input.value.length);
+            syncSubmit();
         } else if ((event.ctrlKey || event.metaKey) && matchesTerminalShortcut(event, 'L')) {
             event.preventDefault(); active.lines = []; renderConsole();
         } else if (event.ctrlKey && matchesTerminalShortcut(event, 'C') && !(window.getSelection()?.toString() && consoleScroll.contains(window.getSelection()?.anchorNode ?? null)) && input.selectionStart === input.selectionEnd) {
-            event.preventDefault(); actions.stop(); appendTerminalLine(active, '^C', 'command'); input.value = ''; renderConsole();
+            event.preventDefault(); actions.stop(); appendTerminalLine(active, '^C', 'command'); input.value = ''; syncSubmit(); renderConsole();
         }
     });
     document.getElementById('run-btn')?.addEventListener('click', () => { outputOwner = active; });
@@ -158,12 +169,13 @@ export function initTerminalWorkbench(panel: HTMLElement, resize: () => void, cl
             if (seen.has(record)) continue;
             seen.add(record);
             const line = describeLogEntry(record);
-            if (line.kind === 'program' || (record.category === 'script' && ['error', 'warning'].includes(line.kind))) {
-                appendTerminalLine(outputOwner, cleanJournalMessage(record.message), line.kind === 'error' ? 'error' : line.kind === 'warning' ? 'warning' : 'text');
+            if (line.kind === 'program' || isScriptDiagnostic(record)) {
+                const message = line.kind === 'program' ? record.message : cleanJournalMessage(record.message);
+                appendTerminalLine(outputOwner, message, record.tone === 'error' ? 'error' : record.tone === 'warn' ? 'warning' : 'text');
                 consoleChanged ||= outputOwner === active;
             }
         }
-        const errors = entries.filter(record => record.tone === 'error' || record.tone === 'warn');
+        const errors = entries.filter(isScriptDiagnostic);
         if (consoleChanged) renderConsole();
         if (previousProblemCount === errors.length && lastProblem === errors[errors.length - 1]) return;
         previousProblemCount = errors.length; lastProblem = errors[errors.length - 1];
@@ -174,17 +186,22 @@ export function initTerminalWorkbench(panel: HTMLElement, resize: () => void, cl
             const label = document.createElement('strong'); label.textContent = record.tone === 'error' ? 'Ошибка' : 'Предупреждение';
             const text = document.createElement('span'); text.textContent = cleanJournalMessage(record.message);
             row.append(label, text); return row;
-        }) : [Object.assign(document.createElement('p'), { className: 'terminal-no-problems', textContent: 'Ошибок и предупреждений нет.' })]));
+        }) : [Object.assign(document.createElement('p'), { className: 'terminal-no-problems', textContent: 'Ошибок и предупреждений программы пока нет.' })]));
     };
-    // Вкладка «ROS 2» есть только у дрона в режиме «Python · SDK2»; без него - прячется, а открытая переключается на «Терминал».
+    // ROS 2 is available only for a compatible drone and language.
     ros2 = initRos2Console(panel, available => {
         const tab = panel.querySelector<HTMLElement>('#terminal-tab-ros2');
+        const lostFocus = !available && view === 'ros2' && (tab === document.activeElement
+            || panel.querySelector('#terminal-ros2-pane')?.contains(document.activeElement));
         if (tab) tab.hidden = !available;
-        if (!available && view === 'ros2') selectView('console');
+        if (!available && view === 'ros2') {
+            selectView('output');
+            if (lostFocus) panel.querySelector<HTMLButtonElement>('#terminal-tab-output')?.focus();
+        }
     });
     for (const name of ['drone-selection-changed', 'drone-language-changed', 'drone-model-changed']) window.addEventListener(name, () => ros2?.sync());
     onLogsChanged(updateLogs);
-    renderSessions(); renderConsole(); selectView('console'); updateLogs();
+    renderSessions(); renderConsole(); syncSubmit(); selectView('output'); updateLogs();
     return {
         focus() {
             if (view === 'console') input.focus({ preventScroll: true });
@@ -192,6 +209,7 @@ export function initTerminalWorkbench(panel: HTMLElement, resize: () => void, cl
             else panel.querySelector<HTMLButtonElement>('[data-terminal-view][aria-selected="true"]')?.focus();
         },
         activateConsole() { selectView('console'); input.focus({ preventScroll: true }); },
+        activateOutput() { selectView('output'); },
         restore() {
             panel.classList.remove('is-maximized'); maximize.setAttribute('aria-pressed', 'false');
             maximize.title = 'Развернуть панель'; maximize.setAttribute('aria-label', maximize.title);

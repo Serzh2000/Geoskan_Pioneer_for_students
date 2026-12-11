@@ -52,7 +52,7 @@ describe('people: proportions (A1)', () => {
 });
 
 describe('people: feet on the ground in every role and pose (A3)', () => {
-    it('keeps the lowest foot point on z = 0 and nothing below the ground', () => {
+    it('keeps the lowest foot point on z = 0 outside running flight and nothing below the ground', () => {
         for (const role of ROLES) for (const mode of POSES) {
             const p = createPerson(role, 5);
             if (mode === 'cuffed') giveCuffs(p);
@@ -60,7 +60,8 @@ describe('people: feet on the ground in every role and pose (A3)', () => {
             drive(p, mode, 2, i => {
                 if (i < 20 || i % 3) return;                                  // сначала смесь поз устаканивается
                 const low = Math.min(...feet(p).map(minZ)), all = minZ(p.root);
-                worst = Math.max(worst, Math.abs(low)); sink = Math.min(sink, all);
+                if (!p.flight) worst = Math.max(worst, Math.abs(low));
+                sink = Math.min(sink, all);
             });
             expect([role, mode, worst < .008]).toEqual([role, mode, true]);
             expect([role, mode, sink > -.008]).toEqual([role, mode, true]);
@@ -76,6 +77,35 @@ describe('people: feet on the ground in every role and pose (A3)', () => {
 });
 
 describe('people: gait (A3)', () => {
+    it.each(['Adult_TrenchScarf', 'Elder_CoatScarf'] as const)('%s hangs its continuous coat from the torso', outfit => {
+        const person = createPerson('civilian', 11, { outfit });
+        expect(person.outfit).toBe(outfit);
+        expect(person.chest.geometry.boundingBox!.min.z).toBeLessThan(-.27);
+        expect(person.chest.geometry.morphAttributes.position).toHaveLength(5);
+        poseNow(person, 'walk', 0);
+        person.motion.vs = 1.2;
+        person.phase = Math.PI / 2;
+        poseNow(person, 'walk', 0);
+        expect(person.chest.morphTargetInfluences?.some(weight => Math.abs(weight) > .01)).toBe(true);
+    });
+    it.each(['Child', 'Schoolkid', 'Teen', 'Adult', 'Elder'] as const)('%s alternates running flight with planted support', profile => {
+        const person = createPerson('civilian', 11, { profile, scale: 1 });
+        const ankle = new THREE.Vector3();
+        let airborne = 0, support = 0;
+        for (let frame = 0; frame < 120; frame++) {
+            person.phase = frame * Math.PI / 60;
+            person.motion.vs = 2.7;
+            poseNow(person, 'run', 0);
+            const floor = Math.min(...person.ankles.map(foot => foot.getWorldPosition(ankle).z));
+            expect(Number.isFinite(floor)).toBe(true);
+            if (person.flight) {
+                expect(floor).toBeGreaterThan(person.size.sole);
+                airborne++;
+            } else if (Math.abs(floor - person.size.sole) < .001) support++;
+        }
+        expect(airborne).toBeGreaterThan(20);
+        expect(support).toBeGreaterThan(50);
+    });
     it('uses the civilian rig for every age and sex when a scene has no season', () => {
         for (const profile of ['Child', 'Schoolkid', 'Teen', 'Adult', 'Elder'] as const) {
             for (const sex of ['male','female'] as const) {

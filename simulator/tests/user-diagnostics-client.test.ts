@@ -40,21 +40,23 @@ test('вход переносит неподтверждённые событи�
     expect(proof).not.toBe(sid);
     session.now = 23_000;
     recordSimulatorAction('example_open', 'lua', '@tutorial/barometer.lua');
+    recordSimulatorAction('program_run', 'lua', undefined, 'print("private pending guest code")');
     await login(user.login, 'password');
     expect(authBody()).toMatchObject({ visit: { sid, proof, sourceHost: 'source.example', entryPath: '/' } });
     expect(userBatches()[0]).toMatchObject({ sid, proof, activeSeconds: 23, viewport: { width: 1024, height: 768 },
         events: [{ seq: 1, name: 'session_start' },
-            { seq: 2, name: 'example_open', track: 'lua', detail: '@tutorial/barometer.lua' }, { seq: 3, name: 'heartbeat' }] });
+            { seq: 2, name: 'example_open', track: 'lua', detail: '@tutorial/barometer.lua' },
+            { seq: 3, name: 'program_run', track: 'lua' }, { seq: 4, name: 'heartbeat' }] });
     expect(userCalls()[0][1]?.headers).toMatchObject({ 'X-Pioneer-User': user.id });
     expect(guestCalls()[0][1]?.headers).not.toHaveProperty('X-Pioneer-User');
     pending.resolve(new Response(null, { status: 403 }));
-    recordSimulatorAction('program_run', 'python-sdk2', 'private.py');
+    recordSimulatorAction('program_run', 'python-sdk2', undefined, 'print("private named code")');
     recordSimulatorAction('program_stop', 'blocks-bricks', 'private.py');
     recordSimulatorAction('example_open', 'lua', '../private.lua');
     trackEvent('quest_open', { track: 'lua', questId: 'lesson-2' });
     await jest.advanceTimersByTimeAsync(3000);
-    expect(userBatches()[1].events).toMatchObject([{ seq: 4, track: 'sdk2' }, { seq: 5, track: 'bricks' },
-        { seq: 6, name: 'example_open' }, { seq: 7, questId: 'lesson-2' }]);
+    expect(userBatches()[1].events).toMatchObject([{ seq: 5, track: 'sdk2' }, { seq: 6, track: 'bricks' },
+        { seq: 7, name: 'example_open' }, { seq: 8, questId: 'lesson-2' }]);
     expect(JSON.stringify(userBatches())).not.toMatch(/private|password|secret/i);
     expect(JSON.stringify(window.localStorage)).not.toContain(proof);
 });

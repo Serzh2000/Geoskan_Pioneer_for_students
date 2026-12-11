@@ -56,13 +56,16 @@ export function faceMaterial() {
             // This preserves pupils and the alpha masks of eyelashes, eyebrows and hair cards.
             const preview = previewTexture();
             material.map = preview;
-            new THREE.TextureLoader().load(new URL('../../assets/models/props/people-face-atlas.webp', import.meta.url).href, texture => {
+            const pending = new THREE.TextureLoader().load(new URL('../../assets/models/props/people-face-atlas.webp', import.meta.url).href, texture => {
                 texture.flipY = false;
                 texture.colorSpace = THREE.SRGBColorSpace;
                 texture.anisotropy = 4;
                 material.map = texture;
                 material.needsUpdate = true;
                 preview.dispose();
+            }, undefined, () => {
+                // Keep the embedded atlas usable for this session.
+                pending.dispose();
             });
         }
     }

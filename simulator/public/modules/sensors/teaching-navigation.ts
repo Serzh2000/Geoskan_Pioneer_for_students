@@ -3,6 +3,7 @@ import type { DroneState } from '../core/state-types.js';
 import { getAutopilotRuntimeConfig } from '../autopilot/params-runtime.js';
 import { activeSceneLandscape } from '../environment/index.js';
 import { MAP_TYPE, START } from '../environment/kudrovo/plan.js';
+import { PETERSBURG_DATUM, PETERSBURG_MAP } from '../environment/petersburg-datum.js';
 import { simClock } from '../physics/sim-clock.js';
 
 export type TeachingAltitudeSource = 'laser' | 'barometer' | 'gnss';
@@ -19,16 +20,22 @@ type GnssSample = {
 const samples = new WeakMap<DroneState, GnssSample>();
 
 const rad = Math.PI / 180;
-const latitudeOrigin = 59.90564 * rad;
-const longitudeOrigin = 30.51217 * rad;
 const equatorialRadius = 6378137;
 const flattening = 1 / 298.257223563;
 const eccentricitySquared = flattening * (2 - flattening);
-const sinLatitude = Math.sin(latitudeOrigin);
-const cosLatitude = Math.cos(latitudeOrigin);
-const normal = 1 - eccentricitySquared * sinLatitude ** 2;
-const metersPerLatitudeRadian = equatorialRadius * (1 - eccentricitySquared) / normal ** 1.5;
-const metersPerLongitudeRadian = equatorialRadius * cosLatitude / Math.sqrt(normal);
+function localDatum(latitude: number, longitude: number, start: readonly [number, number]) {
+    const latitudeOrigin = latitude * rad, longitudeOrigin = longitude * rad;
+    const sinLatitude = Math.sin(latitudeOrigin), cosLatitude = Math.cos(latitudeOrigin);
+    const normal = 1 - eccentricitySquared * sinLatitude ** 2;
+    return { latitudeOrigin, longitudeOrigin, sinLatitude, cosLatitude, normal, start,
+        metersPerLatitudeRadian: equatorialRadius * (1 - eccentricitySquared) / normal ** 1.5,
+        metersPerLongitudeRadian: equatorialRadius * cosLatitude / Math.sqrt(normal) };
+}
+const kudrovoDatum = localDatum(59.90564, 30.51217, START);
+const petersburgDatum = localDatum(PETERSBURG_DATUM.latitude, PETERSBURG_DATUM.longitude, [0, 0]);
+function mapDatum(landscape: Object3D) {
+    return landscape.userData.presetName === PETERSBURG_MAP ? petersburgDatum : kudrovoDatum;
+}
 
 // The scene has a horizontal WGS84 origin and no surveyed height datum.
 export const TEACHING_GNSS_ORIGIN_HEIGHT_METERS = 0;
@@ -52,7 +59,7 @@ function supportsTeachingGnss(drone: DroneState) {
 function teachingLandscape() {
     const landscape = activeSceneLandscape();
     return landscape?.visible === true
-        && (landscape.userData.presetName === MAP_TYPE || landscape.userData.teachingGnssDatum === MAP_TYPE)
+        && (landscape.userData.presetName === PETERSBURG_MAP || landscape.userData.presetName === MAP_TYPE || landscape.userData.teachingGnssDatum === MAP_TYPE)
         ? landscape : null;
 }
 
@@ -80,7 +87,8 @@ export function resetTeachingAltitudeObservation(drone: DroneState) {
     samples.delete(drone);
 }
 
-function project(latitude: number, longitude: number) {
+function project(latitude: number, longitude: number, datum: ReturnType<typeof localDatum>) {
+    const { sinLatitude, cosLatitude, longitudeOrigin, normal } = datum;
     const sin = Math.sin(latitude);
     const cos = Math.cos(latitude);
     const radius = equatorialRadius / Math.sqrt(1 - eccentricitySquared * sin ** 2);
@@ -128,21 +136,22 @@ export function updateTeachingGnss(drone: DroneState) {
         nextSampleAt: deadline + (elapsedPeriods + 1) * period,
         rate,
         landscape,
-        position: projectTeachingPosition(local),
+        position: projectTeachingPosition(local, mapDatum(landscape)),
         velocity: [displacement.x, displacement.y, displacement.z]
     };
     samples.set(drone, sample);
     return sample;
 }
 
-function projectTeachingPosition(local: Vector3) {
-    const east = local.x + START[0];
-    const north = local.y + START[1];
+function projectTeachingPosition(local: Vector3, datum: ReturnType<typeof localDatum>) {
+    const { latitudeOrigin, longitudeOrigin, start, metersPerLatitudeRadian, metersPerLongitudeRadian } = datum;
+    const east = local.x + start[0];
+    const north = local.y + start[1];
     let latitude = latitudeOrigin;
     let longitude = longitudeOrigin;
     // At city scale the origin's tangent metric converges to the exact map projection.
     for (let iteration = 0; iteration < 4; iteration += 1) {
-        const projected = project(latitude, longitude);
+        const projected = project(latitude, longitude, datum);
         latitude += (north - projected.north) / metersPerLatitudeRadian;
         longitude += (east - projected.east) / metersPerLongitudeRadian;
     }
@@ -156,17 +165,18 @@ export function requestTeachingGnssTarget(drone: DroneState, latitude: number, l
         || ![latitude, longitude, altitude].every(Number.isFinite)) return null;
     const landscape = teachingLandscape();
     if (!landscape) return null;
+    const datum = mapDatum(landscape);
     const { x, y, z } = drone.pos;
     if (altitudeReference === 'position') {
-        const [currentLatitude, currentLongitude, currentAltitude] = projectTeachingPosition(landscape.worldToLocal(new Vector3(x, y, z)));
+        const [currentLatitude, currentLongitude, currentAltitude] = projectTeachingPosition(landscape.worldToLocal(new Vector3(x, y, z)), datum);
         latitude += currentLatitude;
         longitude += currentLongitude;
         altitude += currentAltitude;
     }
     // The local tangent projection is meaningful around the georeferenced map.
-    if (Math.abs(latitude - latitudeOrigin / rad) > 0.1 || Math.abs(longitude - longitudeOrigin / rad) > 0.1) return null;
-    const { east, north } = project(latitude * rad, longitude * rad);
-    const target = landscape.localToWorld(new Vector3(east - START[0], north - START[1], altitude - TEACHING_GNSS_ORIGIN_HEIGHT_METERS));
+    if (Math.abs(latitude - datum.latitudeOrigin / rad) > 0.1 || Math.abs(longitude - datum.longitudeOrigin / rad) > 0.1) return null;
+    const { east, north } = project(latitude * rad, longitude * rad, datum);
+    const target = landscape.localToWorld(new Vector3(east - datum.start[0], north - datum.start[1], altitude - TEACHING_GNSS_ORIGIN_HEIGHT_METERS));
     if (altitudeReference === 'takeoff') target.z = (drone.liftoffZ ?? 0) + altitude;
     return { x: target.x, y: target.y, z: target.z };
 }

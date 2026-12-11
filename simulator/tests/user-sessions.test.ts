@@ -43,8 +43,9 @@ test('регистрация переносит весь визит без ду�
         const visit = createVisit();
         const file = path.join(dir, visit.sid + '.json');
         const pupil = request.agent(app);
+        const guestRun = { ...run, code: 'print("guest fixture")' };
         await pupil.post(guest).set('User-Agent', userAgent).set('Accept-Language', 'ru-RU,ru;q=0.9')
-            .set('X-Forwarded-For', '192.0.2.50').send({ ...visit, viewport, events: [page] }).expect(200);
+            .set('X-Forwarded-For', '192.0.2.50').send({ ...visit, viewport, events: [page, guestRun] }).expect(200);
         const startedAt = sessions.get(visit.sid)!.startedAt;
         const { proofHash } = JSON.parse(fs.readFileSync(file, 'utf8'));
         expect(proofHash).toMatch(/^[a-f0-9]{64}$/);
@@ -65,7 +66,8 @@ test('регистрация переносит весь визит без ду�
             events: [page, run, { seq: 3, name: 'error', detail: 'script', code: 'private' },
                 { seq: 4, name: 'example_open', detail: 'private' }, { seq: 5, name: 'program_stop' },
                 { seq: 6, name: 'login' }, { seq: 7, name: 'example_open', detail: '@tutorial/gnss.lua' },
-                { seq: 8, name: 'program_ready', detail: 'private' }, { seq: 9, name: 'program_ready', detail: '1800000' }]
+                { seq: 8, name: 'program_ready', detail: 'private' }, { seq: 9, name: 'program_ready', detail: '1800000' },
+                { ...run, seq: 10, code: 'print("private named fixture")' }]
         });
         expect((await post().expect(200)).body.accepted).toBe(5);
         expect((await post().expect(200)).body.accepted).toBe(0);
@@ -77,10 +79,10 @@ test('регистрация переносит весь визит без ду�
         expect(detail.body.session).toMatchObject({
             id: visit.sid, user: { id, fullName: 'Ученик', login: 'renamed', role: 'student' },
             startedAt, authAt: entry.at, authKind: 'register', ip: '192.0.2.50', region: 'Тестовый регион',
-            entryPath: visit.entryPath, sourceHost: visit.sourceHost, eventCount: 6, errorCount: 1,
+            entryPath: visit.entryPath, sourceHost: visit.sourceHost, eventCount: 7, errorCount: 1,
             device: { language: expect.stringMatching(/^ru/i) },
-            events: [page, run, { name: 'error', detail: 'script' }, { name: 'example_open' }, { name: 'program_stop' },
-                { name: 'example_open', detail: '@tutorial/gnss.lua' }]
+            events: [page, guestRun, { name: 'error', detail: 'script' }, { name: 'example_open' }, { name: 'program_stop' },
+                { name: 'example_open', detail: '@tutorial/gnss.lua' }, { ...run, seq: 10 }]
         });
         for (const secret of [visit.proof, proofHash, userAgent, 'private', 'victim']) {
             expect(list.text + detail.text + registered.text).not.toContain(secret);

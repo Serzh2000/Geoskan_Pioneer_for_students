@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 /** @jest-environment node */
-import { QUALITY_TIERS, GOVERNOR, MAX_TIER, LOW_TIER, fogTransmittance, createGovernorState, decideTier, followDroneWithSun, initialTier, shadowRedrawEvery, SHADOW_FOLLOW_EXTENT, snapToStep, lodFlags, median, parseQualitySetting, tierOfSetting, setQualitySetting, updateQuality } from '../public/modules/scene/core/quality.js';
+import { QUALITY_TIERS, GOVERNOR, MAX_TIER, LOW_TIER, fogTransmittance, createGovernorState, decideTier, followDroneWithSun, initialTier, onQualityChange, shadowRedrawEvery, SHADOW_FOLLOW_EXTENT, snapToStep, lodFlags, median, parseQualitySetting, tierOfSetting, setQualitySetting, updateQuality } from '../public/modules/scene/core/quality.js';
 
 const slow = GOVERNOR.slowMs + 10, good = GOVERNOR.goodMs - 2, enough = GOVERNOR.minSamples;
 
@@ -131,6 +131,33 @@ describe('quality governor', () => {
         expect(initialTier('NVIDIA GeForce RTX 4070', 12_000_000)).toBe(1);
         expect(initialTier('', 2_000_000)).toBe(0);
         expect(initialTier('SwiftShader', 20_000_000)).toBe(3);
+    });
+
+    it('reports the initial automatic quality chosen for the renderer', () => {
+        const renderer = {
+            getSize: (size: THREE.Vector2) => size.set(1310, 844),
+            getPixelRatio: () => 1,
+            getContext: () => ({
+                getExtension: () => ({ UNMASKED_RENDERER_WEBGL: 0x9246 }),
+                getParameter: () => 'Google SwiftShader'
+            }),
+            shadowMap: {}
+        } as unknown as THREE.WebGLRenderer;
+        const context = {
+            renderer, scene: new THREE.Scene(), camera: new THREE.PerspectiveCamera(),
+            envRoot: () => null, anchors: () => []
+        };
+        const changes: number[] = [];
+        setQualitySetting('auto');
+        const unsubscribe = onQualityChange(({ tier }) => changes.push(tier));
+        try {
+            updateQuality(context, 1000);
+            updateQuality(context, 1016);
+            expect(changes).toEqual([2]);
+        } finally {
+            unsubscribe();
+            setQualitySetting('auto');
+        }
     });
 
     it('tiers get cheaper and lodFlags follows them', () => {

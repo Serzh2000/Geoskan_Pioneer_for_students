@@ -1,24 +1,21 @@
 import { getLogEntries, onLogsChanged, setLogClock, type LogRecord } from '../../shared/logging/logger.js';
 import { drones, currentDroneId } from '../../core/state.js';
-import { setEditorDrawerState } from './editor-drawers.js';
+import { EDITOR_DRAWER_OPEN_EVENT, setEditorDrawerState } from './editor-drawers.js';
 import { initTerminalWorkbench } from './terminal-workbench.js';
 import { matchesTerminalShortcut } from './terminal-session.js';
-import { cleanJournalMessage, describeLogEntry, formatJournalTime, isDefaultJournalLine, type JournalLine } from './journal-lines.js';
+import { cleanJournalMessage, describeLogEntry, formatJournalTime, isDefaultJournalLine, isScriptDiagnostic, type JournalLine } from './journal-lines.js';
 
 /*
  * Resizable editor panel. terminal-workbench.ts owns interactive console sessions
  * and the Problems view; this module owns geometry and the read-only Output journal.
  * Output mirrors shared log entries but shows what a student needs by default:
- * program output (print), autopilot and flight events (PREFLIGHT, TAKEOFF, LAND, points)
- * and errors from any source. Browser-side diagnostics ([3D-INIT], Opening panel ...,
- * editor, camera, guide) sit behind the "Системные" switch, off by default.
- * Live regions: only the program/flight/error stream is announced (aria-live="polite").
- * With the system switch on, the stream itself goes silent and a visually hidden
- * announcer repeats just the program, flight and error lines, so diagnostics never talk.
+ * program output (print) and flight events. Script diagnostics have their own
+ * tab. The optional service view includes all logger entries without announcing
+ * the extra lines to screen readers.
  */
 export const JOURNAL_SYSTEM_STORAGE_KEY = 'journal-show-system';
 const JOURNAL_TITLE = 'Вывод программы и события полёта';
-const JOURNAL_EMPTY_TEXT = 'Здесь появятся вывод программы и события полёта. Нажмите ▶ в правом нижнем углу или Ctrl+Enter';
+const JOURNAL_EMPTY_TEXT = 'После запуска здесь появятся сообщения print() и события полёта.';
 const MAX_ANNOUNCER_LINES = 20;
 
 function readShowSystem(): boolean {
@@ -53,7 +50,7 @@ function createJournalLine(record: LogRecord, line: JournalLine): HTMLElement {
 
     const text = document.createElement('span');
     text.className = 'editor-terminal__text';
-    text.textContent = cleanJournalMessage(record.message) || 'Без описания события';
+    text.textContent = line.kind === 'program' ? record.message : cleanJournalMessage(record.message) || 'Без описания события';
 
     row.append(time, label, text);
     return row;
@@ -62,7 +59,7 @@ function createJournalLine(record: LogRecord, line: JournalLine): HTMLElement {
 function createSystemToggle(initial: boolean): { label: HTMLLabelElement; input: HTMLInputElement } {
     const label = document.createElement('label');
     label.className = 'pk-toggle editor-terminal__system-toggle';
-    label.title = 'Служебные записи браузера: загрузка сцены, открытие панелей, диагностика';
+    label.title = 'Показать записи приложения и техническую диагностику';
 
     const input = document.createElement('input');
     input.type = 'checkbox';
@@ -77,7 +74,7 @@ function createSystemToggle(initial: boolean): { label: HTMLLabelElement; input:
     text.className = 'pk-toggle__text';
     const title = document.createElement('span');
     title.className = 'pk-toggle__title';
-    title.textContent = 'Системные';
+    title.textContent = 'Служебные записи';
     text.append(title);
 
     label.append(input, switchEl, text);
@@ -163,26 +160,14 @@ export function initEditorTerminal(onEditorResize?: () => void): void {
     });
     if (content) new ResizeObserver(() => { if (!panel.hidden) resize(preferredHeight); }).observe(content);
 
-    // The problems list is not worth scrolling when there is room: the panel grows to show all of it (never beyond what
-    // fits, and it never shrinks what the student set).
-    const problemsPane = document.getElementById('terminal-problems');
-    const fitProblems = () => {
-        if (!problemsPane || panel.hidden || panel.classList.contains('is-maximized') || problemsPane.offsetParent === null) return;
-        const missing = problemsPane.scrollHeight - problemsPane.clientHeight;
-        if (missing > 1) resize(panel.getBoundingClientRect().height + missing);
-    };
-    const fitProblemsSoon = () => window.requestAnimationFrame(fitProblems);
-    if (problemsPane) new MutationObserver(fitProblemsSoon).observe(problemsPane, { childList: true });
-    panel.addEventListener('click', (event) => {
-        if ((event.target as HTMLElement | null)?.closest('[role="tab"]')) fitProblemsSoon();
-    });
-    toggleBtn.addEventListener('click', fitProblemsSoon);
-
     let unsubscribe: (() => void) | null = null;
     let showSystem = readShowSystem();
 
     const systemToggle = createSystemToggle(showSystem);
-    panel.querySelector('.terminal-panel-actions')?.prepend(systemToggle.label);
+    const options = document.createElement('div');
+    options.className = 'editor-terminal__options';
+    options.append(systemToggle.label);
+    stream.before(options);
 
     const announcer = document.createElement('div');
     announcer.id = 'editor-terminal-announcer';
@@ -204,6 +189,10 @@ export function initEditorTerminal(onEditorResize?: () => void): void {
         }
         return cached;
     };
+    const isOutputLine = (record: LogRecord) => {
+        const { line } = describe(record);
+        return isDefaultJournalLine(line) && (line.kind === 'flight' || !isScriptDiagnostic(record));
+    };
 
     // The stream is the live region only while it carries nothing but program, flight and error lines.
     const syncLiveRegions = () => {
@@ -219,9 +208,9 @@ export function initEditorTerminal(onEditorResize?: () => void): void {
         if (!showSystem) return;
         for (const record of fresh) {
             const { line } = describe(record);
-            if (!isDefaultJournalLine(line)) continue;
+            if (!isOutputLine(record)) continue;
             const item = document.createElement('div');
-            item.textContent = `${line.label}: ${cleanJournalMessage(record.message)}`;
+            item.textContent = `${line.label}: ${line.kind === 'program' ? record.message : cleanJournalMessage(record.message)}`;
             announcer.append(item);
         }
         while (announcer.childElementCount > MAX_ANNOUNCER_LINES) announcer.firstElementChild?.remove();
@@ -231,7 +220,7 @@ export function initEditorTerminal(onEditorResize?: () => void): void {
         const follow = stream.scrollHeight - stream.scrollTop - stream.clientHeight < 28;
         const previousScroll = stream.scrollTop;
         const entries = getLogEntries();
-        const visible = entries.filter((record) => !clearedOutput.has(record) && (showSystem || isDefaultJournalLine(describe(record).line)));
+        const visible = entries.filter((record) => !clearedOutput.has(record) && (showSystem || isOutputLine(record)));
         announceNew(entries);
 
         const emptyEl = stream.querySelector('.editor-terminal__empty');
@@ -278,46 +267,59 @@ export function initEditorTerminal(onEditorResize?: () => void): void {
 
     const close = () => {
         endResize();
-        setEditorDrawerState(panel, toggleBtn, false, 'терминал');
+        workbench.restore();
+        setEditorDrawerState(panel, toggleBtn, false, 'вывод программы');
         onEditorResize?.();
         unsubscribe?.();
         unsubscribe = null;
     };
 
-    toggleBtn.addEventListener('click', () => {
-        if (!panel.hidden) {
-            close();
-            return;
-        }
+    const open = () => {
+        if (!panel.hidden) return;
+        workbench.activateOutput();
         const entries = getLogEntries();
         lastAnnounced = entries[entries.length - 1] ?? null;
         announcer.replaceChildren();
         render(true);
-        setEditorDrawerState(panel, toggleBtn, true, 'терминал');
+        setEditorDrawerState(panel, toggleBtn, true, 'вывод программы');
         resize(panel.classList.contains('is-collapsed') ? lastOpenHeight : preferredHeight);
         stream.scrollTop = stream.scrollHeight;
         unsubscribe = onLogsChanged(() => render());
-        workbench.focus();
+    };
+    toggleBtn.addEventListener('click', () => {
+        if (!panel.hidden) close();
+        else {
+            open();
+            workbench.focus();
+        }
+    });
+    closeBtn.addEventListener('click', close);
+    document.getElementById('run-btn')?.addEventListener('click', () => {
+        if (document.getElementById('editor-panel')?.classList.contains('active')) open();
     });
 
-    closeBtn.addEventListener('click', close);
-
-    setEditorDrawerState(panel, toggleBtn, false, 'терминал');
+    setEditorDrawerState(panel, toggleBtn, false, 'вывод программы');
+    document.addEventListener(EDITOR_DRAWER_OPEN_EVENT, () => {
+        if (!panel.hidden && panel.classList.contains('is-maximized')) {
+            workbench.restore();
+            resize(preferredHeight);
+        }
+    });
 
     document.addEventListener('keydown', (event) => {
         const editorOpen = document.getElementById('editor-panel')?.classList.contains('active');
         if (event.ctrlKey && !event.altKey && !event.isComposing && editorOpen && (event.code === 'Backquote' || matchesTerminalShortcut(event, 'J'))) {
             event.preventDefault();
-            if (event.code === 'Backquote' && event.shiftKey) {
-                if (panel.hidden) toggleBtn.click();
-                panel.querySelector<HTMLButtonElement>('#terminal-new-btn')?.click();
-            } else if (event.code === 'Backquote' && !panel.hidden && !panel.contains(document.activeElement)) workbench.activateConsole();
-            else toggleBtn.click();
+            if (event.code === 'Backquote') {
+                open();
+                if (panel.classList.contains('is-collapsed')) resize(lastOpenHeight);
+                workbench.activateConsole();
+                if (event.shiftKey) panel.querySelector<HTMLButtonElement>('#terminal-new-btn')?.click();
+            } else toggleBtn.click();
             return;
         }
-        const sideDrawerOpen = document.querySelector('.editor-docs:not([hidden]), .editor-notifications:not([hidden])');
-        if (event.key === 'Escape' && !event.defaultPrevented && !panel.hidden && !sideDrawerOpen
-            && document.getElementById('editor-panel')?.classList.contains('active')) {
+        if (event.key === 'Escape' && !event.defaultPrevented && !panel.hidden && editorOpen
+            && (panel.contains(document.activeElement) || document.activeElement === toggleBtn)) {
             if (event.target instanceof HTMLSelectElement) return;
             event.preventDefault();
             close();

@@ -25,6 +25,8 @@ export interface Building extends Area {
     roofHeight?: number;
     base?: Rings;
     sections?: { part: string; rings: Rings }[];
+    /** Volumes underneath raised parts, including lower overlapping OSM parts. */
+    supports?: { rings: Rings; bottom: number; top: number }[];
 }
 export interface Road {
     street?: number;

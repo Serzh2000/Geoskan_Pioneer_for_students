@@ -127,6 +127,7 @@ export function findSceneTypeIcon(type: string): string | null {
 
 export function getSceneTypePreviewConfig(type: string, optionLabel?: string): SceneTypePreviewConfig {
     if (type === 'map-kudrovo') return { title: 'Кудрово', description: 'Город в масштабе 1:1 по OpenStreetMap', accent: 'terrain', icon: tablerIcon('map-pin') };
+    if (type === 'map-petersburg') return { title: 'Санкт-Петербург', description: 'Все районы города по данным OpenStreetMap. Старт на Дворцовой площади.', accent: 'terrain', icon: tablerIcon('map-pin') };
     if (type.startsWith('training-')) return {
         title: optionLabel || 'Учебный полигон',
         description: 'Настройте размер, плотность и сид полигона.',

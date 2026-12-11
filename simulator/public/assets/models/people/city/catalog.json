@@ -1,0 +1,4686 @@
+{
+  "version": 1,
+  "license": "CC0-1.0",
+  "items": [
+    {
+      "id": "C001",
+      "url": "./C001.glb",
+      "sex": "female",
+      "ageGroup": "child",
+      "age": 11,
+      "height": 1.46,
+      "build": "slim",
+      "wardrobe": "Свитшот и свободные джинсы",
+      "wardrobeStyle": "school",
+      "wardrobeVariant": 9,
+      "season": "shoulder",
+      "hair": "Hair_Long",
+      "facialHair": "none",
+      "skinTint": [
+        0.64,
+        0.55,
+        0.48
+      ],
+      "hairTint": [
+        0.04,
+        0.023,
+        0.017
+      ],
+      "bytes": 687244,
+      "sha256": "42dc75fb994c1dceb64b1d96bd3773424cb2e1f4aa6d6cfcb34b4a6c28e9b5df",
+      "rawSha256": "05e555e1784a3c9394f9581795ac7b9864c66c941c9137a223fac78bb6b5864e",
+      "triangles": 12819,
+      "joints": 65,
+      "clips": [
+        "Idle",
+        "Phone",
+        "Run",
+        "Sit",
+        "Talk",
+        "Wait",
+        "Walk"
+      ]
+    },
+    {
+      "id": "C002",
+      "url": "./C002.glb",
+      "sex": "female",
+      "ageGroup": "child",
+      "age": 11,
+      "height": 1.45,
+      "build": "slim",
+      "wardrobe": "Свитшот и свободные джинсы",
+      "wardrobeStyle": "school",
+      "wardrobeVariant": 1,
+      "season": "shoulder",
+      "hair": "Hair_Buns",
+      "facialHair": "none",
+      "skinTint": [
+        0.73,
+        0.64,
+        0.56
+      ],
+      "hairTint": [
+        0.48,
+        0.33,
+        0.19
+      ],
+      "bytes": 693400,
+      "sha256": "00d34f7312f48d23df4bf35e6a1d02322d000abc2cefd1f550e155a91c0ae61b",
+      "rawSha256": "850c2ca4ea46f15bf06a3ac4c586d12f6455a2c2b93e141406bf696c7800a23e",
+      "triangles": 12819,
+      "joints": 65,
+      "clips": [
+        "Idle",
+        "Phone",
+        "Run",
+        "Sit",
+        "Talk",
+        "Wait",
+        "Walk"
+      ]
+    },
+    {
+      "id": "C003",
+      "url": "./C003.glb",
+      "sex": "female",
+      "ageGroup": "child",
+      "age": 11,
+      "height": 1.42,
+      "build": "slim",
+      "wardrobe": "Спортивный комплект",
+      "wardrobeStyle": "sports",
+      "wardrobeVariant": 5,
+      "season": "summer",
+      "hair": "Hair_Buns",
+      "facialHair": "none",
+      "skinTint": [
+        1,
+        0.97,
+        0.94
+      ],
+      "hairTint": [
+        0.135,
+        0.065,
+        0.031
+      ],
+      "bytes": 703864,
+      "sha256": "fa16ddb16e2274b107d36a4edcac52acf371d06a2f87415401b18f469f0c62e4",
+      "rawSha256": "fae6f5d8d21efe327de8bb5ee02e4b3c7a7cc1b0c70c507518941ba05662413b",
+      "triangles": 12818,
+      "joints": 65,
+      "clips": [
+        "Idle",
+        "Phone",
+        "Run",
+        "Sit",
+        "Talk",
+        "Wait",
+        "Walk"
+      ]
+    },
+    {
+      "id": "C004",
+      "url": "./C004.glb",
+      "sex": "female",
+      "ageGroup": "child",
+      "age": 8,
+      "height": 1.3,
+      "build": "medium",
+      "wardrobe": "Свитшот и свободные джинсы",
+      "wardrobeStyle": "school",
+      "wardrobeVariant": 5,
+      "season": "shoulder",
+      "hair": "Hair_Long",
+      "facialHair": "none",
+      "skinTint": [
+        0.77,
+        0.69,
+        0.61
+      ],
+      "hairTint": [
+        0.135,
+        0.065,
+        0.031
+      ],
+      "bytes": 671564,
+      "sha256": "3bc788bd15145bc90aae599a94851a4d9e121e8145255f3e0973d39d062b9792",
+      "rawSha256": "b1936b8e066b80c10a9632dd5dc0842d9951e4038826b0e83b71f412de0cd01b",
+      "triangles": 12819,
+      "joints": 65,
+      "clips": [
+        "Idle",
+        "Phone",
+        "Run",
+        "Sit",
+        "Talk",
+        "Wait",
+        "Walk"
+      ]
+    },
+    {
+      "id": "C005",
+      "url": "./C005.glb",
+      "sex": "female",
+      "ageGroup": "child",
+      "age": 8,
+      "height": 1.28,
+      "build": "medium",
+      "wardrobe": "Стёганый пуховик и зимние ботинки",
+      "wardrobeStyle": "puffer",
+      "wardrobeVariant": 7,
+      "season": "winter",
+      "hair": "Hair_Buns",
+      "facialHair": "none",
+      "skinTint": [
+        0.97,
+        0.94,
+        0.92
+      ],
+      "hairTint": [
+        0.13,
+        0.084,
+        0.062
+      ],
+      "bytes": 687132,
+      "sha256": "48a4f8d5e846011aaed0647ab65b20be359de38aa5c626278d1200bdf38fcab9",
+      "rawSha256": "da1146f2404e0b7efc5bb1ef8c92d5ecb9109014558cae6b4fc899a2c4d2c271",
+      "triangles": 12819,
+      "joints": 65,
+      "clips": [
+        "Idle",
+        "Phone",
+        "Run",
+        "Sit",
+        "Talk",
+        "Wait",
+        "Walk"
+      ]
+    },
+    {
+      "id": "C006",
+      "url": "./C006.glb",
+      "sex": "female",
+      "ageGroup": "child",
+      "age": 8,
+      "height": 1.22,
+      "build": "medium",
+      "wardrobe": "Футболка и прямые джинсы",
+      "wardrobeStyle": "casual",
+      "wardrobeVariant": 1,
+      "season": "summer",
+      "hair": "Hair_Long",
+      "facialHair": "none",
+      "skinTint": [
+        0.97,
+        0.94,
+        0.92
+      ],
+      "hairTint": [
+        0.083,
+        0.044,
+        0.028
+      ],
+      "bytes": 665520,
+      "sha256": "cb2689e393ad5b7add0f0caa4f3cf8bc7c881f50cf16ded59edecb82ff245895",
+      "rawSha256": "c813a5776dea5b8cb3d53ff8003ee1cd7d50ef4135b9b9f9bc57e6819e7e5a91",
+      "triangles": 12819,
+      "joints": 65,
+      "clips": [
+        "Idle",
+        "Phone",
+        "Run",
+        "Sit",
+        "Talk",
+        "Wait",
+        "Walk"
+      ]
+    },
+    {
+      "id": "C007",
+      "url": "./C007.glb",
+      "sex": "female",
+      "ageGroup": "child",
+      "age": 11,
+      "height": 1.39,
+      "build": "full",
+      "wardrobe": "Спортивный комплект",
+      "wardrobeStyle": "sports",
+      "wardrobeVariant": 3,
+      "season": "summer",
+      "hair": "Hair_BuzzedFemale",
+      "facialHair": "none",
+      "skinTint": [
+        1,
+        1,
+        1
+      ],
+      "hairTint": [
+        0.39,
+        0.26,
+        0.137
+      ],
+      "bytes": 637928,
+      "sha256": "58ebca8bad89696127cf3a26ee34ec1b19bedd76cc794fe8444b32548897c0b5",
+      "rawSha256": "bab21cf08010d9d9213c7bb18afa985ff3bfbe96debff6cb373c030c30a87ba2",
+      "triangles": 12819,
+      "joints": 65,
+      "clips": [
+        "Idle",
+        "Phone",
+        "Run",
+        "Sit",
+        "Talk",
+        "Wait",
+        "Walk"
+      ]
+    },
+    {
+      "id": "C008",
+      "url": "./C008.glb",
+      "sex": "female",
+      "ageGroup": "child",
+      "age": 8,
+      "height": 1.25,
+      "build": "full",
+      "wardrobe": "Футболка и прямые джинсы",
+      "wardrobeStyle": "casual",
+      "wardrobeVariant": 1,
+      "season": "summer",
+      "hair": "Hair_Long",
+      "facialHair": "none",
+      "skinTint": [
+        0.64,
+        0.55,
+        0.48
+      ],
+      "hairTint": [
+        0.13,
+        0.084,
+        0.062
+      ],
+      "bytes": 670080,
+      "sha256": "e59eef5536a6cec676e012080633ed56cf708e5d9b4716c3364113eb643ac4b5",
+      "rawSha256": "8fcd0d8196ca23e3d6d422417e85fbc6c0b4ff10c9c059a5d04b5736226d5106",
+      "triangles": 12820,
+      "joints": 65,
+      "clips": [
+        "Idle",
+        "Phone",
+        "Run",
+        "Sit",
+        "Talk",
+        "Wait",
+        "Walk"
+      ]
+    },
+    {
+      "id": "C009",
+      "url": "./C009.glb",
+      "sex": "female",
+      "ageGroup": "child",
+      "age": 9,
+      "height": 1.27,
+      "build": "full",
+      "wardrobe": "Дождевик с капюшоном и ботинки",
+      "wardrobeStyle": "rain",
+      "wardrobeVariant": 6,
+      "season": "shoulder",
+      "hair": "Hair_Long",
+      "facialHair": "none",
+      "skinTint": [
+        1,
+        1,
+        1
+      ],
+      "hairTint": [
+        0.48,
+        0.33,
+        0.19
+      ],
+      "bytes": 679268,
+      "sha256": "9493c6ef6e840cc31a580ced1823736cd888850242c28dda38fb7c6a08bd56e4",
+      "rawSha256": "17fea357286829257e81af3dd89947a59e6ce20ce4d138df50fbd51861fb3dc5",
+      "triangles": 12820,
+      "joints": 65,
+      "clips": [
+        "Idle",
+        "Phone",
+        "Run",
+        "Sit",
+        "Talk",
+        "Wait",
+        "Walk"
+      ]
+    },
+    {
+      "id": "C010",
+      "url": "./C010.glb",
+      "sex": "female",
+      "ageGroup": "child",
+      "age": 11,
+      "height": 1.44,
+      "build": "athletic",
+      "wardrobe": "Футболка и прямые джинсы",
+      "wardrobeStyle": "casual",
+      "wardrobeVariant": 6,
+      "season": "summer",
+      "hair": "Hair_Long",
+      "facialHair": "none",
+      "skinTint": [
+        1,
+        1,
+        1
+      ],
+      "hairTint": [
+        0.135,
+        0.065,
+        0.031
+      ],
+      "bytes": 692892,
+      "sha256": "ed7a49b66a6da9e7cfa5c56231155982a0c0457ee4a8bea027e8faff80244ccf",
+      "rawSha256": "1609762cccdd234bb437254631807cc0c0e05584b528cdd8445674f695625405",
+      "triangles": 12819,
+      "joints": 65,
+      "clips": [
+        "Idle",
+        "Phone",
+        "Run",
+        "Sit",
+        "Talk",
+        "Wait",
+        "Walk"
+      ]
+    },
+    {
+      "id": "C011",
+      "url": "./C011.glb",
+      "sex": "female",
+      "ageGroup": "child",
+      "age": 10,
+      "height": 1.42,
+      "build": "athletic",
+      "wardrobe": "Спортивный комплект",
+      "wardrobeStyle": "sports",
+      "wardrobeVariant": 6,
+      "season": "summer",
+      "hair": "Hair_Buns",
+      "facialHair": "none",
+      "skinTint": [
+        1,
+        1,
+        1
+      ],
+      "hairTint": [
+        0.48,
+        0.33,
+        0.19
+      ],
+      "bytes": 689848,
+      "sha256": "80ad770a43e326f3b715ea3b4c83e0c4a235f0f578c7b1767402d60638ef6f31",
+      "rawSha256": "b7f3a3743c41fe644c2f9df696a2ff8dda3119050af08f57f8adf3ada923e913",
+      "triangles": 12820,
+      "joints": 65,
+      "clips": [
+        "Idle",
+        "Phone",
+        "Run",
+        "Sit",
+        "Talk",
+        "Wait",
+        "Walk"
+      ]
+    },
+    {
+      "id": "C012",
+      "url": "./C012.glb",
+      "sex": "female",
+      "ageGroup": "child",
+      "age": 8,
+      "height": 1.28,
+      "build": "athletic",
+      "wardrobe": "Стёганый пуховик и зимние ботинки",
+      "wardrobeStyle": "puffer",
+      "wardrobeVariant": 5,
+      "season": "winter",
+      "hair": "Hair_BuzzedFemale",
+      "facialHair": "none",
+      "skinTint": [
+        0.86,
+        0.8,
+        0.74
+      ],
+      "hairTint": [
+        0.25,
+        0.113,
+        0.055
+      ],
+      "bytes": 620016,
+      "sha256": "74e3a95daf8f28ee419b672e4a433548d80f68454bdd479050e9325da0b1320a",
+      "rawSha256": "1308a6c9135713b5e11a63d2ee655681aea87088e7788ac639493b062b7643b2",
+      "triangles": 12819,
+      "joints": 65,
+      "clips": [
+        "Idle",
+        "Phone",
+        "Run",
+        "Sit",
+        "Talk",
+        "Wait",
+        "Walk"
+      ]
+    },
+    {
+      "id": "C013",
+      "url": "./C013.glb",
+      "sex": "female",
+      "ageGroup": "child",
+      "age": 10,
+      "height": 1.38,
+      "build": "stocky",
+      "wardrobe": "Футболка и прямые джинсы",
+      "wardrobeStyle": "casual",
+      "wardrobeVariant": 3,
+      "season": "summer",
+      "hair": "Hair_BuzzedFemale",
+      "facialHair": "none",
+      "skinTint": [
+        0.77,
+        0.69,
+        0.61
+      ],
+      "hairTint": [
+        0.04,
+        0.023,
+        0.017
+      ],
+      "bytes": 625908,
+      "sha256": "1a8bfd021058b6e6fae8d2d6f531def8dd40675a92f7ea5a331ed6f647e096e2",
+      "rawSha256": "943881d2d3dc620913e05b300b7f29a3fcdb8e773fb61f90133c53f19187acea",
+      "triangles": 12820,
+      "joints": 65,
+      "clips": [
+        "Idle",
+        "Phone",
+        "Run",
+        "Sit",
+        "Talk",
+        "Wait",
+        "Walk"
+      ]
+    },
+    {
+      "id": "C014",
+      "url": "./C014.glb",
+      "sex": "female",
+      "ageGroup": "child",
+      "age": 10,
+      "height": 1.38,
+      "build": "stocky",
+      "wardrobe": "Дождевик с капюшоном и ботинки",
+      "wardrobeStyle": "rain",
+      "wardrobeVariant": 1,
+      "season": "shoulder",
+      "hair": "Hair_Long",
+      "facialHair": "none",
+      "skinTint": [
+        0.64,
+        0.55,
+        0.48
+      ],
+      "hairTint": [
+        0.135,
+        0.065,
+        0.031
+      ],
+      "bytes": 688080,
+      "sha256": "42848aabbf7cc1cf30587e46689000ee21030c66f2ab437f3412a5efc9914fe0",
+      "rawSha256": "8ca0eba85d9207e48b1d7fe016be653fffb8d86db6c6441fde0a7876391d24a1",
+      "triangles": 12819,
+      "joints": 65,
+      "clips": [
+        "Idle",
+        "Phone",
+        "Run",
+        "Sit",
+        "Talk",
+        "Wait",
+        "Walk"
+      ]
+    },
+    {
+      "id": "C015",
+      "url": "./C015.glb",
+      "sex": "female",
+      "ageGroup": "child",
+      "age": 9,
+      "height": 1.27,
+      "build": "stocky",
+      "wardrobe": "Свитшот и свободные джинсы",
+      "wardrobeStyle": "school",
+      "wardrobeVariant": 11,
+      "season": "shoulder",
+      "hair": "Hair_BuzzedFemale",
+      "facialHair": "none",
+      "skinTint": [
+        0.86,
+        0.8,
+        0.74
+      ],
+      "hairTint": [
+        0.083,
+        0.044,
+        0.028
+      ],
+      "bytes": 622848,
+      "sha256": "d2e4cd1f4b5b1f3f5526279fed4fabb923ae9ecd2901f30a7757b17245cb507b",
+      "rawSha256": "35f427be4b72baa7cff8559fc7cf11349967f9e67b4044676bde586379f1ae09",
+      "triangles": 12819,
+      "joints": 65,
+      "clips": [
+        "Idle",
+        "Phone",
+        "Run",
+        "Sit",
+        "Talk",
+        "Wait",
+        "Walk"
+      ]
+    },
+    {
+      "id": "C016",
+      "url": "./C016.glb",
+      "sex": "female",
+      "ageGroup": "teen",
+      "age": 16,
+      "height": 1.66,
+      "build": "slim",
+      "wardrobe": "Короткая куртка и чиносы",
+      "wardrobeStyle": "jacket",
+      "wardrobeVariant": 5,
+      "season": "shoulder",
+      "hair": "Hair_Buns",
+      "facialHair": "none",
+      "skinTint": [
+        0.77,
+        0.69,
+        0.61
+      ],
+      "hairTint": [
+        0.22,
+        0.112,
+        0.058
+      ],
+      "bytes": 703724,
+      "sha256": "cb6e164cd6a9c7733987a90112afe177986d076c501aaf02d788d3f86457efb2",
+      "rawSha256": "a8944b1cbeda4ee87b9acdbf1db70e683f451e30b2c77dfa6e81474527e8b423",
+      "triangles": 12820,
+      "joints": 65,
+      "clips": [
+        "Idle",
+        "Phone",
+        "Run",
+        "Sit",
+        "Talk",
+        "Wait",
+        "Walk"
+      ]
+    },
+    {
+      "id": "C017",
+      "url": "./C017.glb",
+      "sex": "female",
+      "ageGroup": "teen",
+      "age": 13,
+      "height": 1.51,
+      "build": "slim",
+      "wardrobe": "Спортивный комплект",
+      "wardrobeStyle": "sports",
+      "wardrobeVariant": 8,
+      "season": "summer",
+      "hair": "Hair_Buns",
+      "facialHair": "none",
+      "skinTint": [
+        1,
+        1,
+        1
+      ],
+      "hairTint": [
+        0.04,
+        0.023,
+        0.017
+      ],
+      "bytes": 712320,
+      "sha256": "9d2eb2acc121aff959b6c2c9297455aca574819fbf6dd0d806e61be000db8da2",
+      "rawSha256": "3e4712be68ae4e21bdffcdb975ec9dbb9654a101c08b05aaae5c9b34c667d369",
+      "triangles": 12820,
+      "joints": 65,
+      "clips": [
+        "Idle",
+        "Phone",
+        "Run",
+        "Sit",
+        "Talk",
+        "Wait",
+        "Walk"
+      ]
+    },
+    {
+      "id": "C018",
+      "url": "./C018.glb",
+      "sex": "female",
+      "ageGroup": "teen",
+      "age": 17,
+      "height": 1.55,
+      "build": "slim",
+      "wardrobe": "Спортивный комплект",
+      "wardrobeStyle": "sports",
+      "wardrobeVariant": 1,
+      "season": "summer",
+      "hair": "Hair_Buns",
+      "facialHair": "none",
+      "skinTint": [
+        0.77,
+        0.69,
+        0.61
+      ],
+      "hairTint": [
+        0.135,
+        0.065,
+        0.031
+      ],
+      "bytes": 701784,
+      "sha256": "a4c64298cce5483a98d709acbe4c618aee14a3dfedd110ed4e542dd1810c9658",
+      "rawSha256": "daadd0ccef6ede25f5ee0cbf6095f494043ffd12b4d510362d1d104ad48d3e40",
+      "triangles": 12820,
+      "joints": 65,
+      "clips": [
+        "Idle",
+        "Phone",
+        "Run",
+        "Sit",
+        "Talk",
+        "Wait",
+        "Walk"
+      ]
+    },
+    {
+      "id": "C019",
+      "url": "./C019.glb",
+      "sex": "female",
+      "ageGroup": "teen",
+      "age": 16,
+      "height": 1.65,
+      "build": "medium",
+      "wardrobe": "Короткая куртка и чиносы",
+      "wardrobeStyle": "jacket",
+      "wardrobeVariant": 2,
+      "season": "shoulder",
+      "hair": "Hair_Buns",
+      "facialHair": "none",
+      "skinTint": [
+        1,
+        0.97,
+        0.94
+      ],
+      "hairTint": [
+        0.135,
+        0.065,
+        0.031
+      ],
+      "bytes": 706476,
+      "sha256": "3ae1e80df3fa982be5a5a8ca755b8c758df09c61282bd2f13cc352d4ce449736",
+      "rawSha256": "c5a755b057957033732cd5f8929feee5521b3dd966766b653337f3039f265162",
+      "triangles": 12819,
+      "joints": 65,
+      "clips": [
+        "Idle",
+        "Phone",
+        "Run",
+        "Sit",
+        "Talk",
+        "Wait",
+        "Walk"
+      ]
+    },
+    {
+      "id": "C020",
+      "url": "./C020.glb",
+      "sex": "female",
+      "ageGroup": "teen",
+      "age": 14,
+      "height": 1.59,
+      "build": "medium",
+      "wardrobe": "Дождевик с капюшоном и ботинки",
+      "wardrobeStyle": "rain",
+      "wardrobeVariant": 4,
+      "season": "shoulder",
+      "hair": "Hair_Long",
+      "facialHair": "none",
+      "skinTint": [
+        0.97,
+        0.94,
+        0.92
+      ],
+      "hairTint": [
+        0.135,
+        0.065,
+        0.031
+      ],
+      "bytes": 704140,
+      "sha256": "9b1b6ee9f51f124f5d02f0c8be6532809834c0de732c91dab3a29bcc81a173dd",
+      "rawSha256": "3f954c4fb39acc915cace0622cf9fb98138ff9369503137545f6cd4d2a2b8f86",
+      "triangles": 12820,
+      "joints": 65,
+      "clips": [
+        "Idle",
+        "Phone",
+        "Run",
+        "Sit",
+        "Talk",
+        "Wait",
+        "Walk"
+      ]
+    },
+    {
+      "id": "C021",
+      "url": "./C021.glb",
+      "sex": "female",
+      "ageGroup": "teen",
+      "age": 15,
+      "height": 1.53,
+      "build": "medium",
+      "wardrobe": "Стёганый пуховик и зимние ботинки",
+      "wardrobeStyle": "puffer",
+      "wardrobeVariant": 1,
+      "season": "winter",
+      "hair": "Hair_BuzzedFemale",
+      "facialHair": "none",
+      "skinTint": [
+        1,
+        1,
+        1
+      ],
+      "hairTint": [
+        0.135,
+        0.065,
+        0.031
+      ],
+      "bytes": 631768,
+      "sha256": "a1ef94bdba45d3ab63557eac3d5dc8b5f90064b2f203ca9a203a9c0a94c2bb23",
+      "rawSha256": "d199b4fc25f8da7d7cd382b29dc0261cd8a37c6fd7758898105ce7c370ab3cef",
+      "triangles": 12819,
+      "joints": 65,
+      "clips": [
+        "Idle",
+        "Phone",
+        "Run",
+        "Sit",
+        "Talk",
+        "Wait",
+        "Walk"
+      ]
+    },
+    {
+      "id": "C022",
+      "url": "./C022.glb",
+      "sex": "female",
+      "ageGroup": "teen",
+      "age": 13,
+      "height": 1.58,
+      "build": "full",
+      "wardrobe": "Спортивный комплект",
+      "wardrobeStyle": "sports",
+      "wardrobeVariant": 6,
+      "season": "summer",
+      "hair": "Hair_Long",
+      "facialHair": "none",
+      "skinTint": [
+        1,
+        1,
+        1
+      ],
+      "hairTint": [
+        0.39,
+        0.26,
+        0.137
+      ],
+      "bytes": 687840,
+      "sha256": "3c7c5c812c588c864f1ce8b8e66eb52ad35d6ee5bf6e940868d407db68f17d16",
+      "rawSha256": "68d126fdd6e614e9e17a8f5e3623ecbb74775641580c2dadb93d0b99dafd703a",
+      "triangles": 12820,
+      "joints": 65,
+      "clips": [
+        "Idle",
+        "Phone",
+        "Run",
+        "Sit",
+        "Talk",
+        "Wait",
+        "Walk"
+      ]
+    },
+    {
+      "id": "C023",
+      "url": "./C023.glb",
+      "sex": "female",
+      "ageGroup": "teen",
+      "age": 16,
+      "height": 1.62,
+      "build": "full",
+      "wardrobe": "Футболка и прямые джинсы",
+      "wardrobeStyle": "casual",
+      "wardrobeVariant": 4,
+      "season": "summer",
+      "hair": "Hair_Buns",
+      "facialHair": "none",
+      "skinTint": [
+        0.69,
+        0.6,
+        0.52
+      ],
+      "hairTint": [
+        0.25,
+        0.113,
+        0.055
+      ],
+      "bytes": 695588,
+      "sha256": "13d112d1569ae38f02fed07190e94a94a73b7449ff12e9ae33582d4b08f7fc23",
+      "rawSha256": "2f4cbc1d89885219ca48ccd9aee61caf0891f26f3b761ce8a3899d4a4437eee5",
+      "triangles": 12818,
+      "joints": 65,
+      "clips": [
+        "Idle",
+        "Phone",
+        "Run",
+        "Sit",
+        "Talk",
+        "Wait",
+        "Walk"
+      ]
+    },
+    {
+      "id": "C024",
+      "url": "./C024.glb",
+      "sex": "female",
+      "ageGroup": "teen",
+      "age": 16,
+      "height": 1.56,
+      "build": "full",
+      "wardrobe": "Стёганый пуховик и зимние ботинки",
+      "wardrobeStyle": "puffer",
+      "wardrobeVariant": 3,
+      "season": "winter",
+      "hair": "Hair_BuzzedFemale",
+      "facialHair": "none",
+      "skinTint": [
+        0.69,
+        0.6,
+        0.52
+      ],
+      "hairTint": [
+        0.22,
+        0.112,
+        0.058
+      ],
+      "bytes": 637636,
+      "sha256": "b5d9f322eab92ff7e7068cfecb2a1db4187204a357c861dc7d8b8b0276f96955",
+      "rawSha256": "0494e90dce8d172a289fac8981607125712a7da14eda8bc130ad8ca9dfa98ab4",
+      "triangles": 12819,
+      "joints": 65,
+      "clips": [
+        "Idle",
+        "Phone",
+        "Run",
+        "Sit",
+        "Talk",
+        "Wait",
+        "Walk"
+      ]
+    },
+    {
+      "id": "C025",
+      "url": "./C025.glb",
+      "sex": "female",
+      "ageGroup": "teen",
+      "age": 14,
+      "height": 1.56,
+      "build": "athletic",
+      "wardrobe": "Дождевик с капюшоном и ботинки",
+      "wardrobeStyle": "rain",
+      "wardrobeVariant": 2,
+      "season": "shoulder",
+      "hair": "Hair_Buns",
+      "facialHair": "none",
+      "skinTint": [
+        0.86,
+        0.8,
+        0.74
+      ],
+      "hairTint": [
+        0.04,
+        0.023,
+        0.017
+      ],
+      "bytes": 706344,
+      "sha256": "abf8ffdf26156e31ad1d3646669d14543f3add1d493e8fe76a15d2fe307b6bd1",
+      "rawSha256": "2d2af948fe60cff611b4cac012541ff1983d20ba8a91eb740fa9f652b87e5b17",
+      "triangles": 12819,
+      "joints": 65,
+      "clips": [
+        "Idle",
+        "Phone",
+        "Run",
+        "Sit",
+        "Talk",
+        "Wait",
+        "Walk"
+      ]
+    },
+    {
+      "id": "C026",
+      "url": "./C026.glb",
+      "sex": "female",
+      "ageGroup": "teen",
+      "age": 14,
+      "height": 1.6,
+      "build": "athletic",
+      "wardrobe": "Футболка и прямые джинсы",
+      "wardrobeStyle": "casual",
+      "wardrobeVariant": 0,
+      "season": "summer",
+      "hair": "Hair_BuzzedFemale",
+      "facialHair": "none",
+      "skinTint": [
+        0.59,
+        0.5,
+        0.43
+      ],
+      "hairTint": [
+        0.13,
+        0.084,
+        0.062
+      ],
+      "bytes": 622720,
+      "sha256": "34fccb6f662aacd77f254f9fe73b9c8eb6229503afbb7d82e4c6766f3a38bb65",
+      "rawSha256": "5dbf432c22f7f38676bc71686a4c3a1456ab1e4ee05ec8cbcab71f5351226815",
+      "triangles": 12819,
+      "joints": 65,
+      "clips": [
+        "Idle",
+        "Phone",
+        "Run",
+        "Sit",
+        "Talk",
+        "Wait",
+        "Walk"
+      ]
+    },
+    {
+      "id": "C027",
+      "url": "./C027.glb",
+      "sex": "female",
+      "ageGroup": "teen",
+      "age": 16,
+      "height": 1.63,
+      "build": "athletic",
+      "wardrobe": "Дождевик с капюшоном и ботинки",
+      "wardrobeStyle": "rain",
+      "wardrobeVariant": 4,
+      "season": "shoulder",
+      "hair": "Hair_Long",
+      "facialHair": "none",
+      "skinTint": [
+        0.64,
+        0.55,
+        0.48
+      ],
+      "hairTint": [
+        0.22,
+        0.112,
+        0.058
+      ],
+      "bytes": 697204,
+      "sha256": "1508bf4d96e7fe98e72b06cbdf8cf528f0e02232fdb450691ad7a443ba77bc38",
+      "rawSha256": "fda144a207b85df03e56e084993fbc48d567f514139668513c31ec40b2a90068",
+      "triangles": 12820,
+      "joints": 65,
+      "clips": [
+        "Idle",
+        "Phone",
+        "Run",
+        "Sit",
+        "Talk",
+        "Wait",
+        "Walk"
+      ]
+    },
+    {
+      "id": "C028",
+      "url": "./C028.glb",
+      "sex": "female",
+      "ageGroup": "teen",
+      "age": 13,
+      "height": 1.56,
+      "build": "stocky",
+      "wardrobe": "Короткая куртка и чиносы",
+      "wardrobeStyle": "jacket",
+      "wardrobeVariant": 1,
+      "season": "shoulder",
+      "hair": "Hair_Buns",
+      "facialHair": "none",
+      "skinTint": [
+        0.97,
+        0.94,
+        0.92
+      ],
+      "hairTint": [
+        0.48,
+        0.33,
+        0.19
+      ],
+      "bytes": 702184,
+      "sha256": "d9129da6fbcf169599e2014df766d20b39b9f81e189ec40cf299410b9b714333",
+      "rawSha256": "391c5e5ce5f9e7ebbb31fcb69e12b824079e4ee21dde8256802207a445e07fca",
+      "triangles": 12820,
+      "joints": 65,
+      "clips": [
+        "Idle",
+        "Phone",
+        "Run",
+        "Sit",
+        "Talk",
+        "Wait",
+        "Walk"
+      ]
+    },
+    {
+      "id": "C029",
+      "url": "./C029.glb",
+      "sex": "female",
+      "ageGroup": "teen",
+      "age": 13,
+      "height": 1.6,
+      "build": "stocky",
+      "wardrobe": "Стёганый пуховик и зимние ботинки",
+      "wardrobeStyle": "puffer",
+      "wardrobeVariant": 10,
+      "season": "winter",
+      "hair": "Hair_BuzzedFemale",
+      "facialHair": "none",
+      "skinTint": [
+        0.64,
+        0.55,
+        0.48
+      ],
+      "hairTint": [
+        0.04,
+        0.023,
+        0.017
+      ],
+      "bytes": 628856,
+      "sha256": "e1c7872d42d8d00cab88735fb5c3e843bbefc640a2a6f379129b61b82ef11d4f",
+      "rawSha256": "24198a3bac33d3bcb947750a2d2181bc5ec5b1dd74509e414939d7028ec19331",
+      "triangles": 12820,
+      "joints": 65,
+      "clips": [
+        "Idle",
+        "Phone",
+        "Run",
+        "Sit",
+        "Talk",
+        "Wait",
+        "Walk"
+      ]
+    },
+    {
+      "id": "C030",
+      "url": "./C030.glb",
+      "sex": "female",
+      "ageGroup": "teen",
+      "age": 14,
+      "height": 1.54,
+      "build": "stocky",
+      "wardrobe": "Футболка и прямые джинсы",
+      "wardrobeStyle": "casual",
+      "wardrobeVariant": 1,
+      "season": "summer",
+      "hair": "Hair_BuzzedFemale",
+      "facialHair": "none",
+      "skinTint": [
+        0.94,
+        0.89,
+        0.85
+      ],
+      "hairTint": [
+        0.083,
+        0.044,
+        0.028
+      ],
+      "bytes": 632916,
+      "sha256": "daef1e4963974f783ca1bc243cb280204c951864927a0abc9cd8d6447984838d",
+      "rawSha256": "9171619c9f37661416b254c123a1d79583abd344ba1ac032bfc5609ba0b46038",
+      "triangles": 12820,
+      "joints": 65,
+      "clips": [
+        "Idle",
+        "Phone",
+        "Run",
+        "Sit",
+        "Talk",
+        "Wait",
+        "Walk"
+      ]
+    },
+    {
+      "id": "C031",
+      "url": "./C031.glb",
+      "sex": "female",
+      "ageGroup": "adult",
+      "age": 54,
+      "height": 1.69,
+      "build": "slim",
+      "wardrobe": "Футболка и прямые джинсы",
+      "wardrobeStyle": "casual",
+      "wardrobeVariant": 6,
+      "season": "summer",
+      "hair": "Hair_BuzzedFemale",
+      "facialHair": "none",
+      "skinTint": [
+        0.91,
+        0.85,
+        0.79
+      ],
+      "hairTint": [
+        0.1,
+        0.065,
+        0.043
+      ],
+      "bytes": 637876,
+      "sha256": "daaa1126d5b49dd7954a513e3f8edc2cc8608241d63299fba0c55e875f842c63",
+      "rawSha256": "6f8edd71536762eaf438d39a9543eb70d73cb270c87255eece3c247f920966cb",
+      "triangles": 12820,
+      "joints": 65,
+      "clips": [
+        "Idle",
+        "Phone",
+        "Run",
+        "Sit",
+        "Talk",
+        "Wait",
+        "Walk"
+      ]
+    },
+    {
+      "id": "C032",
+      "url": "./C032.glb",
+      "sex": "female",
+      "ageGroup": "adult",
+      "age": 20,
+      "height": 1.53,
+      "build": "slim",
+      "wardrobe": "Рубашка и брюки карго",
+      "wardrobeStyle": "work",
+      "wardrobeVariant": 8,
+      "season": "summer",
+      "hair": "Hair_Buns",
+      "facialHair": "none",
+      "skinTint": [
+        0.91,
+        0.85,
+        0.79
+      ],
+      "hairTint": [
+        0.25,
+        0.113,
+        0.055
+      ],
+      "bytes": 696576,
+      "sha256": "31515b6b04cd824231513a5b82205ab3f96f6d1a6808e12aa3f53b3dd5fceacd",
+      "rawSha256": "1d85fd1be4bb6f6cc1d32b17e080ec960db71ce348b239584be0a386b7d385df",
+      "triangles": 12819,
+      "joints": 65,
+      "clips": [
+        "Idle",
+        "Phone",
+        "Run",
+        "Sit",
+        "Talk",
+        "Wait",
+        "Walk"
+      ]
+    },
+    {
+      "id": "C033",
+      "url": "./C033.glb",
+      "sex": "female",
+      "ageGroup": "adult",
+      "age": 44,
+      "height": 1.57,
+      "build": "slim",
+      "wardrobe": "Городской деловой костюм",
+      "wardrobeStyle": "business",
+      "wardrobeVariant": 9,
+      "season": "shoulder",
+      "hair": "Hair_Buns",
+      "facialHair": "none",
+      "skinTint": [
+        0.59,
+        0.5,
+        0.43
+      ],
+      "hairTint": [
+        0.39,
+        0.26,
+        0.137
+      ],
+      "bytes": 706876,
+      "sha256": "a73c60b0a465d9dfbe722ba2a242ce957599b2d2b32900d48201e00a393ce58e",
+      "rawSha256": "a312717e2c117983a052a0477ddb0ca0a4ac015636e08f2a66a1ca730400c664",
+      "triangles": 12820,
+      "joints": 65,
+      "clips": [
+        "Idle",
+        "Phone",
+        "Run",
+        "Sit",
+        "Talk",
+        "Wait",
+        "Walk"
+      ]
+    },
+    {
+      "id": "C034",
+      "url": "./C034.glb",
+      "sex": "female",
+      "ageGroup": "adult",
+      "age": 61,
+      "height": 1.71,
+      "build": "medium",
+      "wardrobe": "Спортивный комплект",
+      "wardrobeStyle": "sports",
+      "wardrobeVariant": 8,
+      "season": "summer",
+      "hair": "Hair_Buns",
+      "facialHair": "none",
+      "skinTint": [
+        0.97,
+        0.94,
+        0.92
+      ],
+      "hairTint": [
+        0.25,
+        0.113,
+        0.055
+      ],
+      "bytes": 710216,
+      "sha256": "a526791023e6cd8530fd1afd90ce94997a404cfd1c6f229ee944f70650349dab",
+      "rawSha256": "c3cf163f4cef1cd75e5cf87381c5e44cbc197f905fe2f8493369b352aa106bcc",
+      "triangles": 12820,
+      "joints": 65,
+      "clips": [
+        "Idle",
+        "Phone",
+        "Run",
+        "Sit",
+        "Talk",
+        "Wait",
+        "Walk"
+      ]
+    },
+    {
+      "id": "C035",
+      "url": "./C035.glb",
+      "sex": "female",
+      "ageGroup": "adult",
+      "age": 40,
+      "height": 1.74,
+      "build": "medium",
+      "wardrobe": "Футболка и прямые джинсы",
+      "wardrobeStyle": "casual",
+      "wardrobeVariant": 9,
+      "season": "summer",
+      "hair": "Hair_Buns",
+      "facialHair": "none",
+      "skinTint": [
+        0.91,
+        0.85,
+        0.79
+      ],
+      "hairTint": [
+        0.39,
+        0.26,
+        0.137
+      ],
+      "bytes": 703224,
+      "sha256": "07177ba12145c5dd6054ffd34c1efd4b8eafe19766cf353a215d1584a7c47482",
+      "rawSha256": "b5f79eb2d0f843892d06abe043c3ccadf0b75131579d931900c5b85864b39890",
+      "triangles": 12819,
+      "joints": 65,
+      "clips": [
+        "Idle",
+        "Phone",
+        "Run",
+        "Sit",
+        "Talk",
+        "Wait",
+        "Walk"
+      ]
+    },
+    {
+      "id": "C036",
+      "url": "./C036.glb",
+      "sex": "female",
+      "ageGroup": "adult",
+      "age": 26,
+      "height": 1.71,
+      "build": "medium",
+      "wardrobe": "Длинное пальто и брюки",
+      "wardrobeStyle": "coat",
+      "wardrobeVariant": 5,
+      "season": "winter",
+      "hair": "Hair_BuzzedFemale",
+      "facialHair": "none",
+      "skinTint": [
+        0.73,
+        0.64,
+        0.56
+      ],
+      "hairTint": [
+        0.22,
+        0.112,
+        0.058
+      ],
+      "bytes": 642984,
+      "sha256": "ebbd8c2b2e209c319bf0623aa1fbbae15ea010159b2ae424b8a94e0eeb6129d8",
+      "rawSha256": "fd826e659657c67f6ec97d496a5e2527b92b173ed64a877ac9dc90dfb4b31d0f",
+      "triangles": 12820,
+      "joints": 65,
+      "clips": [
+        "Idle",
+        "Phone",
+        "Run",
+        "Sit",
+        "Talk",
+        "Wait",
+        "Walk"
+      ]
+    },
+    {
+      "id": "C037",
+      "url": "./C037.glb",
+      "sex": "female",
+      "ageGroup": "adult",
+      "age": 38,
+      "height": 1.64,
+      "build": "full",
+      "wardrobe": "Рубашка и брюки карго",
+      "wardrobeStyle": "work",
+      "wardrobeVariant": 1,
+      "season": "summer",
+      "hair": "Hair_Long",
+      "facialHair": "none",
+      "skinTint": [
+        1,
+        0.97,
+        0.94
+      ],
+      "hairTint": [
+        0.04,
+        0.023,
+        0.017
+      ],
+      "bytes": 689448,
+      "sha256": "67c50e1438f7c656fdefa46d8a7c33dcb0b5e85c450105193ecc9ed04d53b000",
+      "rawSha256": "9bfc556827a3cfc6463bbcedf0311e790c31eed25c4c8541e6ac6ba2eba352d1",
+      "triangles": 12819,
+      "joints": 65,
+      "clips": [
+        "Idle",
+        "Phone",
+        "Run",
+        "Sit",
+        "Talk",
+        "Wait",
+        "Walk"
+      ]
+    },
+    {
+      "id": "C038",
+      "url": "./C038.glb",
+      "sex": "female",
+      "ageGroup": "adult",
+      "age": 52,
+      "height": 1.55,
+      "build": "full",
+      "wardrobe": "Курьерская куртка со светоотражающими полосами",
+      "wardrobeStyle": "courier",
+      "wardrobeVariant": 3,
+      "season": "shoulder",
+      "hair": "Hair_Long",
+      "facialHair": "none",
+      "skinTint": [
+        0.91,
+        0.85,
+        0.79
+      ],
+      "hairTint": [
+        0.39,
+        0.26,
+        0.137
+      ],
+      "bytes": 703548,
+      "sha256": "294bdc9e42b3381cfcd7993a53b431c1d2ba4d630dcc55a47f8567944c84f04d",
+      "rawSha256": "275bdb80de01fcd9561a15ef652a7fcae6de629c07b3bedf2fc2865d4d010ace",
+      "triangles": 12819,
+      "joints": 65,
+      "clips": [
+        "Idle",
+        "Phone",
+        "Run",
+        "Sit",
+        "Talk",
+        "Wait",
+        "Walk"
+      ]
+    },
+    {
+      "id": "C039",
+      "url": "./C039.glb",
+      "sex": "female",
+      "ageGroup": "adult",
+      "age": 34,
+      "height": 1.73,
+      "build": "full",
+      "wardrobe": "Дождевик с капюшоном и ботинки",
+      "wardrobeStyle": "rain",
+      "wardrobeVariant": 11,
+      "season": "shoulder",
+      "hair": "Hair_Long",
+      "facialHair": "none",
+      "skinTint": [
+        0.81,
+        0.73,
+        0.66
+      ],
+      "hairTint": [
+        0.083,
+        0.044,
+        0.028
+      ],
+      "bytes": 705864,
+      "sha256": "4cd79b469b502d580e999b505d00d406c22a8cbd5f35115e1508d5fdb6317991",
+      "rawSha256": "cfd254bd085de14652751a6f722847d96529fe0c9bb07f4e67f6a66e58a7a640",
+      "triangles": 12819,
+      "joints": 65,
+      "clips": [
+        "Idle",
+        "Phone",
+        "Run",
+        "Sit",
+        "Talk",
+        "Wait",
+        "Walk"
+      ]
+    },
+    {
+      "id": "C040",
+      "url": "./C040.glb",
+      "sex": "female",
+      "ageGroup": "adult",
+      "age": 59,
+      "height": 1.76,
+      "build": "athletic",
+      "wardrobe": "Дождевик с капюшоном и ботинки",
+      "wardrobeStyle": "rain",
+      "wardrobeVariant": 1,
+      "season": "shoulder",
+      "hair": "Hair_Long",
+      "facialHair": "none",
+      "skinTint": [
+        1,
+        0.97,
+        0.94
+      ],
+      "hairTint": [
+        0.5,
+        0.47,
+        0.42
+      ],
+      "bytes": 699176,
+      "sha256": "70e420cc82e9fc6ae64cf3d61770cb7298f484b433a7c1d15db61dd8c8700623",
+      "rawSha256": "7b7895a2e5194d8bd37c1e1b94c0d3fc2b5f9fdd3d5818acef2464db2afb1008",
+      "triangles": 12820,
+      "joints": 65,
+      "clips": [
+        "Idle",
+        "Phone",
+        "Run",
+        "Sit",
+        "Talk",
+        "Wait",
+        "Walk"
+      ]
+    },
+    {
+      "id": "C041",
+      "url": "./C041.glb",
+      "sex": "female",
+      "ageGroup": "adult",
+      "age": 29,
+      "height": 1.62,
+      "build": "athletic",
+      "wardrobe": "Городской деловой костюм",
+      "wardrobeStyle": "business",
+      "wardrobeVariant": 2,
+      "season": "shoulder",
+      "hair": "Hair_Long",
+      "facialHair": "none",
+      "skinTint": [
+        0.73,
+        0.64,
+        0.56
+      ],
+      "hairTint": [
+        0.48,
+        0.33,
+        0.19
+      ],
+      "bytes": 696700,
+      "sha256": "39e2d5f0388a54254dab7e74d8c749be9aa8636845c994f53383e0a3c6736dcb",
+      "rawSha256": "b20a5d8916e6e7d1a2dbede5ecda189696590295848ed0ebf4bdaf4be792c0d5",
+      "triangles": 12819,
+      "joints": 65,
+      "clips": [
+        "Idle",
+        "Phone",
+        "Run",
+        "Sit",
+        "Talk",
+        "Wait",
+        "Walk"
+      ]
+    },
+    {
+      "id": "C042",
+      "url": "./C042.glb",
+      "sex": "female",
+      "ageGroup": "adult",
+      "age": 31,
+      "height": 1.56,
+      "build": "athletic",
+      "wardrobe": "Городской деловой костюм",
+      "wardrobeStyle": "business",
+      "wardrobeVariant": 10,
+      "season": "shoulder",
+      "hair": "Hair_BuzzedFemale",
+      "facialHair": "none",
+      "skinTint": [
+        0.64,
+        0.55,
+        0.48
+      ],
+      "hairTint": [
+        0.25,
+        0.113,
+        0.055
+      ],
+      "bytes": 653448,
+      "sha256": "a089a1b6f620c52702e291e6099d2549cc6c62d10ba517ee759c0c7c78dcef01",
+      "rawSha256": "3c325bbaebab2f51a8a4aaf5f3d5669a7f2c3b26909199ec1e8757c43dce67c8",
+      "triangles": 12820,
+      "joints": 65,
+      "clips": [
+        "Idle",
+        "Phone",
+        "Run",
+        "Sit",
+        "Talk",
+        "Wait",
+        "Walk"
+      ]
+    },
+    {
+      "id": "C043",
+      "url": "./C043.glb",
+      "sex": "female",
+      "ageGroup": "adult",
+      "age": 59,
+      "height": 1.68,
+      "build": "stocky",
+      "wardrobe": "Форма охранника с кепкой",
+      "wardrobeStyle": "security",
+      "wardrobeVariant": 1,
+      "season": "shoulder",
+      "hair": "Hair_BuzzedFemale",
+      "facialHair": "none",
+      "skinTint": [
+        0.77,
+        0.69,
+        0.61
+      ],
+      "hairTint": [
+        0.34,
+        0.3,
+        0.25
+      ],
+      "bytes": 626756,
+      "sha256": "7e038f8acca966cfe7487944e89d36b2d0051217ea267d1723e5886d59b3eb0a",
+      "rawSha256": "fcf99a14d2710fc12e9685b9f8e4a5a88ea3cd366bd4054f96d7761729d51299",
+      "triangles": 12819,
+      "joints": 65,
+      "clips": [
+        "Idle",
+        "Phone",
+        "Run",
+        "Sit",
+        "Talk",
+        "Wait",
+        "Walk"
+      ]
+    },
+    {
+      "id": "C044",
+      "url": "./C044.glb",
+      "sex": "female",
+      "ageGroup": "adult",
+      "age": 25,
+      "height": 1.64,
+      "build": "stocky",
+      "wardrobe": "Спортивный комплект",
+      "wardrobeStyle": "sports",
+      "wardrobeVariant": 1,
+      "season": "summer",
+      "hair": "Hair_BuzzedFemale",
+      "facialHair": "none",
+      "skinTint": [
+        0.81,
+        0.73,
+        0.66
+      ],
+      "hairTint": [
+        0.083,
+        0.044,
+        0.028
+      ],
+      "bytes": 652856,
+      "sha256": "5d831524fc0dae050d4c5726df9bd21ff2add778134255a2064fb2402c609951",
+      "rawSha256": "b0b117b7bcfe08a24d470b126b9f0dd33ee4af40ed00555c12e577c973323f80",
+      "triangles": 12819,
+      "joints": 65,
+      "clips": [
+        "Idle",
+        "Phone",
+        "Run",
+        "Sit",
+        "Talk",
+        "Wait",
+        "Walk"
+      ]
+    },
+    {
+      "id": "C045",
+      "url": "./C045.glb",
+      "sex": "female",
+      "ageGroup": "adult",
+      "age": 47,
+      "height": 1.63,
+      "build": "stocky",
+      "wardrobe": "Спортивный комплект",
+      "wardrobeStyle": "sports",
+      "wardrobeVariant": 6,
+      "season": "summer",
+      "hair": "Hair_BuzzedFemale",
+      "facialHair": "none",
+      "skinTint": [
+        0.97,
+        0.94,
+        0.92
+      ],
+      "hairTint": [
+        0.04,
+        0.023,
+        0.017
+      ],
+      "bytes": 645376,
+      "sha256": "266d62cc2bb19e6e6076911f05f7aa405acaca5c9aa541de6b77962b2a33241b",
+      "rawSha256": "d39bfbe343a885a1e06767f364a5321a0c2e69b6f12279850d7ceec7e356d008",
+      "triangles": 12820,
+      "joints": 65,
+      "clips": [
+        "Idle",
+        "Phone",
+        "Run",
+        "Sit",
+        "Talk",
+        "Wait",
+        "Walk"
+      ]
+    },
+    {
+      "id": "C046",
+      "url": "./C046.glb",
+      "sex": "female",
+      "ageGroup": "elder",
+      "age": 76,
+      "height": 1.57,
+      "build": "slim",
+      "wardrobe": "Стёганый пуховик и зимние ботинки",
+      "wardrobeStyle": "puffer",
+      "wardrobeVariant": 7,
+      "season": "winter",
+      "hair": "Hair_BuzzedFemale",
+      "facialHair": "none",
+      "skinTint": [
+        0.94,
+        0.89,
+        0.85
+      ],
+      "hairTint": [
+        0.34,
+        0.3,
+        0.25
+      ],
+      "bytes": 646528,
+      "sha256": "ff4f0ddaf1014976bb85e6d1609330df8dde9ac97ba091d4aa113819549b5a89",
+      "rawSha256": "8c68ee0edef6ca2c5937d2b10600bb5b77aba32a69580390cbaf6d9bc3ab1699",
+      "triangles": 12820,
+      "joints": 65,
+      "clips": [
+        "Idle",
+        "Phone",
+        "Run",
+        "Sit",
+        "Talk",
+        "Wait",
+        "Walk"
+      ]
+    },
+    {
+      "id": "C047",
+      "url": "./C047.glb",
+      "sex": "female",
+      "ageGroup": "elder",
+      "age": 68,
+      "height": 1.59,
+      "build": "slim",
+      "wardrobe": "Длинное пальто и брюки",
+      "wardrobeStyle": "coat",
+      "wardrobeVariant": 7,
+      "season": "winter",
+      "hair": "Hair_Long",
+      "facialHair": "none",
+      "skinTint": [
+        0.81,
+        0.73,
+        0.66
+      ],
+      "hairTint": [
+        0.355,
+        0.33,
+        0.295
+      ],
+      "bytes": 702396,
+      "sha256": "5875f7c58736b4eadadb7842d5da2b1bbd1ba85a9f4c1c958d4ea6b0c4087b7e",
+      "rawSha256": "b3b213f02821976be86a1c1ae684a89c17a06baf13b9923f5b51b9dc98a621be",
+      "triangles": 12820,
+      "joints": 65,
+      "clips": [
+        "Idle",
+        "Phone",
+        "Run",
+        "Sit",
+        "Talk",
+        "Wait",
+        "Walk"
+      ]
+    },
+    {
+      "id": "C048",
+      "url": "./C048.glb",
+      "sex": "female",
+      "ageGroup": "elder",
+      "age": 81,
+      "height": 1.6,
+      "build": "slim",
+      "wardrobe": "Городской деловой костюм",
+      "wardrobeStyle": "business",
+      "wardrobeVariant": 9,
+      "season": "shoulder",
+      "hair": "Hair_Long",
+      "facialHair": "none",
+      "skinTint": [
+        0.64,
+        0.55,
+        0.48
+      ],
+      "hairTint": [
+        0.65,
+        0.63,
+        0.6
+      ],
+      "bytes": 701720,
+      "sha256": "aeb74aaeb1b13c322bdd7f6990d8c7a7fc1af0d5b3b19f22bed6f594f6ee0edc",
+      "rawSha256": "02623fa175b479b689b1e148dc6bbf3101684f683b2c545d5a73ed10fb16a2c0",
+      "triangles": 12820,
+      "joints": 65,
+      "clips": [
+        "Idle",
+        "Phone",
+        "Run",
+        "Sit",
+        "Talk",
+        "Wait",
+        "Walk"
+      ]
+    },
+    {
+      "id": "C049",
+      "url": "./C049.glb",
+      "sex": "female",
+      "ageGroup": "elder",
+      "age": 67,
+      "height": 1.66,
+      "build": "medium",
+      "wardrobe": "Длинное пальто и брюки",
+      "wardrobeStyle": "coat",
+      "wardrobeVariant": 2,
+      "season": "winter",
+      "hair": "Hair_BuzzedFemale",
+      "facialHair": "none",
+      "skinTint": [
+        0.77,
+        0.69,
+        0.61
+      ],
+      "hairTint": [
+        0.57,
+        0.55,
+        0.52
+      ],
+      "bytes": 652724,
+      "sha256": "97f13e51aafe992e39b99ab61f72a5bd2eb3df9795f176b8037704140d25984c",
+      "rawSha256": "0969af1609c1bac957838165ab11f359936165015a5448905302428e9672da48",
+      "triangles": 12820,
+      "joints": 65,
+      "clips": [
+        "Idle",
+        "Phone",
+        "Run",
+        "Sit",
+        "Talk",
+        "Wait",
+        "Walk"
+      ]
+    },
+    {
+      "id": "C050",
+      "url": "./C050.glb",
+      "sex": "female",
+      "ageGroup": "elder",
+      "age": 79,
+      "height": 1.52,
+      "build": "medium",
+      "wardrobe": "Короткая куртка и чиносы",
+      "wardrobeStyle": "jacket",
+      "wardrobeVariant": 4,
+      "season": "shoulder",
+      "hair": "Hair_Buns",
+      "facialHair": "none",
+      "skinTint": [
+        0.94,
+        0.89,
+        0.85
+      ],
+      "hairTint": [
+        0.355,
+        0.33,
+        0.295
+      ],
+      "bytes": 719464,
+      "sha256": "d0787420ad84182778959bce53f077a523ee0bb122fdf687fe5cd3743fc60c2e",
+      "rawSha256": "e23aa7f21da1625bff32aa8365a5b9eea27e2a5606031ca0b87de4a750b55c44",
+      "triangles": 12819,
+      "joints": 65,
+      "clips": [
+        "Idle",
+        "Phone",
+        "Run",
+        "Sit",
+        "Talk",
+        "Wait",
+        "Walk"
+      ]
+    },
+    {
+      "id": "C051",
+      "url": "./C051.glb",
+      "sex": "female",
+      "ageGroup": "elder",
+      "age": 77,
+      "height": 1.61,
+      "build": "medium",
+      "wardrobe": "Короткая куртка и чиносы",
+      "wardrobeStyle": "jacket",
+      "wardrobeVariant": 7,
+      "season": "shoulder",
+      "hair": "Hair_Buns",
+      "facialHair": "none",
+      "skinTint": [
+        0.86,
+        0.8,
+        0.74
+      ],
+      "hairTint": [
+        0.355,
+        0.33,
+        0.295
+      ],
+      "bytes": 714556,
+      "sha256": "11ff3550028ac746e4bc58ca0650d6c6fc7e82172ca6b73d74147d7756d92b83",
+      "rawSha256": "8d34a5d0a7bd652900e71765d7b7a488ba7cb918fe2c3f2f821e06a7f1378646",
+      "triangles": 12819,
+      "joints": 65,
+      "clips": [
+        "Idle",
+        "Phone",
+        "Run",
+        "Sit",
+        "Talk",
+        "Wait",
+        "Walk"
+      ]
+    },
+    {
+      "id": "C052",
+      "url": "./C052.glb",
+      "sex": "female",
+      "ageGroup": "elder",
+      "age": 69,
+      "height": 1.57,
+      "build": "full",
+      "wardrobe": "Короткая куртка и чиносы",
+      "wardrobeStyle": "jacket",
+      "wardrobeVariant": 9,
+      "season": "shoulder",
+      "hair": "Hair_Long",
+      "facialHair": "none",
+      "skinTint": [
+        0.91,
+        0.85,
+        0.79
+      ],
+      "hairTint": [
+        0.57,
+        0.55,
+        0.52
+      ],
+      "bytes": 695640,
+      "sha256": "fee215548c332fb3d0c2c4071448e740a44a024dcb40167d6c1d761e6f20d19a",
+      "rawSha256": "c3c49529fc5f0f44684325e9de82d8e87b9772918ec0038b078ccfd5904952d3",
+      "triangles": 12820,
+      "joints": 65,
+      "clips": [
+        "Idle",
+        "Phone",
+        "Run",
+        "Sit",
+        "Talk",
+        "Wait",
+        "Walk"
+      ]
+    },
+    {
+      "id": "C053",
+      "url": "./C053.glb",
+      "sex": "female",
+      "ageGroup": "elder",
+      "age": 74,
+      "height": 1.49,
+      "build": "full",
+      "wardrobe": "Дождевик с капюшоном и ботинки",
+      "wardrobeStyle": "rain",
+      "wardrobeVariant": 10,
+      "season": "shoulder",
+      "hair": "Hair_BuzzedFemale",
+      "facialHair": "none",
+      "skinTint": [
+        0.73,
+        0.64,
+        0.56
+      ],
+      "hairTint": [
+        0.1,
+        0.065,
+        0.043
+      ],
+      "bytes": 644504,
+      "sha256": "74bc8bf7816bce6d88f43baecece063f8c63a6cf91044df257aa77504e0e5ebf",
+      "rawSha256": "2c44762d59220e4d47b14c7ac04455473c19fe2b00625fc854a57bdf2d935d41",
+      "triangles": 12819,
+      "joints": 65,
+      "clips": [
+        "Idle",
+        "Phone",
+        "Run",
+        "Sit",
+        "Talk",
+        "Wait",
+        "Walk"
+      ]
+    },
+    {
+      "id": "C054",
+      "url": "./C054.glb",
+      "sex": "female",
+      "ageGroup": "elder",
+      "age": 71,
+      "height": 1.55,
+      "build": "full",
+      "wardrobe": "Городской деловой костюм",
+      "wardrobeStyle": "business",
+      "wardrobeVariant": 8,
+      "season": "shoulder",
+      "hair": "Hair_Long",
+      "facialHair": "none",
+      "skinTint": [
+        0.94,
+        0.89,
+        0.85
+      ],
+      "hairTint": [
+        0.34,
+        0.3,
+        0.25
+      ],
+      "bytes": 699532,
+      "sha256": "13b303e5677f011f8d0e26768037132f94ea331d8cb0307e76dcd0598d1802a5",
+      "rawSha256": "72837bff57d3bb29cb5c60a3e6e7761a05a3d28cd7291b3b28c203b9f5559c61",
+      "triangles": 12820,
+      "joints": 65,
+      "clips": [
+        "Idle",
+        "Phone",
+        "Run",
+        "Sit",
+        "Talk",
+        "Wait",
+        "Walk"
+      ]
+    },
+    {
+      "id": "C055",
+      "url": "./C055.glb",
+      "sex": "female",
+      "ageGroup": "elder",
+      "age": 73,
+      "height": 1.53,
+      "build": "athletic",
+      "wardrobe": "Стёганый пуховик и зимние ботинки",
+      "wardrobeStyle": "puffer",
+      "wardrobeVariant": 1,
+      "season": "winter",
+      "hair": "Hair_Buns",
+      "facialHair": "none",
+      "skinTint": [
+        1,
+        0.97,
+        0.94
+      ],
+      "hairTint": [
+        0.57,
+        0.55,
+        0.52
+      ],
+      "bytes": 699540,
+      "sha256": "4579d715c0ec701d0afac27db74de182acfa1a70921da75fa29713a74b14a701",
+      "rawSha256": "cd31c9a050ea51a1c10ce5c67cf6ff5b3233ac162853c7bf8b3a9de2358df1b1",
+      "triangles": 12818,
+      "joints": 65,
+      "clips": [
+        "Idle",
+        "Phone",
+        "Run",
+        "Sit",
+        "Talk",
+        "Wait",
+        "Walk"
+      ]
+    },
+    {
+      "id": "C056",
+      "url": "./C056.glb",
+      "sex": "female",
+      "ageGroup": "elder",
+      "age": 80,
+      "height": 1.57,
+      "build": "athletic",
+      "wardrobe": "Дождевик с капюшоном и ботинки",
+      "wardrobeStyle": "rain",
+      "wardrobeVariant": 3,
+      "season": "shoulder",
+      "hair": "Hair_Long",
+      "facialHair": "none",
+      "skinTint": [
+        1,
+        1,
+        1
+      ],
+      "hairTint": [
+        0.355,
+        0.33,
+        0.295
+      ],
+      "bytes": 700776,
+      "sha256": "f78b04b5ab01a3c4eb27f1e4ed2db4e32a5b494338749713600e8b1c888c8013",
+      "rawSha256": "fed64c45de19bc042123cef969af7e5fea57e975c62f72082ddcb89bbd5f3cf7",
+      "triangles": 12820,
+      "joints": 65,
+      "clips": [
+        "Idle",
+        "Phone",
+        "Run",
+        "Sit",
+        "Talk",
+        "Wait",
+        "Walk"
+      ]
+    },
+    {
+      "id": "C057",
+      "url": "./C057.glb",
+      "sex": "female",
+      "ageGroup": "elder",
+      "age": 73,
+      "height": 1.6,
+      "build": "athletic",
+      "wardrobe": "Дождевик с капюшоном и ботинки",
+      "wardrobeStyle": "rain",
+      "wardrobeVariant": 2,
+      "season": "shoulder",
+      "hair": "Hair_BuzzedFemale",
+      "facialHair": "none",
+      "skinTint": [
+        0.81,
+        0.73,
+        0.66
+      ],
+      "hairTint": [
+        0.355,
+        0.33,
+        0.295
+      ],
+      "bytes": 659676,
+      "sha256": "0ee56f60ae9f203b6ad77af68f2785e3df8940d6e2e865a94d7eded130aadcb4",
+      "rawSha256": "cbd206e9440b185f347e8a825a6148e282e11ffc9f814a35549afb3d0a786e36",
+      "triangles": 12820,
+      "joints": 65,
+      "clips": [
+        "Idle",
+        "Phone",
+        "Run",
+        "Sit",
+        "Talk",
+        "Wait",
+        "Walk"
+      ]
+    },
+    {
+      "id": "C058",
+      "url": "./C058.glb",
+      "sex": "female",
+      "ageGroup": "elder",
+      "age": 78,
+      "height": 1.51,
+      "build": "stocky",
+      "wardrobe": "Стёганый пуховик и зимние ботинки",
+      "wardrobeStyle": "puffer",
+      "wardrobeVariant": 7,
+      "season": "winter",
+      "hair": "Hair_BuzzedFemale",
+      "facialHair": "none",
+      "skinTint": [
+        0.64,
+        0.55,
+        0.48
+      ],
+      "hairTint": [
+        0.5,
+        0.47,
+        0.42
+      ],
+      "bytes": 646896,
+      "sha256": "5621643075d3388edd30dbb181c8ee6a46f406056a0d4aa5d8a7d8e781f8ee6c",
+      "rawSha256": "a91c3765c7676e9ad256ffb61547a1d3142e67f1082709879a97faac1b5b7f27",
+      "triangles": 12819,
+      "joints": 65,
+      "clips": [
+        "Idle",
+        "Phone",
+        "Run",
+        "Sit",
+        "Talk",
+        "Wait",
+        "Walk"
+      ]
+    },
+    {
+      "id": "C059",
+      "url": "./C059.glb",
+      "sex": "female",
+      "ageGroup": "elder",
+      "age": 80,
+      "height": 1.47,
+      "build": "stocky",
+      "wardrobe": "Дождевик с капюшоном и ботинки",
+      "wardrobeStyle": "rain",
+      "wardrobeVariant": 0,
+      "season": "shoulder",
+      "hair": "Hair_Buns",
+      "facialHair": "none",
+      "skinTint": [
+        0.69,
+        0.6,
+        0.52
+      ],
+      "hairTint": [
+        0.79,
+        0.77,
+        0.72
+      ],
+      "bytes": 717116,
+      "sha256": "681389f30bdf19b37ff54b0e05cc09aa602e23c5153a9247e1ede34de4d90a85",
+      "rawSha256": "15758f2b3fbcf01ba2421896438a35f9ce342336103c2c8cdd3f20ec95671c5c",
+      "triangles": 12820,
+      "joints": 65,
+      "clips": [
+        "Idle",
+        "Phone",
+        "Run",
+        "Sit",
+        "Talk",
+        "Wait",
+        "Walk"
+      ]
+    },
+    {
+      "id": "C060",
+      "url": "./C060.glb",
+      "sex": "female",
+      "ageGroup": "elder",
+      "age": 75,
+      "height": 1.47,
+      "build": "stocky",
+      "wardrobe": "Стёганый пуховик и зимние ботинки",
+      "wardrobeStyle": "puffer",
+      "wardrobeVariant": 9,
+      "season": "winter",
+      "hair": "Hair_BuzzedFemale",
+      "facialHair": "none",
+      "skinTint": [
+        0.86,
+        0.8,
+        0.74
+      ],
+      "hairTint": [
+        0.34,
+        0.3,
+        0.25
+      ],
+      "bytes": 634704,
+      "sha256": "49819e45780742a213a77322c2ee219f549da60094c45a2f08c83b37d275a483",
+      "rawSha256": "e4fd7cbcd02adbd6279a31a34407b444a74eeb3f70d880582a2ba3c486b62ec7",
+      "triangles": 12820,
+      "joints": 65,
+      "clips": [
+        "Idle",
+        "Phone",
+        "Run",
+        "Sit",
+        "Talk",
+        "Wait",
+        "Walk"
+      ]
+    },
+    {
+      "id": "C061",
+      "url": "./C061.glb",
+      "sex": "male",
+      "ageGroup": "child",
+      "age": 7,
+      "height": 1.29,
+      "build": "slim",
+      "wardrobe": "Спортивный комплект",
+      "wardrobeStyle": "sports",
+      "wardrobeVariant": 0,
+      "season": "summer",
+      "hair": "Hair_SimpleParted",
+      "facialHair": "none",
+      "skinTint": [
+        1,
+        0.97,
+        0.94
+      ],
+      "hairTint": [
+        0.48,
+        0.33,
+        0.19
+      ],
+      "bytes": 628904,
+      "sha256": "a25a989631694574c209dd4042124411330b01afa9af15cf05994fa8bc17c324",
+      "rawSha256": "dcca43eaa0a3830c4b0e9b7111f3df576bdd1f4871d711a57db255dbbde72f42",
+      "triangles": 12820,
+      "joints": 65,
+      "clips": [
+        "Idle",
+        "Phone",
+        "Run",
+        "Sit",
+        "Talk",
+        "Wait",
+        "Walk"
+      ]
+    },
+    {
+      "id": "C062",
+      "url": "./C062.glb",
+      "sex": "male",
+      "ageGroup": "child",
+      "age": 10,
+      "height": 1.33,
+      "build": "slim",
+      "wardrobe": "Футболка и прямые джинсы",
+      "wardrobeStyle": "casual",
+      "wardrobeVariant": 5,
+      "season": "summer",
+      "hair": "Hair_SimpleParted",
+      "facialHair": "none",
+      "skinTint": [
+        0.73,
+        0.64,
+        0.56
+      ],
+      "hairTint": [
+        0.135,
+        0.065,
+        0.031
+      ],
+      "bytes": 638408,
+      "sha256": "8b5c3873d96787d36f2d23520bbf3d9fb333fa5b2e071594d54e5c9d75d8fbdf",
+      "rawSha256": "d2769424ae8883e6790f582ec972896fa83e2d611d8db8b4107cde8b9ec74948",
+      "triangles": 12819,
+      "joints": 65,
+      "clips": [
+        "Idle",
+        "Phone",
+        "Run",
+        "Sit",
+        "Talk",
+        "Wait",
+        "Walk"
+      ]
+    },
+    {
+      "id": "C063",
+      "url": "./C063.glb",
+      "sex": "male",
+      "ageGroup": "child",
+      "age": 11,
+      "height": 1.42,
+      "build": "slim",
+      "wardrobe": "Дождевик с капюшоном и ботинки",
+      "wardrobeStyle": "rain",
+      "wardrobeVariant": 3,
+      "season": "shoulder",
+      "hair": "Hair_Buzzed",
+      "facialHair": "none",
+      "skinTint": [
+        0.91,
+        0.85,
+        0.79
+      ],
+      "hairTint": [
+        0.39,
+        0.26,
+        0.137
+      ],
+      "bytes": 653408,
+      "sha256": "cf4304f6c6108bc60dd869f36214af2ba323544a11b1acb432602acbb3c01d6e",
+      "rawSha256": "5c05efe134c2c12d76b9cb3ed0d3ac3e8350745504a9744be28427b33a5ded36",
+      "triangles": 12820,
+      "joints": 65,
+      "clips": [
+        "Idle",
+        "Phone",
+        "Run",
+        "Sit",
+        "Talk",
+        "Wait",
+        "Walk"
+      ]
+    },
+    {
+      "id": "C064",
+      "url": "./C064.glb",
+      "sex": "male",
+      "ageGroup": "child",
+      "age": 11,
+      "height": 1.44,
+      "build": "medium",
+      "wardrobe": "Дождевик с капюшоном и ботинки",
+      "wardrobeStyle": "rain",
+      "wardrobeVariant": 3,
+      "season": "shoulder",
+      "hair": "Hair_SimpleParted",
+      "facialHair": "none",
+      "skinTint": [
+        0.97,
+        0.94,
+        0.92
+      ],
+      "hairTint": [
+        0.25,
+        0.113,
+        0.055
+      ],
+      "bytes": 645824,
+      "sha256": "be3191560ab20f88ff78b8a46e36c44cf5c94875ba65029de6942a7f984513d6",
+      "rawSha256": "1b2c24b7dffaa42a85997a64feea8dde6984781e1f057a3f4fe6fd64a88039eb",
+      "triangles": 12819,
+      "joints": 65,
+      "clips": [
+        "Idle",
+        "Phone",
+        "Run",
+        "Sit",
+        "Talk",
+        "Wait",
+        "Walk"
+      ]
+    },
+    {
+      "id": "C065",
+      "url": "./C065.glb",
+      "sex": "male",
+      "ageGroup": "child",
+      "age": 8,
+      "height": 1.34,
+      "build": "medium",
+      "wardrobe": "Футболка и прямые джинсы",
+      "wardrobeStyle": "casual",
+      "wardrobeVariant": 0,
+      "season": "summer",
+      "hair": "Hair_SimpleParted",
+      "facialHair": "none",
+      "skinTint": [
+        0.73,
+        0.64,
+        0.56
+      ],
+      "hairTint": [
+        0.48,
+        0.33,
+        0.19
+      ],
+      "bytes": 635132,
+      "sha256": "5c0fc2320cbc856a6d5a51aede31b32aa21484dfa29bb4617f04189dd19f0ef2",
+      "rawSha256": "208ee5e8fb8e61b84fa983e4a3c184d73f4afce9ba371ff700e05c885ffea3ce",
+      "triangles": 12819,
+      "joints": 65,
+      "clips": [
+        "Idle",
+        "Phone",
+        "Run",
+        "Sit",
+        "Talk",
+        "Wait",
+        "Walk"
+      ]
+    },
+    {
+      "id": "C066",
+      "url": "./C066.glb",
+      "sex": "male",
+      "ageGroup": "child",
+      "age": 8,
+      "height": 1.25,
+      "build": "medium",
+      "wardrobe": "Дождевик с капюшоном и ботинки",
+      "wardrobeStyle": "rain",
+      "wardrobeVariant": 1,
+      "season": "shoulder",
+      "hair": "Hair_Buzzed",
+      "facialHair": "none",
+      "skinTint": [
+        0.64,
+        0.55,
+        0.48
+      ],
+      "hairTint": [
+        0.13,
+        0.084,
+        0.062
+      ],
+      "bytes": 630576,
+      "sha256": "5aa2cd1729d746a169035b5d15857c72c6321c259fcf347e0db913534425d907",
+      "rawSha256": "35a62bb7eb75032c17175203c3843dea4ee943d667834648bbd159b7d1ead5d0",
+      "triangles": 12819,
+      "joints": 65,
+      "clips": [
+        "Idle",
+        "Phone",
+        "Run",
+        "Sit",
+        "Talk",
+        "Wait",
+        "Walk"
+      ]
+    },
+    {
+      "id": "C067",
+      "url": "./C067.glb",
+      "sex": "male",
+      "ageGroup": "child",
+      "age": 10,
+      "height": 1.43,
+      "build": "full",
+      "wardrobe": "Футболка и прямые джинсы",
+      "wardrobeStyle": "casual",
+      "wardrobeVariant": 10,
+      "season": "summer",
+      "hair": "Hair_SimpleParted",
+      "facialHair": "none",
+      "skinTint": [
+        0.77,
+        0.69,
+        0.61
+      ],
+      "hairTint": [
+        0.04,
+        0.023,
+        0.017
+      ],
+      "bytes": 645256,
+      "sha256": "72f3da4324b8e39972e934f18bf70ee21fa9708f91d1be73252459ccefe307ba",
+      "rawSha256": "2afc6fdaaaeffbf5ba8c551f0458da36acba2225acc1b2c62f871272098b9b92",
+      "triangles": 12820,
+      "joints": 65,
+      "clips": [
+        "Idle",
+        "Phone",
+        "Run",
+        "Sit",
+        "Talk",
+        "Wait",
+        "Walk"
+      ]
+    },
+    {
+      "id": "C068",
+      "url": "./C068.glb",
+      "sex": "male",
+      "ageGroup": "child",
+      "age": 10,
+      "height": 1.36,
+      "build": "full",
+      "wardrobe": "Свитшот и свободные джинсы",
+      "wardrobeStyle": "school",
+      "wardrobeVariant": 11,
+      "season": "shoulder",
+      "hair": "Hair_Buzzed",
+      "facialHair": "none",
+      "skinTint": [
+        1,
+        1,
+        1
+      ],
+      "hairTint": [
+        0.48,
+        0.33,
+        0.19
+      ],
+      "bytes": 630392,
+      "sha256": "f480c12e887ef75791d85e1fb12f26a062f143940e48b61957548c3093a86785",
+      "rawSha256": "02982f27d9a04a6dc9e36430905ea3248339ad1340aa46da9b3a1541ac660146",
+      "triangles": 12820,
+      "joints": 65,
+      "clips": [
+        "Idle",
+        "Phone",
+        "Run",
+        "Sit",
+        "Talk",
+        "Wait",
+        "Walk"
+      ]
+    },
+    {
+      "id": "C069",
+      "url": "./C069.glb",
+      "sex": "male",
+      "ageGroup": "child",
+      "age": 11,
+      "height": 1.46,
+      "build": "full",
+      "wardrobe": "Дождевик с капюшоном и ботинки",
+      "wardrobeStyle": "rain",
+      "wardrobeVariant": 9,
+      "season": "shoulder",
+      "hair": "Hair_Buzzed",
+      "facialHair": "none",
+      "skinTint": [
+        0.81,
+        0.73,
+        0.66
+      ],
+      "hairTint": [
+        0.083,
+        0.044,
+        0.028
+      ],
+      "bytes": 648244,
+      "sha256": "ca1eeaa20c04f80d201d4566a4b5677799898f5f638b4e34c70cde7ea7b0d782",
+      "rawSha256": "f46f360d7dbbbf875f701914b73dfc5e77ff98000cef46d285b53904b5ee5e93",
+      "triangles": 12820,
+      "joints": 65,
+      "clips": [
+        "Idle",
+        "Phone",
+        "Run",
+        "Sit",
+        "Talk",
+        "Wait",
+        "Walk"
+      ]
+    },
+    {
+      "id": "C070",
+      "url": "./C070.glb",
+      "sex": "male",
+      "ageGroup": "child",
+      "age": 11,
+      "height": 1.4,
+      "build": "athletic",
+      "wardrobe": "Дождевик с капюшоном и ботинки",
+      "wardrobeStyle": "rain",
+      "wardrobeVariant": 2,
+      "season": "shoulder",
+      "hair": "Hair_Buzzed",
+      "facialHair": "none",
+      "skinTint": [
+        0.69,
+        0.6,
+        0.52
+      ],
+      "hairTint": [
+        0.04,
+        0.023,
+        0.017
+      ],
+      "bytes": 644288,
+      "sha256": "fcf6210ff6e53201541c0fd020b0def8dff6cb5a33e17638f433e9750db00cd6",
+      "rawSha256": "b680310db3fa6eb0120070389d95ae3e6a7744802a51af3e1b4315a0b6ec6477",
+      "triangles": 12819,
+      "joints": 65,
+      "clips": [
+        "Idle",
+        "Phone",
+        "Run",
+        "Sit",
+        "Talk",
+        "Wait",
+        "Walk"
+      ]
+    },
+    {
+      "id": "C071",
+      "url": "./C071.glb",
+      "sex": "male",
+      "ageGroup": "child",
+      "age": 7,
+      "height": 1.31,
+      "build": "athletic",
+      "wardrobe": "Футболка и прямые джинсы",
+      "wardrobeStyle": "casual",
+      "wardrobeVariant": 5,
+      "season": "summer",
+      "hair": "Hair_SimpleParted",
+      "facialHair": "none",
+      "skinTint": [
+        0.77,
+        0.69,
+        0.61
+      ],
+      "hairTint": [
+        0.25,
+        0.113,
+        0.055
+      ],
+      "bytes": 631108,
+      "sha256": "b347263976b86a1f0199a1e7a5be13130df5330cebd41ffe88ae07c7c94665b6",
+      "rawSha256": "5112ad7975f4e017920c9e91a1e643f63e3b446669a972766e385bf7227a2906",
+      "triangles": 12819,
+      "joints": 65,
+      "clips": [
+        "Idle",
+        "Phone",
+        "Run",
+        "Sit",
+        "Talk",
+        "Wait",
+        "Walk"
+      ]
+    },
+    {
+      "id": "C072",
+      "url": "./C072.glb",
+      "sex": "male",
+      "ageGroup": "child",
+      "age": 9,
+      "height": 1.29,
+      "build": "athletic",
+      "wardrobe": "Футболка и прямые джинсы",
+      "wardrobeStyle": "casual",
+      "wardrobeVariant": 6,
+      "season": "summer",
+      "hair": "Hair_SimpleParted",
+      "facialHair": "none",
+      "skinTint": [
+        0.91,
+        0.85,
+        0.79
+      ],
+      "hairTint": [
+        0.39,
+        0.26,
+        0.137
+      ],
+      "bytes": 626000,
+      "sha256": "e2e94f34b62dc4ecf1538637353e26d64bd7fa7c84d41aeb6ad5b571e4c8dff8",
+      "rawSha256": "7a3e3bcae632d6882ed6c6515a250228fc5dfe338e6d3e2a744d2847c3a8f7e3",
+      "triangles": 12819,
+      "joints": 65,
+      "clips": [
+        "Idle",
+        "Phone",
+        "Run",
+        "Sit",
+        "Talk",
+        "Wait",
+        "Walk"
+      ]
+    },
+    {
+      "id": "C073",
+      "url": "./C073.glb",
+      "sex": "male",
+      "ageGroup": "child",
+      "age": 7,
+      "height": 1.21,
+      "build": "stocky",
+      "wardrobe": "Футболка и прямые джинсы",
+      "wardrobeStyle": "casual",
+      "wardrobeVariant": 6,
+      "season": "summer",
+      "hair": "Hair_SimpleParted",
+      "facialHair": "none",
+      "skinTint": [
+        0.64,
+        0.55,
+        0.48
+      ],
+      "hairTint": [
+        0.48,
+        0.33,
+        0.19
+      ],
+      "bytes": 616788,
+      "sha256": "8d2fdd9f3d5a923d2aa7e895b735b33f57fbfef6fe9900f31ccaacd2b3030cd3",
+      "rawSha256": "9e04b4eea07c970a9985cb9222d76723bdda95a04e95db8752c100ccd10cb74f",
+      "triangles": 12820,
+      "joints": 65,
+      "clips": [
+        "Idle",
+        "Phone",
+        "Run",
+        "Sit",
+        "Talk",
+        "Wait",
+        "Walk"
+      ]
+    },
+    {
+      "id": "C074",
+      "url": "./C074.glb",
+      "sex": "male",
+      "ageGroup": "child",
+      "age": 11,
+      "height": 1.39,
+      "build": "stocky",
+      "wardrobe": "Стёганый пуховик и зимние ботинки",
+      "wardrobeStyle": "puffer",
+      "wardrobeVariant": 10,
+      "season": "winter",
+      "hair": "Hair_SimpleParted",
+      "facialHair": "none",
+      "skinTint": [
+        0.69,
+        0.6,
+        0.52
+      ],
+      "hairTint": [
+        0.22,
+        0.112,
+        0.058
+      ],
+      "bytes": 636320,
+      "sha256": "803994b598e5c8a67f55ea4ca0ded5765753c18323e161f48e696ce52b71ccb4",
+      "rawSha256": "05dda183ed695225cf87d8e40d5cf9db0b0e3a89b52cc96e3b506acabc04b9ef",
+      "triangles": 12819,
+      "joints": 65,
+      "clips": [
+        "Idle",
+        "Phone",
+        "Run",
+        "Sit",
+        "Talk",
+        "Wait",
+        "Walk"
+      ]
+    },
+    {
+      "id": "C075",
+      "url": "./C075.glb",
+      "sex": "male",
+      "ageGroup": "child",
+      "age": 8,
+      "height": 1.27,
+      "build": "stocky",
+      "wardrobe": "Спортивный комплект",
+      "wardrobeStyle": "sports",
+      "wardrobeVariant": 3,
+      "season": "summer",
+      "hair": "Hair_SimpleParted",
+      "facialHair": "none",
+      "skinTint": [
+        0.64,
+        0.55,
+        0.48
+      ],
+      "hairTint": [
+        0.22,
+        0.112,
+        0.058
+      ],
+      "bytes": 628972,
+      "sha256": "29c799b84441256cc853104b523f1dfdca1f7a64ed6f47595d39f7f8ef92e096",
+      "rawSha256": "46dc7debf519d43b9c6917c8979f29d086b92636d24adf0e3a031fc03e40964e",
+      "triangles": 12820,
+      "joints": 65,
+      "clips": [
+        "Idle",
+        "Phone",
+        "Run",
+        "Sit",
+        "Talk",
+        "Wait",
+        "Walk"
+      ]
+    },
+    {
+      "id": "C076",
+      "url": "./C076.glb",
+      "sex": "male",
+      "ageGroup": "teen",
+      "age": 13,
+      "height": 1.67,
+      "build": "slim",
+      "wardrobe": "Короткая куртка и чиносы",
+      "wardrobeStyle": "jacket",
+      "wardrobeVariant": 7,
+      "season": "shoulder",
+      "hair": "Hair_SimpleParted",
+      "facialHair": "none",
+      "skinTint": [
+        1,
+        1,
+        1
+      ],
+      "hairTint": [
+        0.135,
+        0.065,
+        0.031
+      ],
+      "bytes": 647268,
+      "sha256": "823d06dbe5cfa14e404346f789efedad2a9c5411ff368dfffea85a17a7fdca45",
+      "rawSha256": "18ba7049c8454aba6169cabc2dcbdb56df9ecf1b8c1402e301dc86961b410b4b",
+      "triangles": 12820,
+      "joints": 65,
+      "clips": [
+        "Idle",
+        "Phone",
+        "Run",
+        "Sit",
+        "Talk",
+        "Wait",
+        "Walk"
+      ]
+    },
+    {
+      "id": "C077",
+      "url": "./C077.glb",
+      "sex": "male",
+      "ageGroup": "teen",
+      "age": 15,
+      "height": 1.68,
+      "build": "slim",
+      "wardrobe": "Дождевик с капюшоном и ботинки",
+      "wardrobeStyle": "rain",
+      "wardrobeVariant": 7,
+      "season": "shoulder",
+      "hair": "Hair_SimpleParted",
+      "facialHair": "none",
+      "skinTint": [
+        0.86,
+        0.8,
+        0.74
+      ],
+      "hairTint": [
+        0.48,
+        0.33,
+        0.19
+      ],
+      "bytes": 658360,
+      "sha256": "5f76b2665fc5b400459bb35b4c8cfaff8dc20571c6783cfc050bed244b72fc99",
+      "rawSha256": "9cedaaf653430a273afeb3321eaf335700201eb9e8f0215b4bc84be3e05d9256",
+      "triangles": 12819,
+      "joints": 65,
+      "clips": [
+        "Idle",
+        "Phone",
+        "Run",
+        "Sit",
+        "Talk",
+        "Wait",
+        "Walk"
+      ]
+    },
+    {
+      "id": "C078",
+      "url": "./C078.glb",
+      "sex": "male",
+      "ageGroup": "teen",
+      "age": 16,
+      "height": 1.77,
+      "build": "slim",
+      "wardrobe": "Дождевик с капюшоном и ботинки",
+      "wardrobeStyle": "rain",
+      "wardrobeVariant": 0,
+      "season": "shoulder",
+      "hair": "Hair_Buzzed",
+      "facialHair": "none",
+      "skinTint": [
+        0.91,
+        0.85,
+        0.79
+      ],
+      "hairTint": [
+        0.48,
+        0.33,
+        0.19
+      ],
+      "bytes": 656656,
+      "sha256": "fc6d9878bb5027130d08318e41eed850aed66194238a5cff835b4c8cd91b647e",
+      "rawSha256": "29c66442d126fb447e0b21975c0694e3a325f921a79cab5feeb4f75d19398aa1",
+      "triangles": 12820,
+      "joints": 65,
+      "clips": [
+        "Idle",
+        "Phone",
+        "Run",
+        "Sit",
+        "Talk",
+        "Wait",
+        "Walk"
+      ]
+    },
+    {
+      "id": "C079",
+      "url": "./C079.glb",
+      "sex": "male",
+      "ageGroup": "teen",
+      "age": 13,
+      "height": 1.55,
+      "build": "medium",
+      "wardrobe": "Короткая куртка и чиносы",
+      "wardrobeStyle": "jacket",
+      "wardrobeVariant": 10,
+      "season": "shoulder",
+      "hair": "Hair_Buzzed",
+      "facialHair": "none",
+      "skinTint": [
+        0.64,
+        0.55,
+        0.48
+      ],
+      "hairTint": [
+        0.22,
+        0.112,
+        0.058
+      ],
+      "bytes": 642136,
+      "sha256": "f22f126f12bf55525d304e8758587510fc76f79f68cdb1ef54f71a4fdc9c5c0b",
+      "rawSha256": "589c71861ac8721385945195d6bd2bc0d5942940580f070782e8812ac7754943",
+      "triangles": 12820,
+      "joints": 65,
+      "clips": [
+        "Idle",
+        "Phone",
+        "Run",
+        "Sit",
+        "Talk",
+        "Wait",
+        "Walk"
+      ]
+    },
+    {
+      "id": "C080",
+      "url": "./C080.glb",
+      "sex": "male",
+      "ageGroup": "teen",
+      "age": 13,
+      "height": 1.61,
+      "build": "medium",
+      "wardrobe": "Свитшот и свободные джинсы",
+      "wardrobeStyle": "school",
+      "wardrobeVariant": 3,
+      "season": "shoulder",
+      "hair": "Hair_SimpleParted",
+      "facialHair": "none",
+      "skinTint": [
+        0.59,
+        0.5,
+        0.43
+      ],
+      "hairTint": [
+        0.135,
+        0.065,
+        0.031
+      ],
+      "bytes": 644800,
+      "sha256": "40cf660919213e29f73662f516c5e5cb51ebe14e26b15e81c384855cab86968d",
+      "rawSha256": "d16454d0b1100e10126a7831bdbda27c6c7e8721a0c52de17f21b0e71553e980",
+      "triangles": 12819,
+      "joints": 65,
+      "clips": [
+        "Idle",
+        "Phone",
+        "Run",
+        "Sit",
+        "Talk",
+        "Wait",
+        "Walk"
+      ]
+    },
+    {
+      "id": "C081",
+      "url": "./C081.glb",
+      "sex": "male",
+      "ageGroup": "teen",
+      "age": 15,
+      "height": 1.72,
+      "build": "medium",
+      "wardrobe": "Короткая куртка и чиносы",
+      "wardrobeStyle": "jacket",
+      "wardrobeVariant": 5,
+      "season": "shoulder",
+      "hair": "Hair_Buzzed",
+      "facialHair": "none",
+      "skinTint": [
+        0.69,
+        0.6,
+        0.52
+      ],
+      "hairTint": [
+        0.135,
+        0.065,
+        0.031
+      ],
+      "bytes": 646280,
+      "sha256": "102cd0a496299852b8565fd946d7878afd3cbf8cd5ad135a15f10c0145013439",
+      "rawSha256": "6aea1ce3cc1f08e5d1f9f96c48abc72660927ac7a5cbc5cd9f863147bb022fa0",
+      "triangles": 12819,
+      "joints": 65,
+      "clips": [
+        "Idle",
+        "Phone",
+        "Run",
+        "Sit",
+        "Talk",
+        "Wait",
+        "Walk"
+      ]
+    },
+    {
+      "id": "C082",
+      "url": "./C082.glb",
+      "sex": "male",
+      "ageGroup": "teen",
+      "age": 16,
+      "height": 1.66,
+      "build": "full",
+      "wardrobe": "Короткая куртка и чиносы",
+      "wardrobeStyle": "jacket",
+      "wardrobeVariant": 9,
+      "season": "shoulder",
+      "hair": "Hair_Buzzed",
+      "facialHair": "none",
+      "skinTint": [
+        0.64,
+        0.55,
+        0.48
+      ],
+      "hairTint": [
+        0.083,
+        0.044,
+        0.028
+      ],
+      "bytes": 648840,
+      "sha256": "b2afd291e80c71ff2e28b9d868cce0b884687d45db802cffc746f22a0fbb8cf0",
+      "rawSha256": "70464953a240c2ea065882ca1afd999359d1fe900789142df7ebe225c3748ea8",
+      "triangles": 12819,
+      "joints": 65,
+      "clips": [
+        "Idle",
+        "Phone",
+        "Run",
+        "Sit",
+        "Talk",
+        "Wait",
+        "Walk"
+      ]
+    },
+    {
+      "id": "C083",
+      "url": "./C083.glb",
+      "sex": "male",
+      "ageGroup": "teen",
+      "age": 15,
+      "height": 1.71,
+      "build": "full",
+      "wardrobe": "Свитшот и свободные джинсы",
+      "wardrobeStyle": "school",
+      "wardrobeVariant": 4,
+      "season": "shoulder",
+      "hair": "Hair_Buzzed",
+      "facialHair": "none",
+      "skinTint": [
+        0.94,
+        0.89,
+        0.85
+      ],
+      "hairTint": [
+        0.48,
+        0.33,
+        0.19
+      ],
+      "bytes": 647580,
+      "sha256": "9b0b893cbde0438983ef50557fd5b21b163a39f45d404a15d7e051bcc3a8fca8",
+      "rawSha256": "e2517d094613fa0ab87064542ddc8db51540be4e8b063fc621a314b2406504cc",
+      "triangles": 12820,
+      "joints": 65,
+      "clips": [
+        "Idle",
+        "Phone",
+        "Run",
+        "Sit",
+        "Talk",
+        "Wait",
+        "Walk"
+      ]
+    },
+    {
+      "id": "C084",
+      "url": "./C084.glb",
+      "sex": "male",
+      "ageGroup": "teen",
+      "age": 17,
+      "height": 1.7,
+      "build": "full",
+      "wardrobe": "Футболка и прямые джинсы",
+      "wardrobeStyle": "casual",
+      "wardrobeVariant": 10,
+      "season": "summer",
+      "hair": "Hair_Buzzed",
+      "facialHair": "none",
+      "skinTint": [
+        0.64,
+        0.55,
+        0.48
+      ],
+      "hairTint": [
+        0.48,
+        0.33,
+        0.19
+      ],
+      "bytes": 643552,
+      "sha256": "4bdf12d79a3ead013b774b582fa878c329acb51fa1e7d493ed0e70b42bbee571",
+      "rawSha256": "f71d63e7b0f61efcf711edb91b767c8e25ce1c653931b7d54bf6418bc78be061",
+      "triangles": 12819,
+      "joints": 65,
+      "clips": [
+        "Idle",
+        "Phone",
+        "Run",
+        "Sit",
+        "Talk",
+        "Wait",
+        "Walk"
+      ]
+    },
+    {
+      "id": "C085",
+      "url": "./C085.glb",
+      "sex": "male",
+      "ageGroup": "teen",
+      "age": 17,
+      "height": 1.76,
+      "build": "athletic",
+      "wardrobe": "Дождевик с капюшоном и ботинки",
+      "wardrobeStyle": "rain",
+      "wardrobeVariant": 5,
+      "season": "shoulder",
+      "hair": "Hair_Buzzed",
+      "facialHair": "none",
+      "skinTint": [
+        0.69,
+        0.6,
+        0.52
+      ],
+      "hairTint": [
+        0.083,
+        0.044,
+        0.028
+      ],
+      "bytes": 657416,
+      "sha256": "3c359763d04276a1c837ed6352e11b5c04b3e4d541acd03fe3ddb3d43cbe63ef",
+      "rawSha256": "28a042fd70ef58da99421387d9e1091b1b78c527a2d743ebd415ddd7d2a922f1",
+      "triangles": 12820,
+      "joints": 65,
+      "clips": [
+        "Idle",
+        "Phone",
+        "Run",
+        "Sit",
+        "Talk",
+        "Wait",
+        "Walk"
+      ]
+    },
+    {
+      "id": "C086",
+      "url": "./C086.glb",
+      "sex": "male",
+      "ageGroup": "teen",
+      "age": 17,
+      "height": 1.84,
+      "build": "athletic",
+      "wardrobe": "Футболка и прямые джинсы",
+      "wardrobeStyle": "casual",
+      "wardrobeVariant": 4,
+      "season": "summer",
+      "hair": "Hair_SimpleParted",
+      "facialHair": "none",
+      "skinTint": [
+        0.64,
+        0.55,
+        0.48
+      ],
+      "hairTint": [
+        0.22,
+        0.112,
+        0.058
+      ],
+      "bytes": 659452,
+      "sha256": "cd8865929e3c62a64da1ef2781da4c21be1086e2a08e9489e40a2ba556fcaa23",
+      "rawSha256": "d968f67fa79fd31d53a31f10c945b262d3629a884c23f448b71ec784a21654e4",
+      "triangles": 12819,
+      "joints": 65,
+      "clips": [
+        "Idle",
+        "Phone",
+        "Run",
+        "Sit",
+        "Talk",
+        "Wait",
+        "Walk"
+      ]
+    },
+    {
+      "id": "C087",
+      "url": "./C087.glb",
+      "sex": "male",
+      "ageGroup": "teen",
+      "age": 16,
+      "height": 1.7,
+      "build": "athletic",
+      "wardrobe": "Футболка и прямые джинсы",
+      "wardrobeStyle": "casual",
+      "wardrobeVariant": 5,
+      "season": "summer",
+      "hair": "Hair_SimpleParted",
+      "facialHair": "none",
+      "skinTint": [
+        0.97,
+        0.94,
+        0.92
+      ],
+      "hairTint": [
+        0.22,
+        0.112,
+        0.058
+      ],
+      "bytes": 645900,
+      "sha256": "b8a1340c3cf76f643cbac99f70e21e383cb002e1d7ca07a1a41402eb9712b920",
+      "rawSha256": "fac939d4db434f4b8762ca0403eb807c8718e4dac78bd8714d808d72e87182f9",
+      "triangles": 12820,
+      "joints": 65,
+      "clips": [
+        "Idle",
+        "Phone",
+        "Run",
+        "Sit",
+        "Talk",
+        "Wait",
+        "Walk"
+      ]
+    },
+    {
+      "id": "C088",
+      "url": "./C088.glb",
+      "sex": "male",
+      "ageGroup": "teen",
+      "age": 17,
+      "height": 1.76,
+      "build": "stocky",
+      "wardrobe": "Свитшот и свободные джинсы",
+      "wardrobeStyle": "school",
+      "wardrobeVariant": 0,
+      "season": "shoulder",
+      "hair": "Hair_Buzzed",
+      "facialHair": "none",
+      "skinTint": [
+        0.86,
+        0.8,
+        0.74
+      ],
+      "hairTint": [
+        0.13,
+        0.084,
+        0.062
+      ],
+      "bytes": 652072,
+      "sha256": "1e3a41f47596f01db8133fff961bdec97989710216b48f5408359d736e141caa",
+      "rawSha256": "838fdbc3fefd1806e048de03a0ff0c3a20e2b580056acdf66c070cb3386362ee",
+      "triangles": 12819,
+      "joints": 65,
+      "clips": [
+        "Idle",
+        "Phone",
+        "Run",
+        "Sit",
+        "Talk",
+        "Wait",
+        "Walk"
+      ]
+    },
+    {
+      "id": "C089",
+      "url": "./C089.glb",
+      "sex": "male",
+      "ageGroup": "teen",
+      "age": 17,
+      "height": 1.69,
+      "build": "stocky",
+      "wardrobe": "Футболка и прямые джинсы",
+      "wardrobeStyle": "casual",
+      "wardrobeVariant": 1,
+      "season": "summer",
+      "hair": "Hair_Buzzed",
+      "facialHair": "none",
+      "skinTint": [
+        0.81,
+        0.73,
+        0.66
+      ],
+      "hairTint": [
+        0.22,
+        0.112,
+        0.058
+      ],
+      "bytes": 636912,
+      "sha256": "7105096d6d9dcd49af920f9cd4f107abb4241cbdbbaa543dbf48f3129a2b8419",
+      "rawSha256": "76963ad3c9cb0bf88b8adbfc373659f4c0deed3b548258b19b553273ecc60f29",
+      "triangles": 12819,
+      "joints": 65,
+      "clips": [
+        "Idle",
+        "Phone",
+        "Run",
+        "Sit",
+        "Talk",
+        "Wait",
+        "Walk"
+      ]
+    },
+    {
+      "id": "C090",
+      "url": "./C090.glb",
+      "sex": "male",
+      "ageGroup": "teen",
+      "age": 15,
+      "height": 1.74,
+      "build": "stocky",
+      "wardrobe": "Футболка и прямые джинсы",
+      "wardrobeStyle": "casual",
+      "wardrobeVariant": 2,
+      "season": "summer",
+      "hair": "Hair_SimpleParted",
+      "facialHair": "none",
+      "skinTint": [
+        0.77,
+        0.69,
+        0.61
+      ],
+      "hairTint": [
+        0.48,
+        0.33,
+        0.19
+      ],
+      "bytes": 649940,
+      "sha256": "6f7de614975593ea3c54a35427e873d499be66f5e26249799ae3a57e5cdbd08e",
+      "rawSha256": "8e8e5045a04452eee6f105b0cd25f246fc2fa9382fcf55ea8ca28f834d982267",
+      "triangles": 12819,
+      "joints": 65,
+      "clips": [
+        "Idle",
+        "Phone",
+        "Run",
+        "Sit",
+        "Talk",
+        "Wait",
+        "Walk"
+      ]
+    },
+    {
+      "id": "C091",
+      "url": "./C091.glb",
+      "sex": "male",
+      "ageGroup": "adult",
+      "age": 39,
+      "height": 1.69,
+      "build": "slim",
+      "wardrobe": "Курьерская куртка со светоотражающими полосами",
+      "wardrobeStyle": "courier",
+      "wardrobeVariant": 1,
+      "season": "shoulder",
+      "hair": null,
+      "facialHair": "none",
+      "skinTint": [
+        0.81,
+        0.73,
+        0.66
+      ],
+      "hairTint": [
+        0.135,
+        0.065,
+        0.031
+      ],
+      "bytes": 653212,
+      "sha256": "ad665de7b3e4313fe51a5992b4c8bfb7de276fdaf6b51d0ffaeea1f749b459ae",
+      "rawSha256": "01aa796adda9aace2720a9242cf14d709857d9e24c107e489a847bef20adb497",
+      "triangles": 12820,
+      "joints": 65,
+      "clips": [
+        "Idle",
+        "Phone",
+        "Run",
+        "Sit",
+        "Talk",
+        "Wait",
+        "Walk"
+      ]
+    },
+    {
+      "id": "C092",
+      "url": "./C092.glb",
+      "sex": "male",
+      "ageGroup": "adult",
+      "age": 61,
+      "height": 1.85,
+      "build": "slim",
+      "wardrobe": "Строительный жилет, каска и рабочие ботинки",
+      "wardrobeStyle": "construction",
+      "wardrobeVariant": 8,
+      "season": "summer",
+      "hair": "Hair_Buzzed",
+      "facialHair": "moustache",
+      "skinTint": [
+        0.69,
+        0.6,
+        0.52
+      ],
+      "hairTint": [
+        0.5,
+        0.47,
+        0.42
+      ],
+      "bytes": 665920,
+      "sha256": "6fd3d2638c709514f98d8ae84d247eabc62f12d5f1ec1c0f75a49eaee8946a4c",
+      "rawSha256": "6ad6778bc2e254e89ef3afed5dfacafaf276b146158857e6674f3b946a1778e8",
+      "triangles": 12820,
+      "joints": 65,
+      "clips": [
+        "Idle",
+        "Phone",
+        "Run",
+        "Sit",
+        "Talk",
+        "Wait",
+        "Walk"
+      ]
+    },
+    {
+      "id": "C093",
+      "url": "./C093.glb",
+      "sex": "male",
+      "ageGroup": "adult",
+      "age": 53,
+      "height": 1.67,
+      "build": "slim",
+      "wardrobe": "Спортивный комплект",
+      "wardrobeStyle": "sports",
+      "wardrobeVariant": 4,
+      "season": "summer",
+      "hair": "Hair_Buzzed",
+      "facialHair": "none",
+      "skinTint": [
+        0.97,
+        0.94,
+        0.92
+      ],
+      "hairTint": [
+        0.57,
+        0.55,
+        0.52
+      ],
+      "bytes": 658544,
+      "sha256": "4db2555095b15250902e3e061a140efa8335bd123b11f3b56d0a4a13869e76b2",
+      "rawSha256": "2ddd4bd1664357ef872f3e30013b6c1372ed93052a3b2028eb676388522b9b16",
+      "triangles": 12820,
+      "joints": 65,
+      "clips": [
+        "Idle",
+        "Phone",
+        "Run",
+        "Sit",
+        "Talk",
+        "Wait",
+        "Walk"
+      ]
+    },
+    {
+      "id": "C094",
+      "url": "./C094.glb",
+      "sex": "male",
+      "ageGroup": "adult",
+      "age": 37,
+      "height": 1.7,
+      "build": "medium",
+      "wardrobe": "Дождевик с капюшоном и ботинки",
+      "wardrobeStyle": "rain",
+      "wardrobeVariant": 8,
+      "season": "shoulder",
+      "hair": "Hair_SimpleParted",
+      "facialHair": "beard",
+      "skinTint": [
+        0.64,
+        0.55,
+        0.48
+      ],
+      "hairTint": [
+        0.25,
+        0.113,
+        0.055
+      ],
+      "bytes": 667180,
+      "sha256": "f2e8ca3d10d6885f72b4fca25792dbec687af5e387ce1fec4ae162bd84dbc4a7",
+      "rawSha256": "b6109136cca353cb4e6a16b8bea0e7dd214c62a218369eae2db560bd78c510c2",
+      "triangles": 12819,
+      "joints": 65,
+      "clips": [
+        "Idle",
+        "Phone",
+        "Run",
+        "Sit",
+        "Talk",
+        "Wait",
+        "Walk"
+      ]
+    },
+    {
+      "id": "C095",
+      "url": "./C095.glb",
+      "sex": "male",
+      "ageGroup": "adult",
+      "age": 40,
+      "height": 1.77,
+      "build": "medium",
+      "wardrobe": "Рубашка и брюки карго",
+      "wardrobeStyle": "work",
+      "wardrobeVariant": 10,
+      "season": "summer",
+      "hair": "Hair_Buzzed",
+      "facialHair": "moustache",
+      "skinTint": [
+        0.69,
+        0.6,
+        0.52
+      ],
+      "hairTint": [
+        0.13,
+        0.084,
+        0.062
+      ],
+      "bytes": 652252,
+      "sha256": "29bef21ef75ce97e35a279c920d4b4792122d5e7d419e09f3bcc2d7863e81e28",
+      "rawSha256": "18447739bbae2ce8f2289ecbc9bb8bef0f5377bd882d9ba25fa308a9fcaf1f7d",
+      "triangles": 12820,
+      "joints": 65,
+      "clips": [
+        "Idle",
+        "Phone",
+        "Run",
+        "Sit",
+        "Talk",
+        "Wait",
+        "Walk"
+      ]
+    },
+    {
+      "id": "C096",
+      "url": "./C096.glb",
+      "sex": "male",
+      "ageGroup": "adult",
+      "age": 26,
+      "height": 1.68,
+      "build": "medium",
+      "wardrobe": "Курьерская куртка со светоотражающими полосами",
+      "wardrobeStyle": "courier",
+      "wardrobeVariant": 1,
+      "season": "shoulder",
+      "hair": "Hair_Buzzed",
+      "facialHair": "none",
+      "skinTint": [
+        0.81,
+        0.73,
+        0.66
+      ],
+      "hairTint": [
+        0.13,
+        0.084,
+        0.062
+      ],
+      "bytes": 654404,
+      "sha256": "08dc5e7d4e55af1e1516fa01676d5dbc7ee5c1d94be6577b85d7369d16ab8791",
+      "rawSha256": "daa576bba61979a69ad524ccfbd528bbcd95090566409baf2050d0bd086cb2fc",
+      "triangles": 12820,
+      "joints": 65,
+      "clips": [
+        "Idle",
+        "Phone",
+        "Run",
+        "Sit",
+        "Talk",
+        "Wait",
+        "Walk"
+      ]
+    },
+    {
+      "id": "C097",
+      "url": "./C097.glb",
+      "sex": "male",
+      "ageGroup": "adult",
+      "age": 46,
+      "height": 1.71,
+      "build": "full",
+      "wardrobe": "Рубашка и брюки карго",
+      "wardrobeStyle": "work",
+      "wardrobeVariant": 1,
+      "season": "summer",
+      "hair": "Hair_SimpleParted",
+      "facialHair": "none",
+      "skinTint": [
+        0.97,
+        0.94,
+        0.92
+      ],
+      "hairTint": [
+        0.04,
+        0.023,
+        0.017
+      ],
+      "bytes": 648804,
+      "sha256": "3c762cfbd6d3675bc6b71d979326c55fa07ad955d0608fc03d56827076ac164f",
+      "rawSha256": "4c306914bcd32acf4b0b7391591f5b40c093d7bd18be23ee1c265d190c0542bb",
+      "triangles": 12819,
+      "joints": 65,
+      "clips": [
+        "Idle",
+        "Phone",
+        "Run",
+        "Sit",
+        "Talk",
+        "Wait",
+        "Walk"
+      ]
+    },
+    {
+      "id": "C098",
+      "url": "./C098.glb",
+      "sex": "male",
+      "ageGroup": "adult",
+      "age": 35,
+      "height": 1.65,
+      "build": "full",
+      "wardrobe": "Дождевик с капюшоном и ботинки",
+      "wardrobeStyle": "rain",
+      "wardrobeVariant": 1,
+      "season": "shoulder",
+      "hair": "Hair_Buzzed",
+      "facialHair": "none",
+      "skinTint": [
+        0.77,
+        0.69,
+        0.61
+      ],
+      "hairTint": [
+        0.13,
+        0.084,
+        0.062
+      ],
+      "bytes": 656696,
+      "sha256": "3063d4139ab5c7dc9b7c1ca3f51c3f88f15f984bd520a7729f912b65fa4e6817",
+      "rawSha256": "cdaa0f06293c7c2407b9be9d0431f4004e0f474ec522cc92309c67ab73c82263",
+      "triangles": 12820,
+      "joints": 65,
+      "clips": [
+        "Idle",
+        "Phone",
+        "Run",
+        "Sit",
+        "Talk",
+        "Wait",
+        "Walk"
+      ]
+    },
+    {
+      "id": "C099",
+      "url": "./C099.glb",
+      "sex": "male",
+      "ageGroup": "adult",
+      "age": 24,
+      "height": 1.74,
+      "build": "full",
+      "wardrobe": "Форма охранника с кепкой",
+      "wardrobeStyle": "security",
+      "wardrobeVariant": 4,
+      "season": "shoulder",
+      "hair": "Hair_Buzzed",
+      "facialHair": "none",
+      "skinTint": [
+        0.69,
+        0.6,
+        0.52
+      ],
+      "hairTint": [
+        0.13,
+        0.084,
+        0.062
+      ],
+      "bytes": 641252,
+      "sha256": "8b9c5a699de4800fdc9ad85628e2ef2b980f3c57bac4276b2ef76c3ea5c04b91",
+      "rawSha256": "cedcdf856af282338627c21272fd2061bc569c783e428c50911e22fab2471656",
+      "triangles": 12820,
+      "joints": 65,
+      "clips": [
+        "Idle",
+        "Phone",
+        "Run",
+        "Sit",
+        "Talk",
+        "Wait",
+        "Walk"
+      ]
+    },
+    {
+      "id": "C100",
+      "url": "./C100.glb",
+      "sex": "male",
+      "ageGroup": "adult",
+      "age": 39,
+      "height": 1.77,
+      "build": "athletic",
+      "wardrobe": "Форма охранника с кепкой",
+      "wardrobeStyle": "security",
+      "wardrobeVariant": 2,
+      "season": "shoulder",
+      "hair": "Hair_Buzzed",
+      "facialHair": "moustache",
+      "skinTint": [
+        0.59,
+        0.5,
+        0.43
+      ],
+      "hairTint": [
+        0.25,
+        0.113,
+        0.055
+      ],
+      "bytes": 649436,
+      "sha256": "c8a0b8d1e4fcff44f01236a131fbe4265b2f85d26466fa08b2bae8f2cc257cca",
+      "rawSha256": "d0c8bb4299cde9ba69796842c64452994c776eb6a70f2d8fb31322f5ee0ec25a",
+      "triangles": 12820,
+      "joints": 65,
+      "clips": [
+        "Idle",
+        "Phone",
+        "Run",
+        "Sit",
+        "Talk",
+        "Wait",
+        "Walk"
+      ]
+    },
+    {
+      "id": "C101",
+      "url": "./C101.glb",
+      "sex": "male",
+      "ageGroup": "adult",
+      "age": 51,
+      "height": 1.75,
+      "build": "athletic",
+      "wardrobe": "Футболка и прямые джинсы",
+      "wardrobeStyle": "casual",
+      "wardrobeVariant": 2,
+      "season": "summer",
+      "hair": "Hair_Buzzed",
+      "facialHair": "none",
+      "skinTint": [
+        0.59,
+        0.5,
+        0.43
+      ],
+      "hairTint": [
+        0.57,
+        0.55,
+        0.52
+      ],
+      "bytes": 646424,
+      "sha256": "d4dfc9124d0d7c775678515fbb7bdeb0c820b679a6e78d442dbf6db5b01ae8e4",
+      "rawSha256": "3df3fa6865ffa6368c00b6f5f9ed41272e1b4cc7289620d300e475dadd8ccb4f",
+      "triangles": 12820,
+      "joints": 65,
+      "clips": [
+        "Idle",
+        "Phone",
+        "Run",
+        "Sit",
+        "Talk",
+        "Wait",
+        "Walk"
+      ]
+    },
+    {
+      "id": "C102",
+      "url": "./C102.glb",
+      "sex": "male",
+      "ageGroup": "adult",
+      "age": 54,
+      "height": 1.77,
+      "build": "athletic",
+      "wardrobe": "Стёганый пуховик и зимние ботинки",
+      "wardrobeStyle": "puffer",
+      "wardrobeVariant": 3,
+      "season": "winter",
+      "hair": "Hair_Buzzed",
+      "facialHair": "beard",
+      "skinTint": [
+        0.91,
+        0.85,
+        0.79
+      ],
+      "hairTint": [
+        0.39,
+        0.26,
+        0.137
+      ],
+      "bytes": 655664,
+      "sha256": "bb45dcd69ff5ed3c6f1a6b695bb14818d92c170348abd6fc9f2108a47318f976",
+      "rawSha256": "e6f9551ff035d2923ffad5256afbd48b0f7a26777f220eb32a7ceea0d5047af7",
+      "triangles": 12819,
+      "joints": 65,
+      "clips": [
+        "Idle",
+        "Phone",
+        "Run",
+        "Sit",
+        "Talk",
+        "Wait",
+        "Walk"
+      ]
+    },
+    {
+      "id": "C103",
+      "url": "./C103.glb",
+      "sex": "male",
+      "ageGroup": "adult",
+      "age": 49,
+      "height": 1.68,
+      "build": "stocky",
+      "wardrobe": "Футболка и прямые джинсы",
+      "wardrobeStyle": "casual",
+      "wardrobeVariant": 11,
+      "season": "summer",
+      "hair": "Hair_SimpleParted",
+      "facialHair": "beard",
+      "skinTint": [
+        0.73,
+        0.64,
+        0.56
+      ],
+      "hairTint": [
+        0.04,
+        0.023,
+        0.017
+      ],
+      "bytes": 650404,
+      "sha256": "213a1dc25d7a32f66aeb727c41797532c65c509cecce7ad4ca1a81cb9190733d",
+      "rawSha256": "8775ffa44baf9e5cd2e0f8cb677bdf0918beb28f1619d69624af08301ad145a8",
+      "triangles": 12820,
+      "joints": 65,
+      "clips": [
+        "Idle",
+        "Phone",
+        "Run",
+        "Sit",
+        "Talk",
+        "Wait",
+        "Walk"
+      ]
+    },
+    {
+      "id": "C104",
+      "url": "./C104.glb",
+      "sex": "male",
+      "ageGroup": "adult",
+      "age": 46,
+      "height": 1.81,
+      "build": "stocky",
+      "wardrobe": "Стёганый пуховик и зимние ботинки",
+      "wardrobeStyle": "puffer",
+      "wardrobeVariant": 8,
+      "season": "winter",
+      "hair": "Hair_Buzzed",
+      "facialHair": "moustache",
+      "skinTint": [
+        0.64,
+        0.55,
+        0.48
+      ],
+      "hairTint": [
+        0.22,
+        0.112,
+        0.058
+      ],
+      "bytes": 654660,
+      "sha256": "25389c978ffe01dcd51b2e2f543fcde3f5e16befb333ea7d2033ef6f85f68dc9",
+      "rawSha256": "1d4c85b63245a6be16ab1f6fc4ce6e6380073923430fdae4ed4d30a2526a982f",
+      "triangles": 12820,
+      "joints": 65,
+      "clips": [
+        "Idle",
+        "Phone",
+        "Run",
+        "Sit",
+        "Talk",
+        "Wait",
+        "Walk"
+      ]
+    },
+    {
+      "id": "C105",
+      "url": "./C105.glb",
+      "sex": "male",
+      "ageGroup": "adult",
+      "age": 39,
+      "height": 1.62,
+      "build": "stocky",
+      "wardrobe": "Стёганый пуховик и зимние ботинки",
+      "wardrobeStyle": "puffer",
+      "wardrobeVariant": 5,
+      "season": "winter",
+      "hair": "Hair_Buzzed",
+      "facialHair": "beard",
+      "skinTint": [
+        0.77,
+        0.69,
+        0.61
+      ],
+      "hairTint": [
+        0.48,
+        0.33,
+        0.19
+      ],
+      "bytes": 657800,
+      "sha256": "a094a4e9e8d7784cfe4412244dee5a47a831abb240bf6b71e1181e18e6244ce0",
+      "rawSha256": "90093a1b242919e2a335656fc1f69a855522ac6a11e8a1fa611dedc0f96919a4",
+      "triangles": 12820,
+      "joints": 65,
+      "clips": [
+        "Idle",
+        "Phone",
+        "Run",
+        "Sit",
+        "Talk",
+        "Wait",
+        "Walk"
+      ]
+    },
+    {
+      "id": "C106",
+      "url": "./C106.glb",
+      "sex": "male",
+      "ageGroup": "elder",
+      "age": 77,
+      "height": 1.63,
+      "build": "slim",
+      "wardrobe": "Короткая куртка и чиносы",
+      "wardrobeStyle": "jacket",
+      "wardrobeVariant": 4,
+      "season": "shoulder",
+      "hair": null,
+      "facialHair": "none",
+      "skinTint": [
+        0.86,
+        0.8,
+        0.74
+      ],
+      "hairTint": [
+        0.1,
+        0.065,
+        0.043
+      ],
+      "bytes": 647284,
+      "sha256": "af8f9c610f32f9fd4c930984a007d1a7a8ab8f5ca98091a9344b11c03ba46493",
+      "rawSha256": "db41fd4502ddfcd021e88e3f3e67c30ac0c10e9973b2bad125176a267b9dc103",
+      "triangles": 12820,
+      "joints": 65,
+      "clips": [
+        "Idle",
+        "Phone",
+        "Run",
+        "Sit",
+        "Talk",
+        "Wait",
+        "Walk"
+      ]
+    },
+    {
+      "id": "C107",
+      "url": "./C107.glb",
+      "sex": "male",
+      "ageGroup": "elder",
+      "age": 78,
+      "height": 1.73,
+      "build": "slim",
+      "wardrobe": "Городской деловой костюм",
+      "wardrobeStyle": "business",
+      "wardrobeVariant": 5,
+      "season": "shoulder",
+      "hair": "Hair_Buzzed",
+      "facialHair": "beard",
+      "skinTint": [
+        1,
+        1,
+        1
+      ],
+      "hairTint": [
+        0.21,
+        0.18,
+        0.16
+      ],
+      "bytes": 646984,
+      "sha256": "a41dbd4ab614d6bf2cef8d357834a9b0851c90491b3974a1e77e20cc49f2ad5f",
+      "rawSha256": "c97456adf409e575af517f1e0a76c09d71621af0da0b089e09405545f725a85c",
+      "triangles": 12819,
+      "joints": 65,
+      "clips": [
+        "Idle",
+        "Phone",
+        "Run",
+        "Sit",
+        "Talk",
+        "Wait",
+        "Walk"
+      ]
+    },
+    {
+      "id": "C108",
+      "url": "./C108.glb",
+      "sex": "male",
+      "ageGroup": "elder",
+      "age": 75,
+      "height": 1.69,
+      "build": "slim",
+      "wardrobe": "Длинное пальто и брюки",
+      "wardrobeStyle": "coat",
+      "wardrobeVariant": 11,
+      "season": "winter",
+      "hair": null,
+      "facialHair": "beard",
+      "skinTint": [
+        0.97,
+        0.94,
+        0.92
+      ],
+      "hairTint": [
+        0.57,
+        0.55,
+        0.52
+      ],
+      "bytes": 661692,
+      "sha256": "86f477cf5b9c88e2fcd4847a41e40add3eb6aece5da1ecb8dd618987da0d70b7",
+      "rawSha256": "59f35a1d71f45adcff136f215bbf62f623d4a43df66ca00eab91c7f7176d3476",
+      "triangles": 12820,
+      "joints": 65,
+      "clips": [
+        "Idle",
+        "Phone",
+        "Run",
+        "Sit",
+        "Talk",
+        "Wait",
+        "Walk"
+      ]
+    },
+    {
+      "id": "C109",
+      "url": "./C109.glb",
+      "sex": "male",
+      "ageGroup": "elder",
+      "age": 66,
+      "height": 1.71,
+      "build": "medium",
+      "wardrobe": "Футболка и прямые джинсы",
+      "wardrobeStyle": "casual",
+      "wardrobeVariant": 10,
+      "season": "summer",
+      "hair": "Hair_Buzzed",
+      "facialHair": "beard",
+      "skinTint": [
+        0.59,
+        0.5,
+        0.43
+      ],
+      "hairTint": [
+        0.5,
+        0.47,
+        0.42
+      ],
+      "bytes": 648000,
+      "sha256": "e74387b637246f5cf82d4f696df737a1794a44c4856d7de52cb0dc31c32b4278",
+      "rawSha256": "9e04851bb9dc7806e653938032ae7852e413b8fe3b7e7fdecb24a0e65b31ae3c",
+      "triangles": 12820,
+      "joints": 65,
+      "clips": [
+        "Idle",
+        "Phone",
+        "Run",
+        "Sit",
+        "Talk",
+        "Wait",
+        "Walk"
+      ]
+    },
+    {
+      "id": "C110",
+      "url": "./C110.glb",
+      "sex": "male",
+      "ageGroup": "elder",
+      "age": 68,
+      "height": 1.68,
+      "build": "medium",
+      "wardrobe": "Дождевик с капюшоном и ботинки",
+      "wardrobeStyle": "rain",
+      "wardrobeVariant": 7,
+      "season": "shoulder",
+      "hair": "Hair_Buzzed",
+      "facialHair": "beard",
+      "skinTint": [
+        0.64,
+        0.55,
+        0.48
+      ],
+      "hairTint": [
+        0.1,
+        0.065,
+        0.043
+      ],
+      "bytes": 661004,
+      "sha256": "5d5e6e1cf2189ee7773e361d4c8d24c885422c2d1d32ce9ce4479c1f87a64a36",
+      "rawSha256": "108309ed69a4f17f891566bd43249a55a85bb4280035cc3488270d71d50060a6",
+      "triangles": 12820,
+      "joints": 65,
+      "clips": [
+        "Idle",
+        "Phone",
+        "Run",
+        "Sit",
+        "Talk",
+        "Wait",
+        "Walk"
+      ]
+    },
+    {
+      "id": "C111",
+      "url": "./C111.glb",
+      "sex": "male",
+      "ageGroup": "elder",
+      "age": 65,
+      "height": 1.74,
+      "build": "medium",
+      "wardrobe": "Городской деловой костюм",
+      "wardrobeStyle": "business",
+      "wardrobeVariant": 3,
+      "season": "shoulder",
+      "hair": "Hair_SimpleParted",
+      "facialHair": "none",
+      "skinTint": [
+        0.91,
+        0.85,
+        0.79
+      ],
+      "hairTint": [
+        0.65,
+        0.63,
+        0.6
+      ],
+      "bytes": 664016,
+      "sha256": "e99a71f2c602b9c29c89ee0651772235fe1859024e479d6121aad1c549451888",
+      "rawSha256": "0c40935c6ff39c1db6536ba3ae5426a52a0e72dd43dd6f3b6e92a56db3e53c28",
+      "triangles": 12819,
+      "joints": 65,
+      "clips": [
+        "Idle",
+        "Phone",
+        "Run",
+        "Sit",
+        "Talk",
+        "Wait",
+        "Walk"
+      ]
+    },
+    {
+      "id": "C112",
+      "url": "./C112.glb",
+      "sex": "male",
+      "ageGroup": "elder",
+      "age": 79,
+      "height": 1.62,
+      "build": "full",
+      "wardrobe": "Дождевик с капюшоном и ботинки",
+      "wardrobeStyle": "rain",
+      "wardrobeVariant": 3,
+      "season": "shoulder",
+      "hair": "Hair_SimpleParted",
+      "facialHair": "moustache",
+      "skinTint": [
+        0.64,
+        0.55,
+        0.48
+      ],
+      "hairTint": [
+        0.5,
+        0.47,
+        0.42
+      ],
+      "bytes": 664352,
+      "sha256": "682559a86a340420f0fe968f0e19b82489de241e28afe1ee1e7114b74c8a0125",
+      "rawSha256": "70d4c967a1f16e8ebf74b221d20d647cc401e2038d6005aea36f780ba5b07422",
+      "triangles": 12820,
+      "joints": 65,
+      "clips": [
+        "Idle",
+        "Phone",
+        "Run",
+        "Sit",
+        "Talk",
+        "Wait",
+        "Walk"
+      ]
+    },
+    {
+      "id": "C113",
+      "url": "./C113.glb",
+      "sex": "male",
+      "ageGroup": "elder",
+      "age": 69,
+      "height": 1.74,
+      "build": "full",
+      "wardrobe": "Городской деловой костюм",
+      "wardrobeStyle": "business",
+      "wardrobeVariant": 5,
+      "season": "shoulder",
+      "hair": null,
+      "facialHair": "none",
+      "skinTint": [
+        1,
+        0.97,
+        0.94
+      ],
+      "hairTint": [
+        0.34,
+        0.3,
+        0.25
+      ],
+      "bytes": 658984,
+      "sha256": "8d343d1b722ab38013ff2db7d59201c61205aed3f4710a499d030d41c95d7f64",
+      "rawSha256": "b9649b83b0c41c8e80f2b3da571ef58e416e0b4efaad847aa629717118d1f67e",
+      "triangles": 12820,
+      "joints": 65,
+      "clips": [
+        "Idle",
+        "Phone",
+        "Run",
+        "Sit",
+        "Talk",
+        "Wait",
+        "Walk"
+      ]
+    },
+    {
+      "id": "C114",
+      "url": "./C114.glb",
+      "sex": "male",
+      "ageGroup": "elder",
+      "age": 81,
+      "height": 1.7,
+      "build": "full",
+      "wardrobe": "Городской деловой костюм",
+      "wardrobeStyle": "business",
+      "wardrobeVariant": 11,
+      "season": "shoulder",
+      "hair": null,
+      "facialHair": "none",
+      "skinTint": [
+        0.59,
+        0.5,
+        0.43
+      ],
+      "hairTint": [
+        0.5,
+        0.47,
+        0.42
+      ],
+      "bytes": 663780,
+      "sha256": "baf20f938641ed4aac19dcfef08b3b1cb4583147e0fb37a92e01f200667e16bc",
+      "rawSha256": "74cd6ad57069fa2d88eec71520dfecfb456ca4a81855440bf50060775111efda",
+      "triangles": 12820,
+      "joints": 65,
+      "clips": [
+        "Idle",
+        "Phone",
+        "Run",
+        "Sit",
+        "Talk",
+        "Wait",
+        "Walk"
+      ]
+    },
+    {
+      "id": "C115",
+      "url": "./C115.glb",
+      "sex": "male",
+      "ageGroup": "elder",
+      "age": 79,
+      "height": 1.64,
+      "build": "athletic",
+      "wardrobe": "Длинное пальто и брюки",
+      "wardrobeStyle": "coat",
+      "wardrobeVariant": 0,
+      "season": "winter",
+      "hair": "Hair_Buzzed",
+      "facialHair": "beard",
+      "skinTint": [
+        1,
+        0.97,
+        0.94
+      ],
+      "hairTint": [
+        0.79,
+        0.77,
+        0.72
+      ],
+      "bytes": 662036,
+      "sha256": "1efd6774b66ecfc60075a81f61ff0636923d891de17f107729d472e7a7c89118",
+      "rawSha256": "52961320ffd3afd4a7fbff71dd692da26dfe2201985f536ba73191b538008dbb",
+      "triangles": 12819,
+      "joints": 65,
+      "clips": [
+        "Idle",
+        "Phone",
+        "Run",
+        "Sit",
+        "Talk",
+        "Wait",
+        "Walk"
+      ]
+    },
+    {
+      "id": "C116",
+      "url": "./C116.glb",
+      "sex": "male",
+      "ageGroup": "elder",
+      "age": 65,
+      "height": 1.66,
+      "build": "athletic",
+      "wardrobe": "Городской деловой костюм",
+      "wardrobeStyle": "business",
+      "wardrobeVariant": 7,
+      "season": "shoulder",
+      "hair": null,
+      "facialHair": "none",
+      "skinTint": [
+        0.91,
+        0.85,
+        0.79
+      ],
+      "hairTint": [
+        0.57,
+        0.55,
+        0.52
+      ],
+      "bytes": 652340,
+      "sha256": "b835087d2ded5d294bfe7da605bf8c84b9be3f43c0cbbeb7a52b4cd6a03c4527",
+      "rawSha256": "dbe35e687ae72cc48ac1fa3a2a8dc2571af6e450114e65524b1063aa5d44377c",
+      "triangles": 12819,
+      "joints": 65,
+      "clips": [
+        "Idle",
+        "Phone",
+        "Run",
+        "Sit",
+        "Talk",
+        "Wait",
+        "Walk"
+      ]
+    },
+    {
+      "id": "C117",
+      "url": "./C117.glb",
+      "sex": "male",
+      "ageGroup": "elder",
+      "age": 68,
+      "height": 1.81,
+      "build": "athletic",
+      "wardrobe": "Короткая куртка и чиносы",
+      "wardrobeStyle": "jacket",
+      "wardrobeVariant": 3,
+      "season": "shoulder",
+      "hair": "Hair_SimpleParted",
+      "facialHair": "moustache",
+      "skinTint": [
+        0.73,
+        0.64,
+        0.56
+      ],
+      "hairTint": [
+        0.57,
+        0.55,
+        0.52
+      ],
+      "bytes": 660992,
+      "sha256": "10d16541673971600ea59ccd27ad1d043031a3cf53855bf2bb67d1dfb061d24c",
+      "rawSha256": "d57aa602ee9f3553a980daad52aa6283529ca23379d08c97cc1b0f7bc700af59",
+      "triangles": 12820,
+      "joints": 65,
+      "clips": [
+        "Idle",
+        "Phone",
+        "Run",
+        "Sit",
+        "Talk",
+        "Wait",
+        "Walk"
+      ]
+    },
+    {
+      "id": "C118",
+      "url": "./C118.glb",
+      "sex": "male",
+      "ageGroup": "elder",
+      "age": 80,
+      "height": 1.61,
+      "build": "stocky",
+      "wardrobe": "Футболка и прямые джинсы",
+      "wardrobeStyle": "casual",
+      "wardrobeVariant": 11,
+      "season": "summer",
+      "hair": "Hair_SimpleParted",
+      "facialHair": "none",
+      "skinTint": [
+        1,
+        1,
+        1
+      ],
+      "hairTint": [
+        0.57,
+        0.55,
+        0.52
+      ],
+      "bytes": 648532,
+      "sha256": "371175f9e257e9e2cef49b36ee3d729295d9b7d38ff4fce5055a02ed9450dced",
+      "rawSha256": "63f48d4a2acb09aae76ce9d14cd247e8935c4e161b5149c0d5c86ba2c63ed099",
+      "triangles": 12819,
+      "joints": 65,
+      "clips": [
+        "Idle",
+        "Phone",
+        "Run",
+        "Sit",
+        "Talk",
+        "Wait",
+        "Walk"
+      ]
+    },
+    {
+      "id": "C119",
+      "url": "./C119.glb",
+      "sex": "male",
+      "ageGroup": "elder",
+      "age": 73,
+      "height": 1.7,
+      "build": "stocky",
+      "wardrobe": "Короткая куртка и чиносы",
+      "wardrobeStyle": "jacket",
+      "wardrobeVariant": 8,
+      "season": "shoulder",
+      "hair": "Hair_Buzzed",
+      "facialHair": "beard",
+      "skinTint": [
+        0.86,
+        0.8,
+        0.74
+      ],
+      "hairTint": [
+        0.57,
+        0.55,
+        0.52
+      ],
+      "bytes": 659632,
+      "sha256": "2c36b7a38a2643788b438b4ee4a6b08ce664837120cb78d5c359d93ecd8c2624",
+      "rawSha256": "103272efffbda5643f19209cc30864657c0aee1d048ac5c5e9fedf20a4377cf0",
+      "triangles": 12819,
+      "joints": 65,
+      "clips": [
+        "Idle",
+        "Phone",
+        "Run",
+        "Sit",
+        "Talk",
+        "Wait",
+        "Walk"
+      ]
+    },
+    {
+      "id": "C120",
+      "url": "./C120.glb",
+      "sex": "male",
+      "ageGroup": "elder",
+      "age": 65,
+      "height": 1.72,
+      "build": "stocky",
+      "wardrobe": "Футболка и прямые джинсы",
+      "wardrobeStyle": "casual",
+      "wardrobeVariant": 5,
+      "season": "summer",
+      "hair": "Hair_SimpleParted",
+      "facialHair": "moustache",
+      "skinTint": [
+        0.91,
+        0.85,
+        0.79
+      ],
+      "hairTint": [
+        0.57,
+        0.55,
+        0.52
+      ],
+      "bytes": 649692,
+      "sha256": "01a10c25561c0da4d3737203c140bc66ca99fd4ad31bad2483c27396f45f80e8",
+      "rawSha256": "575f83cee74af05979a19a103b99346cc6b144ddbe1e2d50c1f55459ff7928cf",
+      "triangles": 12819,
+      "joints": 65,
+      "clips": [
+        "Idle",
+        "Phone",
+        "Run",
+        "Sit",
+        "Talk",
+        "Wait",
+        "Walk"
+      ]
+    }
+  ]
+}

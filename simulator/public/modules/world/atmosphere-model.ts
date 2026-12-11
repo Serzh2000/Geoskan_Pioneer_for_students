@@ -117,7 +117,7 @@ export function weatherLook(weather: Weather, season: Season): WeatherLook {
         case 'rain': return { sunScale: .22, greyAmount: .75, grey: 0x68727c, fogScale: 2.4, clouds: 18, rain: 1, snow: 0 };
         // Snow in summer is a joke; the model keeps it but the UI offers it only in winter, so just fall back to rain's gloom.
         case 'snow': return { sunScale: season === 'winter' ? .4 : .3, greyAmount: .6, grey: 0xb9c2ca, fogScale: 2, clouds: 18, rain: 0, snow: 1 };
-        default: return { sunScale: 1, greyAmount: 0, grey: 0x9aa4ad, fogScale: 1, clouds: 5, rain: 0, snow: 0 };
+        default: return { sunScale: 1, greyAmount: 0, grey: 0x9aa4ad, fogScale: 1, clouds: 0, rain: 0, snow: 0 };
     }
 }
 

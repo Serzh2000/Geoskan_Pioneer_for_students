@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { inside, TILE, type Bounds, type XY, type Rings, type SpatialGrid, type Solid } from './spatial.js';
-import { isClassroom, type FacadeStyle } from './facade-atlas.js';
+import { facadeWindowLayout, isClassroom, type FacadeStyle } from './facade-atlas.js';
+import { FacadeRelief } from './facade-relief.js';
 import { addRoofDetails } from './roof-details.js';
 import type { resolveHeights } from './plan.js';
 import { IndexedLandscape } from './tiles.js';
@@ -17,9 +18,10 @@ export interface Batch {
 }
 export class Batches {
     private tiles = new Map<string, Batch>();
+    constructor(private readonly tileSize = TILE) {}
     at(x: number, y: number) {
-        const ix = Math.floor(x / TILE),
-            iy = Math.floor(y / TILE),
+        const ix = Math.floor(x / this.tileSize),
+            iy = Math.floor(y / this.tileSize),
             k = ix + ',' + iy;
         let b = this.tiles.get(k);
         if (!b)
@@ -30,8 +32,8 @@ export class Batches {
                     uv: [],
                     rgb: [],
                     index: [],
-                    ox: ix * TILE,
-                    oy: iy * TILE
+                    ox: ix * this.tileSize,
+                    oy: iy * this.tileSize
                 })
             );
         return b;
@@ -70,7 +72,7 @@ export function vertex(b: Batch, x: number, y: number, z: number, c: THREE.Color
 function signed(r: XY[]) {
     return r.slice(1).reduce((s, p, i) => s + (r[i][0] * p[1] - r[i][1] * p[0]) / 2, 0);
 }
-export function roof(b: Batch, rings: Rings, h: number, c: THREE.Color) {
+export function roof(b: Batch, rings: Rings, h: number, c: THREE.Color, underside = false) {
     const outlines = rings
         .filter((r) => signed(r) > 0)
         .map((r) => ({ r, holes: [] as Rings, area: signed(r) }))
@@ -81,7 +83,7 @@ export function roof(b: Batch, rings: Rings, h: number, c: THREE.Color) {
         const loops = [o.r, ...o.holes].map((r) => r.slice(0, -1).map(([x, y]) => new THREE.Vector2(x, y)));
         const ids = loops.flat().map((p) => vertex(b, p.x, p.y, h, c, 0.001, 0.999));
         for (const [i, j, k] of THREE.ShapeUtils.triangulateShape(loops[0], loops.slice(1)))
-            b.index.push(ids[i], ids[j], ids[k]);
+            b.index.push(ids[i], ids[underside ? k : j], ids[underside ? j : k]);
     }
 }
 function wall(
@@ -119,6 +121,8 @@ export function shells(
     const batches = new Batches(),
         roofs = new Batches(),
         coarse = new Batches();
+    const layout = facadeWindowLayout(material);
+    const relief = layout && new FacadeRelief(material, layout);
     const styleIds = new Map(styles.map((s, i) => [s.id, i]));
     const inks = styles.map((s) => ({
         wall: new THREE.Color(s.wall),
@@ -149,7 +153,7 @@ export function shells(
             ink = inks[index] ?? fallback;
         const batch = batches.at(house.x, house.y),
             cap = roofs.at(house.x, house.y);
-        const seed = Number(house.id.slice(1)),
+        const seed = parseInt(house.id.slice(1), 10) || 0,
             top = house.top,
             bottom = house.bottom;
         const tint = style ? new THREE.Color().setScalar(0.94 + (seed % 13) / 100) : ink.wall;
@@ -175,9 +179,14 @@ export function shells(
                 // Thin returns and low spandrels do not have room for a classroom window.
                 if (style && isClassroom(style) && (length < style.bay * .7 || height < 1.9)) mode = 7;
                 wall(batch, a, b, bottom, top, tint, bays, v0, v0 + floors, index, v0 + floors, seed % 5, mode);
+                if (style && house.kind !== 'roof' && house.kind !== 'shelter') {
+                    relief?.addWall({ a, b, bottom, top, bays, floors, firstFloor: v0, style, index, phase: seed % 5, mode, tint });
+                    if (!house.roofShape || house.roofShape === 'flat') relief?.addRoofEdge(a, b, top, style, grid);
+                }
             }
         }
         roof(cap, house.rings, top, ink.roof);
+        if (bottom > 0) roof(cap, house.rings, bottom, ink.wall, true);
         addRoofDetails(cap, house, style, ink.roof, grid);
         const parentId = house.parentId ?? house.id,
             front = signEdges.get(parentId);
@@ -215,21 +224,22 @@ export function shells(
         }
     }
     const plain = new THREE.MeshLambertMaterial({ vertexColors: true });
-    for (const house of parents) {
+    for (const house of buildings) {
         const batch = coarse.at(house.x, house.y),
             ink = inks[getIndex(house)] ?? fallback;
-        const h = house.top;
+        const { bottom, top } = house;
         for (const ring of house.rings)
             for (let i = 1; i < ring.length; i++) {
                 const a = ring[i - 1],
                     b = ring[i],
-                    k = vertex(batch, ...a, 0, ink.wall);
-                vertex(batch, ...b, 0, ink.wall);
-                vertex(batch, ...b, h, ink.wall);
-                vertex(batch, ...a, h, ink.wall);
+                    k = vertex(batch, ...a, bottom, ink.wall);
+                vertex(batch, ...b, bottom, ink.wall);
+                vertex(batch, ...b, top, ink.wall);
+                vertex(batch, ...a, top, ink.wall);
                 batch.index.push(k, k + 1, k + 2, k, k + 2, k + 3);
             }
-        roof(batch, house.rings, h, ink.roof);
+        roof(batch, house.rings, top, ink.roof);
+        if (bottom > 0) roof(batch, house.rings, bottom, ink.wall, true);
     }
     const groups = new Map<
         string,
@@ -270,4 +280,5 @@ export function shells(
     add(roofs.meshes(plain, true), false);
     add(coarse.meshes(plain), true);
     for (const tile of groups.values()) root.addLevels(tile.near, tile.far, tile.bounds, tile.x, tile.y, 1100);
+    if (relief) root.add(relief);
 }
