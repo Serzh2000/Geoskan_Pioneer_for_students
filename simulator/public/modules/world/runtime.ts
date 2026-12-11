@@ -45,7 +45,7 @@ type World = {
     fire: { flames: THREE.Group; light: THREE.PointLight } | null;
     wire: { intact: THREE.Object3D | null; broken: THREE.Object3D | null; sparks: THREE.Object3D } | null;
     crews: Crew[]; policeCrew: PoliceCrew | null; crewState: CrewState;
-    crowd: Crowd; crowdView: CrowdView;
+    crowd: Crowd; crowdView: CrowdView; lastCrowdFrame: number;
     busDoors: Map<number, THREE.Mesh>;
 };
 
@@ -227,7 +227,7 @@ function build(terrain: THREE.Group): World {
         else if (responder.kind === 'repair') crews.push(createRepairCrew(host));
         else { policeCrew = createPoliceCrew(host); crews.push(policeCrew); }
     }
-    const built: World = { key: `${terrain.uuid}:${layout.seed}:${layout.profile}`, terrain, root, layout, services, meshes, roadSurface, cars, fleet, traffic, lights, marks, rotors, plane, fire, wire, crews, policeCrew, crewState, crowd, crowdView, busDoors };
+    const built: World = { key: `${terrain.uuid}:${layout.seed}:${layout.profile}`, terrain, root, layout, services, meshes, roadSurface, cars, fleet, traffic, lights, marks, rotors, plane, fire, wire, crews, policeCrew, crewState, crowd, crowdView, lastCrowdFrame: phase, busDoors };
     services.onEvent(event => onServiceEvent(built, event));
     return built;
 }
@@ -283,7 +283,6 @@ function driveTraffic(w: World, dt: number) {
     const drone = Object.values(drones)[0];
     const focus = drone ? { x: drone.pos.x, y: drone.pos.y } : null;
     w.crowd.update(dt, vehicles, focus);
-    w.crowdView.update(dt, focus);
     w.traffic.update(dt, emergencyOnRoad, w.crowd.onRoad());
     w.lights?.update();
     for (const { car, agent, axles } of w.cars) {
@@ -423,6 +422,18 @@ export function worldTrafficCars(): WorldTrafficCar[] {
             length: spec.length * car.scale, width: spec.width * car.scale, height: spec.height * car.scale
         };
     });
+}
+
+const crowdEye = new THREE.Vector3();
+
+/** Finish asynchronous model swaps and follow the camera even when the simulation clock is stopped. */
+export function renderWorldPedestrians(camera: THREE.Camera) {
+    const w = world;
+    if (!w) return;
+    if (w.terrain !== activeTrainingTerrain() || w.root.parent !== w.terrain) { teardown(); return; }
+    w.root.worldToLocal(camera.getWorldPosition(crowdEye));
+    w.crowdView.update(phase - w.lastCrowdFrame, crowdEye);
+    w.lastCrowdFrame = phase;
 }
 
 /** The city is always alive; training-world motion starts with the program. */

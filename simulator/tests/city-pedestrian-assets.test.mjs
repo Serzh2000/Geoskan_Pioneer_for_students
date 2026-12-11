@@ -46,7 +46,8 @@ test('all 40 combinations contain three unique rigs with the common joint hierar
     expect(textures.size).toBe(readdirSync(path.join(folder,'textures')).length);
 });
 
-test('all 240 GPU models match their hero receipt, carry sampled walk and run and stay within budget',()=>{
+test('all 240 GPU models match their hero receipt and carry walk, run and a seated pose within the atlas budget',()=>{
+    let texels = 0;
     expect(Object.keys(tiers).sort()).toEqual(catalog.map(x=>x.id).sort());
     for(const x of catalog){
         const pair=tiers[x.id];
@@ -54,7 +55,11 @@ test('all 240 GPU models match their hero receipt, carry sampled walk and run an
         for(const name of ['mid','far']){
             const g=checkGlb('lod/'+x.id+'_'+name+'.glb',pair[name],3000);
             const mesh=g.meshes[0], prim=mesh.primitives[0];
-            expect(prim.targets.length).toBeGreaterThanOrEqual(12);
+            expect(prim.targets).toHaveLength(13);
+            expect(mesh.extras.targetNames[12]).toBe('Sit');
+            expect(mesh.extras.seatHeight).toBeGreaterThan(.25);
+            expect(mesh.extras.seatHeight).toBeLessThan(.7);
+            texels += g.accessors[prim.attributes.POSITION].count * 2 * prim.targets.length;
             for(const target of prim.targets){
                 const accessor=g.accessors[target.POSITION];
                 expect(accessor.count).toBe(g.accessors[prim.attributes.POSITION].count);
@@ -63,4 +68,5 @@ test('all 240 GPU models match their hero receipt, carry sampled walk and run an
         }
         expect(pair.far.triangles).toBeLessThan(pair.mid.triangles);
     }
+    expect(texels).toBeLessThanOrEqual(2048 * 2048);
 });

@@ -372,6 +372,8 @@ async function configureApp(app: express.Express, options: StartServerOptions, p
 
     if (shouldServeStaticUi) {
         console.log(`Serving static files from: ${publicPath}`);
+        // Older links to the development courtyard now open the regular simulator.
+        app.get('/pedestrians.html', (_req, res) => res.redirect(302, '/'));
         // Готовые .br/.gz из сборки, если браузер умеет сжатие; хэшированные файлы кэшируются на год.
         app.use(precompressedStatic(publicPath));
         app.use(express.static(publicPath, { setHeaders: (res, file) => staticHeaders(res, file, publicPath) }));

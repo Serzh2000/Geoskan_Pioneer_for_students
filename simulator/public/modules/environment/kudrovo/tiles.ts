@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { SpatialGrid, TILE, type Bounds } from './spatial.js';
 import type { Vector3 } from '../../core/state.js';
 import type { WorldSolid } from '../../world/runtime.js';
+import type { StreetWalk } from './footpaths.js';
 
 /** Root raycast owns recursive dispatch so a downward sensor only reaches its current cell. */
 export class IndexedLandscape extends THREE.Group {
@@ -11,6 +12,7 @@ export class IndexedLandscape extends THREE.Group {
     updateStreetWalkers?: (time: number, worldEye: THREE.Vector3, tier?: number) => void;
     stepStreetActors?: (time: number, dt: number, dronePositions: readonly Vector3[]) => void;
     streetSolidsNear?: (time: number, x: number, y: number, range: number, output: WorldSolid[]) => void;
+    addStreetPavements?: (id: number, bounds: Bounds, build: () => StreetWalk[]) => () => void;
     private readonly targets = new SpatialGrid<THREE.Object3D>(TILE);
     addSurface(object: THREE.Object3D, bounds: Bounds) {
         this.add(object);

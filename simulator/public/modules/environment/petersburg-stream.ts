@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { facadeMaterial } from './kudrovo/facade-atlas.js';
 import { IndexedLandscape } from './kudrovo/tiles.js';
-import type { Bounds, XY } from './kudrovo/spatial.js';
+import { pedestrianNetwork } from './kudrovo/footpaths.js';
+import { solidMaps, type Bounds, type XY } from './kudrovo/spatial.js';
 import { createPetersburgTile, regionalGroundMaterial, regionalStyles, type CityTile } from './petersburg-tile.js';
 
 export interface RegionIndex {
@@ -42,7 +43,8 @@ export function attachRegionalMap(root:IndexedLandscape,index:RegionIndex,overvi
     root.userData.collidableRadius=Math.max(...index.bounds.map(Math.abs))*1.5;
     root.userData.districtViews=[{name:'Дворцовая площадь',point:[0,0]},...index.districts.map(({name,point})=>({name,point}))];
     root.userData.tileCount=index.tiles.length;
-    const available=new Set(index.tiles.map(([x,y])=>x+'_'+y));
+    const tileIds=new Map(index.tiles.map(([x,y],i)=>[x+'_'+y,i]));
+    const available=new Set(tileIds.keys());
     const facade=facadeMaterial(regionalStyles,true), ground=regionalGroundMaterial(central);
     const sections=new Map<string,IndexedLandscape>(), pending=new Map<string,AbortController>();
     const retry=new Map<string,number>();
@@ -99,7 +101,17 @@ export function attachRegionalMap(root:IndexedLandscape,index:RegionIndex,overvi
             const [id,data]=next;
             ready.delete(id);
             const [x,y]=id.split('_').map(Number);
-            const tile=createPetersburgTile(data,[x*size,y*size,(x+1)*size,(y+1)*size],facade,ground,centralIds,central);
+            const bounds:Bounds=[x*size,y*size,(x+1)*size,(y+1)*size];
+            const tile=createPetersburgTile(data,bounds,facade,ground,centralIds,central);
+            const solids=solidMaps.get(tile);
+            if(solids && root.addStreetPavements && data.roads.some(road=>road.path)) {
+                const release=root.addStreetPavements(tileIds.get(id)!,bounds,()=>{
+                    const paths=pedestrianNetwork(data,solids,central).pavements;
+                    tile.userData.pavementCount=paths.length;
+                    return paths;
+                });
+                tile.addEventListener('removed',release);
+            }
             tile.name='Санкт-Петербург · '+id;
             sections.set(id,tile); root.streamedSections.add(tile); root.add(tile);
             tile.updateWorldMatrix(true,true);

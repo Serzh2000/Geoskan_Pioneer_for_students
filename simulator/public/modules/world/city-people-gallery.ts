@@ -64,12 +64,16 @@ export async function startCityPeopleGallery(renderer: THREE.WebGLRenderer, scen
     previous.type = next.type = pause.type = 'button';
     previous.textContent = 'Назад'; next.textContent = 'Далее'; pause.textContent = 'Пауза';
     const pageLabel = document.createElement('output');
-    const pilot = document.createElement('a'), crowd = document.createElement('a');
-    pilot.href = '?pilot'; pilot.textContent = 'Пилот: шесть фигур';
-    crowd.href = '?crowd=200&map=kudrovo'; crowd.textContent = 'Кудрово: 200 фигур';
-    const courtyard = document.createElement('a');
-    courtyard.href = '/pedestrians.html'; courtyard.textContent = 'Двор на Областной';
-    navigation.append(previous, pageLabel, next, pause, pilot, crowd, courtyard);
+    navigation.append(previous, pageLabel, next, pause);
+    if (import.meta.env?.DEV) {
+        for (const [href, label] of [['?pilot', 'Пилот: шесть фигур'], ['?crowd=200&map=kudrovo', 'Кудрово: 200 фигур'],
+            ['/pedestrians.html', 'Двор на Областной']]) {
+            const link = document.createElement('a');
+            link.href = href;
+            link.textContent = label;
+            navigation.append(link);
+        }
+    }
 
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.maxPolarAngle = Math.PI * .495;

@@ -1,5 +1,5 @@
 import type { Plan, Road } from './plan.js';
-import { distanceSquared, extent, inside, SpatialGrid, type Rings, type Solid, type XY } from './spatial.js';
+import { distanceSquared, extent, inside, SpatialGrid, type Bounds, type Rings, type Solid, type XY } from './spatial.js';
 
 export type StreetWalk = { points: XY[]; metres: number[]; length: number; park: boolean };
 const pavement = new Set(['asphalt', 'paving_stones', 'paved', 'concrete', 'concrete:plates', 'bricks', 'compacted', 'fine_gravel', 'sett']);
@@ -24,7 +24,8 @@ function route(points: XY[], park = false): StreetWalk {
 }
 
 /** Public paths wide enough for a pair or a turning stroller. Locations are independent of any household or institution. */
-export function pedestrianNetwork(plan: Plan, solids: SpatialGrid<Solid>) {
+export function pedestrianNetwork(plan: Pick<Plan, 'roads' | 'zones' | 'buildings' | 'water'>, solids: SpatialGrid<Solid>,
+    central?: Bounds) {
     const homes = new SpatialGrid<Rings>(64), greens = new SpatialGrid<Rings>(64);
     const streets = new SpatialGrid<Road>(64);
     for (const road of plan.roads) {
@@ -52,7 +53,7 @@ export function pedestrianNetwork(plan: Plan, solids: SpatialGrid<Solid>) {
     const candidates: StreetWalk[] = [], pavements: StreetWalk[] = [];
     for (const road of plan.roads) {
         if (!road.path || !['footway', 'pedestrian', 'path'].includes(road.kind) || road.crossing || road.bridge || road.layer ||
-            road.noFootTraffic || road.width < 1.5 || (road.surface && !pavement.has(road.surface))) continue;
+            road.noFootTraffic || (central && road.covered) || road.width < 1.5 || (road.surface && !pavement.has(road.surface))) continue;
         for (const line of road.lines) {
             const full = route(line.filter((p, i) => !i || p[0] !== line[i - 1][0] || p[1] !== line[i - 1][1]));
             if (full.length < 12) continue;
@@ -68,7 +69,9 @@ export function pedestrianNetwork(plan: Plan, solids: SpatialGrid<Solid>) {
             const last = full.length - 1.5, samples = Math.ceil(last - 1.5);
             for (let n = 0; n <= samples; n++) {
                 const d = 1.5 + (last - 1.5) * n / samples, p = pointOnWalk(full, d);
-                const free = !streets.nearby(p.x,p.y,0,r => distanceSquared(r.lines,p.x,p.y) < (r.width/2+.92)**2)
+                const free = !(central && p.x >= central[0] - 1 && p.x <= central[2] + 1 &&
+                    p.y >= central[1] - 1 && p.y <= central[3] + 1)
+                    && !streets.nearby(p.x,p.y,0,r => distanceSquared(r.lines,p.x,p.y) < (r.width/2+.92)**2)
                     && !exclusions.nearby(p.x,p.y,0,e => inside(e.rings,p.x,p.y) || distanceSquared(e.rings,p.x,p.y) < e.clearance**2)
                     && !solids.nearby(p.x,p.y,.95,e => e.bottom < 2 && e.top > .08 &&
                         (inside(e.rings,p.x,p.y) || distanceSquared(e.rings,p.x,p.y) < .95**2));
@@ -76,7 +79,7 @@ export function pedestrianNetwork(plan: Plan, solids: SpatialGrid<Solid>) {
                 runStart ??= d;
                 if (d-runStart >= 80 || n === samples) { finish(d); runStart = d; }
             }
-            if (full.length < 24 || road.width < 1.7 || !pavement.has(road.surface ?? '')) continue;
+            if (central || full.length < 24 || road.width < 1.7 || !pavement.has(road.surface ?? '')) continue;
             // Trim at junctions for the turning circle. Preserve the bends of the mapped pavement.
             for (let start = 3; start + 18 <= full.length - 3; start += 85) {
                 const end = Math.min(start + 82, full.length - 3);

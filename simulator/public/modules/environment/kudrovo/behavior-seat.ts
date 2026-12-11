@@ -4,8 +4,6 @@ import type { HandSide, PilotRig } from './behavior-rig.js';
 
 // The wood of the mapped Bench in yard-ru-v1 has a .489 m top and opens .38 m forward.
 export const PILOT_BENCH_TOP = .489;
-const front = .38;
-const back = -.256;
 const sides = [0, 1] as const;
 type SkinPart = { mesh: THREE.SkinnedMesh; vertices: number[] };
 
@@ -127,7 +125,7 @@ export function createBenchSeat(model: AnimatedPedestrian, arms: PilotRig) {
         joint.quaternion.premultiply(rotation.setFromUnitVectors(current, desired));
     }
 
-    function plantLeg(side: HandSide, parent: THREE.Object3D, floor: number) {
+    function plantLeg(side: HandSide, parent: THREE.Object3D, floor: number, front: number) {
         const { thigh, calf, foot } = legs[side]!;
         thigh.getWorldPosition(hip);
         calf.getWorldPosition(knee);
@@ -179,9 +177,10 @@ export function createBenchSeat(model: AnimatedPedestrian, arms: PilotRig) {
             root.position.copy(start);
             set = false;
         },
-        align(ground: number) {
+        align(ground: number, benchHeight = PILOT_BENCH_TOP) {
             const parent = root.parent;
             if (!parent) return;
+            const scale = benchHeight / PILOT_BENCH_TOP, front = .38 * scale, back = -.256 * scale;
             for (const [joint, quaternion] of original) quaternion.copy(joint.quaternion);
             start.copy(root.position);
             set = true;
@@ -193,13 +192,13 @@ export function createBenchSeat(model: AnimatedPedestrian, arms: PilotRig) {
             let kneeX = Infinity;
             for (const leg of legs) kneeX = Math.min(kneeX, parent.worldToLocal(leg!.calf.getWorldPosition(knee)).x);
             root.position.x += Math.max(0, front + .15 - kneeX);
-            root.position.z += PILOT_BENCH_TOP - ground - support;
+            root.position.z += benchHeight - ground - support;
             root.updateMatrixWorld(true);
-            for (const side of sides) plantLeg(side, parent, -ground + .005);
+            for (const side of sides) plantLeg(side, parent, -ground + .005, front);
             sampleTrousers();
             // Planting the feet bends the trousers again at the front plank.
             // Keep contact at the top of the wood after that deformation.
-            const top = PILOT_BENCH_TOP - ground;
+            const top = benchHeight - ground;
             let clearance = 0;
             for (const vertex of points) {
                 if (vertex.x > back && vertex.x < front && vertex.z > top - .08) {
@@ -209,7 +208,7 @@ export function createBenchSeat(model: AnimatedPedestrian, arms: PilotRig) {
             if (clearance > .005) {
                 root.position.z += Math.min(.015, clearance);
                 root.updateMatrixWorld(true);
-                for (const side of sides) plantLeg(side, parent, -ground + .005);
+                for (const side of sides) plantLeg(side, parent, -ground + .005, front);
                 sampleTrousers();
             }
             // Move the lower thighs past the front board without lifting the hips off the seat.

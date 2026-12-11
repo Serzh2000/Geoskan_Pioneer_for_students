@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { PedestrianAnimation } from './animated-pedestrian.js';
 
-type CityMotion = Extract<PedestrianAnimation, 'idle' | 'walk' | 'run'>;
+type CityMotion = Extract<PedestrianAnimation, 'idle' | 'walk' | 'run' | 'sit'>;
 const FRAMES_PER_CLIP = 6;
 const ATLAS_WIDTH = 2048;
 const ATLAS_MAX_ROWS = 2048; // WebGL 2 guarantees these dimensions.
@@ -24,7 +24,8 @@ function bake(geometry: THREE.BufferGeometry) {
     const positions = geometry.getAttribute('position'), color = geometry.getAttribute('color'), normal = geometry.getAttribute('normal');
     const { position: motion, normal: normals } = geometry.morphAttributes;
     if (!geometry.index || !positions || !normal || color?.itemSize !== 4 || !color.normalized ||
-        !(color.array instanceof Uint8Array) || motion?.length !== FRAMES_PER_CLIP * 2 || normals?.length !== motion.length) return;
+        !(color.array instanceof Uint8Array) || !motion || (motion.length !== FRAMES_PER_CLIP * 2 &&
+            motion.length !== FRAMES_PER_CLIP * 2 + 1) || normals?.length !== motion.length) return;
 
     // Store both relative deltas, placing neighbouring vertices of a pose next to one another.
     const stride = positions.count * 2, start = occupied, end = start + stride * motion.length;
@@ -66,6 +67,7 @@ function bake(geometry: THREE.BufferGeometry) {
 /** Select adjacent frames of the baked loop. The original model is the idle pose. */
 export function crowdPoseSample(mode: CityMotion, phase: number) {
     if (mode === 'idle') return { first: -1, next: -1, blend: 0 };
+    if (mode === 'sit') return { first: FRAMES_PER_CLIP * 2, next: FRAMES_PER_CLIP * 2, blend: 0 };
     const t = THREE.MathUtils.euclideanModulo(phase / (2 * Math.PI), 1) * FRAMES_PER_CLIP;
     const frame = Math.floor(t), clipStart = mode === 'run' ? FRAMES_PER_CLIP : 0;
     return { first: clipStart + frame, next: clipStart + (frame + 1) % FRAMES_PER_CLIP, blend: t - frame };
@@ -156,6 +158,7 @@ export function createCityCrowdBatch(root: THREE.Group, capacity: number) {
         end() {
             for (let slot = count; slot < lastCount; slot++) pool.setVisibleAt(slot, false);
             lastCount = count;
+            pool.userData.cityCount = count;
             pool.visible = count > 0;
             if (count) {
                 if (atlasDirty && atlas) {

@@ -175,7 +175,6 @@ export default defineConfig({
     target: 'es2020',
     rollupOptions: {
       input: { simulator: path.resolve(__dirname, 'public/index.html'), kudrovo: path.resolve(__dirname, 'public/kudrovo.html'),
-        pedestrians: path.resolve(__dirname, 'public/pedestrians.html'),
         people: path.resolve(__dirname, 'public/modules/world/people-preview.html'),
         'guest-lessons': path.resolve(__dirname, 'public/guest-lessons.js') },
       output: {

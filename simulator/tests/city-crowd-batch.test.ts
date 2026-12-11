@@ -14,6 +14,7 @@ function shape(scale: number) {
 
 test('walk and run each interpolate through their own wraparound and idle uses the source pose', () => {
     expect(crowdPoseSample('idle', 5)).toEqual({ first: -1, next: -1, blend: 0 });
+    expect(crowdPoseSample('sit', -1)).toEqual({ first: 12, next: 12, blend: 0 });
     for (const [mode, shift] of [['walk', 0], ['run', 6]] as const) {
         const sample = crowdPoseSample(mode, -Math.PI / 6);
         expect(sample.first).toBe(shift + 5);
@@ -35,6 +36,7 @@ test('different authored shapes reuse one VAT batch and preserve their instance 
     crowd.end();
     expect(root.children).toHaveLength(1);
     const pool = root.children[0] as THREE.BatchedMesh;
+    expect(pool.userData.cityCount).toBe(3);
     const a = pool.getGeometryIdAt(0), b = pool.getGeometryIdAt(1);
     expect(a).not.toBe(b);
     expect(pool.getGeometryIdAt(2)).toBe(a);
@@ -65,6 +67,7 @@ test('different authored shapes reuse one VAT batch and preserve their instance 
     crowd.begin();
     crowd.end();
     expect(pool.visible).toBe(false);
+    expect(pool.userData.cityCount).toBe(0);
     crowd.dispose();
     expect(root.children).toHaveLength(0);
 });

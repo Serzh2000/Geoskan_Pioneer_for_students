@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { seededRandom, type Point2 } from '../environment/training/geography.js';
 import type { TrainingLayout } from '../environment/training/layout.js';
 import { createPerson, dressPerson, placePerson, promoteCivilian, type PoseMode } from './actors.js';
+import { createBenchSeat } from '../environment/kudrovo/behavior-seat.js';
 import { loadAnimatedPedestrian, loadCityPedestrian, pedestrianAnimationSlot, pedestrianCastHeight, pedestrianCastVariant } from './animated-pedestrian.js';
 import { cityPeopleCatalogUnavailable, cityPedestrianProfession, currentCityPeopleCatalog, hasCityPedestrianProfile,
     prepareVisibleCityPeople, resolveCityPedestrian, trainingPedestrianIdentity, type CityPedestrianItem } from './city-pedestrian-catalog.js';
@@ -9,7 +10,7 @@ import { civilianOutfit, civilianSex, personSize, type BodyProfile, type PersonS
 import type { CivilianSex } from './person-appearance.js';
 import { briskWalk, stepLength, STRIDES, type Stride } from './person-gait.js';
 import {
-    PersonAccessory, reach, STROLLER_HALF_LENGTH, STROLLER_HALF_WIDTH, STROLLER_OFFSET, strollerAhead, strollerHitsCircle,
+    bindPedestrianRig, PersonAccessory, reach, STROLLER_HALF_LENGTH, STROLLER_HALF_WIDTH, STROLLER_OFFSET, strollerAhead, strollerHitsCircle,
     type Accessory, type Ground, type WheeledPose
 } from './person-accessories.js';
 import { crowdSilhouettes, prepareSilhouettes } from './person-lod.js';
@@ -53,7 +54,7 @@ export interface Pedestrian {
     stalled: number;
     /** Seconds a car has stood in this person's way on a crossing. */
     carHold: number;
-    /** Far from the viewer: updated rarely and not drawn. */
+    /** Far from the drone. Simulation runs at a lower rate, drawing still follows the camera. */
     asleep: boolean;
     profile: BodyProfile; stride: Stride; size: PersonSize; accessory?: Accessory;
     day?: Resident;
@@ -801,7 +802,8 @@ export function createCrowdView(crowd: Crowd, ground: (x: number, y: number) => 
         if (gear) group.add(gear.root);
         person.root.visible = false;
         group.add(person.root);
-        return { person, gait: new Gait(person), seed, frames: prepareSilhouettes(person, seed), accessory, gear,
+        return { person, gait: new Gait(person), seed, frames: undefined as ReturnType<typeof prepareSilhouettes> | undefined, accessory, gear,
+            breadth: person.root.scale.y, seat: undefined as ReturnType<typeof createBenchSeat>,
             extra: ped.day ? new Map<Accessory, PersonAccessory>() : undefined, level: -1,
             swing: undefined as ((angle: number) => void) | undefined,
             batch: null as THREE.InstancedMesh | null,
@@ -810,25 +812,71 @@ export function createCrowdView(crowd: Crowd, ground: (x: number, y: number) => 
     });
     const full = new Set<number>(), animatedSlots = new Set<number>();
     const useCatalog = load === loadAnimatedPedestrian;
-    const canAnimate = (ped: Pedestrian, view: typeof people[number]) =>
-        ((useCatalog && currentCityPeopleCatalog() && hasCityPedestrianProfile(currentCityPeopleCatalog()!, view.person.appearance!)) ||
-            pedestrianCastVariant(view.person.appearance!) !== undefined) && !view.accessory && !view.gear && !ped.stroller &&
+    // The six-person fallback cast has no seated clips or prop contacts. The full catalogue covers all activities.
+    const legacyCompatible = (ped: Pedestrian, view: typeof people[number]) =>
+        pedestrianCastVariant(view.person.appearance!) !== undefined && !view.accessory && !view.gear && !ped.stroller &&
         !ped.day?.bag && !(ped.day?.phone && ped.pace < .08) &&
         !(ped.day?.umbrella && crowd.city?.climate.weather === 'rain') &&
         !ped.day?.gesture && !ped.day?.ball && !ped.day?.activity &&
         (ped.pose === 'idle' || ped.pose === 'walk' || ped.pose === 'run');
     const hand = new THREE.Vector3();
     let disposed = false;
-    const updateAnimated = (view: typeof people[number], ped: Pedestrian, wanted: boolean, dt: number, item?: CityPedestrianItem) => {
+    const selectAnimation = (view: typeof people[number], wanted: boolean, item?: CityPedestrianItem) => {
         const appearance = view.person.appearance!;
         const variant = pedestrianCastVariant(appearance);
         view.animation.update(view.person.root, wanted && (item !== undefined || variant !== undefined),
             () => item ? loadCityPedestrian(item, view.person.scale, appearance)
                 : load!(appearance.sex, pedestrianCastHeight(appearance.sex, variant!) * view.person.scale, variant!, appearance),
-            () => { view.person.body.visible = false; }, item?.id);
-        const mode = ped.pace <= .08 ? 'idle' : ped.pose === 'run' ? 'run' : 'walk';
-        view.animation.instance?.update(mode, ped.pace, dt, ped.day?.look ?? 0);
-        return !!view.animation.instance;
+            () => { view.person.body.visible = false; view.seat = undefined; }, item?.id);
+        const actor = view.animation.instance;
+        if (!actor) view.seat = undefined;
+        return actor;
+    };
+    const hide = (view: typeof people[number]) => {
+        view.person.root.visible = false;
+        delete view.person.root.userData.cityPedestrianId;
+        delete view.person.root.userData.renderLevel;
+        if (view.accessory) view.accessory.root.visible = false;
+        if (view.gear) view.gear.root.visible = false;
+        if (view.extra) for (const prop of view.extra.values()) prop.root.visible = false;
+        view.swing?.(0); view.swing = undefined;
+        view.level = -1;
+    };
+    const usesUmbrella = (ped: Pedestrian) => crowd.city?.climate.weather === 'rain' && ped.day?.umbrella &&
+        !ped.stroller && !ped.day.gear && !ped.day.activity && !ped.day.bag && !ped.accessory;
+    const onPhone = (ped: Pedestrian) => ped.day?.phone && !ped.accessory && !ped.day.gear &&
+        !ped.day.activity && !ped.day.bag && ped.pace < .08 && !usesUmbrella(ped);
+    const seatAnchor = new THREE.Vector3();
+    const poseCity = (view: typeof people[number], ped: Pedestrian, dt: number, phase: number,
+        item: CityPedestrianItem, mode: 'walk' | 'run' | 'idle' | 'sit', seatHeight?: number) => {
+        const { person } = view, model = view.animation.instance!;
+        const rig = bindPedestrianRig(person, model, item.height * person.scale)!;
+        view.seat?.restore();
+        model.root.position.set(0, 0, 0);
+        const day = ped.day;
+        const clip = mode !== 'idle' ? mode : onPhone(ped) ? 'phone' : day?.gesture ? 'talk' : ped.state === 'wait' ? 'wait' : 'idle';
+        const gesture = day?.gesture && mode === 'walk' ? { side: 1 as const, weight: day.gesture } : undefined;
+        const moving = mode === 'walk' || mode === 'run';
+        model.update(clip, ped.pace, mode === 'sit' ? 0 : dt, day?.look, gesture,
+            { phase: moving ? phase / (2 * Math.PI) : (crowd.city?.time ?? person.motion.clock) * .43 + view.seed * .18 });
+        if (mode === 'sit') {
+            const bench = ped.goal?.kind === 'bench' && ped.state === 'dwell';
+            if (bench) {
+                view.seat ??= createBenchSeat(model, rig);
+                view.seat?.align(0, seatHeight);
+            }
+            if (!bench || !view.seat) {
+                // Swings, slides and bicycle saddles have their own height and move independently of the feet.
+                const pelvis = model.root.getObjectByName('pelvis');
+                if (pelvis) {
+                    person.root.worldToLocal(pelvis.getWorldPosition(seatAnchor));
+                    model.root.position.z += (seatHeight ?? .16) + person.size.seatOffset - seatAnchor.z;
+                }
+            }
+        }
+        person.motion.clock += dt;
+        person.mode = mode;
+        person.phase = phase;
     };
     const updateEquipment = (ped: Pedestrian, view: typeof people[number], level: number, parked: boolean) => {
         const { accessory, person, gear, extra } = view;
@@ -860,9 +908,8 @@ export function createCrowdView(crowd: Crowd, ground: (x: number, y: number) => 
             };
             if (day.bag && accessory?.kind !== 'ShoppingBag') use('ShoppingBag');
             if (day.ball) use('Ball');
-            if (crowd.city?.climate.weather === 'rain' && day.umbrella && !ped.stroller && !gear &&
-                !play && !day.bag && !accessory) use('Umbrella');
-            else if (day.phone && !accessory && !gear && !play && !day.bag && ped.pace < .08) use('Phone');
+            if (usesUmbrella(ped)) use('Umbrella');
+            else if (onPhone(ped)) use('Phone');
         }
         view.wheelTravel = ped.strollerTravel;
     };
@@ -871,7 +918,9 @@ export function createCrowdView(crowd: Crowd, ground: (x: number, y: number) => 
         group,
         update(dt, focus = null) {
             if (disposed) return;
-            if (useCatalog && crowd.peds.some(ped => ped.visible && !ped.asleep)) prepareVisibleCityPeople();
+            const inView = (ped: Pedestrian) => ped.visible && (!ped.asleep || !!focus &&
+                (ped.x - focus.x) ** 2 + (ped.y - focus.y) ** 2 <= LOD_FAR ** 2);
+            if (useCatalog && crowd.peds.some(inView)) prepareVisibleCityPeople();
             const catalog = useCatalog ? currentCityPeopleCatalog() : undefined;
             const readyToLoad = !useCatalog || catalog || cityPeopleCatalogUnavailable();
             instances.begin();
@@ -885,7 +934,7 @@ export function createCrowdView(crowd: Crowd, ground: (x: number, y: number) => 
                     // Rebuild detailed seasonal clothing only when this resident is seen up close.
                     view.person.silhouetteOnly = true;
                     dressPerson(view.person, outfit);
-                    view.frames = prepareSilhouettes(view.person, view.seed);
+                    view.frames = undefined;
                     view.batch = null;
                     view.level = -1;
                 }
@@ -895,37 +944,40 @@ export function createCrowdView(crowd: Crowd, ground: (x: number, y: number) => 
             animatedSlots.clear();
             for (let i = 0; i < crowd.peds.length; i++) {
                 const p = crowd.peds[i], d2 = focus ? (p.x - focus.x) ** 2 + (p.y - focus.y) ** 2 : 0;
-                if (p.visible && !p.asleep && d2 < NEAR * NEAR) near.push({ i, distance: d2 });
+                if (inView(p) && d2 < NEAR * NEAR) {
+                    const articulated = p.pose === 'sit' || p.day?.mounted || p.stroller;
+                    near.push({ i, distance: catalog && articulated ? d2 * .65 : d2 });
+                }
             }
             if (near.length > 12 || load) near.sort((a, b) => a.distance - b.distance);
             if (load) for (const { i } of near) {
                 if (animatedSlots.size >= 8) break;
-                if (canAnimate(crowd.peds[i], people[i])) animatedSlots.add(i);
+                if (catalog ? hasCityPedestrianProfile(catalog, people[i].person.appearance!) :
+                    readyToLoad && legacyCompatible(crowd.peds[i], people[i])) animatedSlots.add(i);
             }
             for (let i = 0; i < Math.min(12, near.length); i++) full.add(near[i].i);
             let promotions = 2;
             for (let i = 0; i < crowd.peds.length; i++) {
                 const ped = crowd.peds[i], view = people[i], { person, gait, accessory } = view;
-                const show = ped.visible && !ped.asleep;
-                person.root.visible = show;
-                if (!show) {
-                    updateAnimated(view, ped, false, dt);
-                    if (accessory) accessory.root.visible = false;
-                    if (view.gear) view.gear.root.visible = false;
-                    if (view.extra) for (const prop of view.extra.values()) prop.root.visible = false;
-                    view.swing?.(0); view.swing = undefined;
-                    view.level = -1;
+                if (!inView(ped) || !readyToLoad) {
+                    selectAnimation(view, false);
+                    bindPedestrianRig(person);
+                    hide(view);
                     continue;
                 }
+                person.root.visible = true;
                 const d2 = focus ? (ped.x - focus.x) ** 2 + (ped.y - focus.y) ** 2 : 0;
                 let level: 0 | 1 | 2 | 3 = !focus || full.has(i) ? 0 : d2 < MIDDLE * MIDDLE ? 1 : d2 < FAR_POSE * FAR_POSE ? 2 : 3;
                 const look = person.appearance!;
-                const item = catalog && canAnimate(ped, view) ? resolveCityPedestrian(catalog, {
+                const item = catalog && resolveCityPedestrian(catalog, {
                     profile: look.profile, sex: look.sex, identity: trainingPedestrianIdentity(view.seed, look.index),
                     season, profession: cityPedestrianProfession(ped.day?.routine)
-                }) : undefined;
-                const animated = updateAnimated(view, ped, !!readyToLoad && animatedSlots.has(i), dt, item);
+                });
+                const animated = selectAnimation(view, animatedSlots.has(i), item);
+                person.root.scale.y = item ? 1 : view.breadth;
+                if (!animated || !item) bindPedestrianRig(person);
                 if (animated) level = 0;
+                else if (item && level === 0) level = 1;
                 if (level === 0 && !animated && person.silhouetteOnly) {
                     if (promotions > 0) { promoteCivilian(person); promotions--; }
                     else level = 1; // Keep the resident's coloured pose until the detailed mesh is ready.
@@ -941,36 +993,68 @@ export function createCrowdView(crowd: Crowd, ground: (x: number, y: number) => 
                         person.stride = stride;
                         person.strideLength = stepLength(person.size, stride, person.scale);
                         view.basePhase = phase - ped.distance * Math.PI / person.strideLength;
-                        view.frames = prepareSilhouettes(person, view.seed);
+                        view.frames = undefined;
                         view.batch = null;
                     }
                 }
                 const play = ped.day?.activity, equipment = play?.site.playground.activities[play.index];
                 const riding = ped.day?.mounted && ped.day.gear === 'Bicycle';
-                const seated = riding || ped.pose === 'sit', swing = equipment?.kind === 'swing-seat';
-                const seatHeight = riding ? .562 : swing && seated ? ped.day?.playZ : bench?.seatHeight;
+                const seated = riding || ped.pose === 'sit' || (!!item && ped.pose === 'crouch'), swing = equipment?.kind === 'swing-seat';
+                const seatHeight = riding ? .562 : swing && seated ? ped.day?.playZ :
+                    ped.pose === 'crouch' ? .23 : bench?.seatHeight ?? (play && seated ? .16 : undefined);
                 const courtZ = play ? play.site.playground.elevation + (!swing ? ped.day?.playZ ?? 0 : 0) : undefined;
+                const mode = seated ? 'sit' : ped.pace <= .08 || ped.day?.mounted ? 'idle' : ped.pose === 'run' || ped.pace > 2.3 ? 'run' : 'walk';
                 if (level === 0) placePerson(person, ped.x, ped.y, courtZ ?? ground(ped.x, ped.y), ped.heading);
                 owed[i] += dt;
                 if (level !== 0) {
-                    if (changed || !view.batch || owed[i] + 1e-8 >= interval) {
+                    const refresh = changed || owed[i] + 1e-8 >= interval;
+                    if (refresh) {
                         placePerson(person, ped.x, ped.y, courtZ ?? ground(ped.x, ped.y), ped.heading);
-                        view.batch = instances.select(view.frames, level, phase, !riding && ped.pace > .08, seated, briskWalk(person.stride, ped.pace));
                         person.phase = phase;
+                        person.mode = mode;
+                    }
+                    person.body.visible = false;
+                    let tier: 'mid' | 'far' = level === 1 ? 'mid' : 'far';
+                    const addBaked = (detail: 'mid' | 'far') =>
+                        bakedCrowd.add(look, person.root, person.scale, mode, phase, detail, item, seatHeight);
+                    let baked = (item || legacyCompatible(ped, view)) && addBaked(tier);
+                    if (!baked && item) {
+                        // Keep the same model on a camera cut, and try the other detail level on a failed request.
+                        const sibling = tier === 'mid' ? 'far' : 'mid', pending = bakedCrowd.cityPending(item, tier);
+                        if ((!pending || person.root.userData.cityPedestrianId === item.id) && addBaked(sibling)) {
+                            tier = sibling;
+                            baked = true;
+                        } else if (pending || bakedCrowd.cityPending(item, sibling) || view.animation.pending) {
+                            hide(view);
+                            continue;
+                        }
+                    }
+                    if (baked && item) person.root.userData.cityPedestrianId = item.id;
+                    else delete person.root.userData.cityPedestrianId;
+                    person.root.userData.renderLevel = baked ? tier : 'fallback';
+                    if (!baked) {
+                        if (refresh || !view.batch) {
+                            view.frames ??= prepareSilhouettes(person, view.seed);
+                            view.batch = instances.select(view.frames, level, phase, !riding && ped.pace > .08, seated, briskWalk(person.stride, ped.pace));
+                        }
+                        instances.add(view.batch, person);
+                    }
+                    if (refresh) {
                         if (accessory || ped.day) updateEquipment(ped, view, level, parked);
                         owed[i] = 0;
                     }
-                    person.body.visible = false;
-                    const mode = ped.pace <= .08 ? 'idle' : ped.pose === 'run' ? 'run' : 'walk';
-                    if (!(canAnimate(ped, view) && bakedCrowd.add(look, person.root, person.scale,
-                        mode, phase, level === 1 ? 'mid' : 'far', item))) instances.add(view.batch!, person);
                 } else {
+                    if (animated && item) person.root.userData.cityPedestrianId = item.id;
+                    else delete person.root.userData.cityPedestrianId;
+                    person.root.userData.renderLevel = animated ? 'hero' : 'fallback';
                     person.body.visible = !animated;
                     if (changed || owed[i] >= interval) {
                         const covered = changed ? 0 : ped.distance - view.distance;
                         person.phase = phase - covered * Math.PI / person.strideLength;
                         if (changed) person.motion.vs = ped.pace;
-                        if (!animated) gait.update(owed[i], riding ? 0 : ped.pace, riding ? 'sit' : ped.pose, false, seatHeight, covered);
+                        if (animated && item) poseCity(view, ped, dt, phase, item, mode, seatHeight);
+                        else if (animated) animated.update(mode, ped.pace, dt, ped.day?.look);
+                        else gait.update(owed[i], riding ? 0 : ped.pace, riding ? 'sit' : ped.pose, false, seatHeight, covered);
                         view.distance = ped.distance;
                         if (accessory || ped.day) updateEquipment(ped, view, level, parked);
                         owed[i] = 0;
@@ -986,7 +1070,12 @@ export function createCrowdView(crowd: Crowd, ground: (x: number, y: number) => 
             disposed = true;
             instances.dispose();
             bakedCrowd.dispose();
-            for (const view of people) { view.animation.clear(view.person.root); view.gear?.dispose(); view.swing?.(0); }
+            for (const view of people) {
+                bindPedestrianRig(view.person);
+                view.animation.clear(view.person.root);
+                view.gear?.dispose();
+                view.swing?.(0);
+            }
             group.removeFromParent();
             group.clear();
             people.length = near.length = owed.length = 0;

@@ -16,6 +16,8 @@ afterAll(async () => { await server?.close(); });
     jest.replaceProperty(process, 'env', { ...process.env, ACCOUNTS_FILE: join(dir, 'a.json'), ATTEMPTS_FILE: join(dir, 'b.jsonl'), METRICS_FILE: join(dir, 'c.jsonl') });
     server = await startServer({ host: '127.0.0.1', port: 0, serveStaticUi: true, packaged: false });
     const app = server.app;
+    // Old courtyard bookmarks should open the regular simulator without a pilot flag.
+    await request(app).get('/pedestrians.html?seed=42').expect(302).expect('Location', '/');
     const missing = await request(app).get('/assets/blockly-core-removed1.js');
     expect(missing.status).toBe(404);
     expect(missing.headers['content-type']).not.toMatch(/html/);
