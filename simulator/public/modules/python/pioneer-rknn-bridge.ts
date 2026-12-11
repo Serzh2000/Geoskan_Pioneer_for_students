@@ -8,7 +8,7 @@ import { cancelledRuns } from './runtime-shared.js';
 import { drones } from '../core/state.js';
 import { recordLearningEvent } from '../core/learning-journal.js';
 import {
-    COCO, FRAME_HEIGHT, FRAME_WIDTH, collectSceneTruth, detectObjects, detectPoses, detectTexts,
+    COCO, FRAME_HEIGHT, FRAME_WIDTH, blockedByScene, collectSceneTruth, detectObjects, detectPoses, detectTexts,
     type Occluded, type SceneTruth, type Sensor
 } from './pioneer-rknn-scene.js';
 
@@ -22,48 +22,28 @@ import {
 const TRUTH_MAX_AGE_MS = 40;
 const OCCLUSION_MAX_AGE_MS = 150;
 
-let truthCache: { at: number; truth: SceneTruth } | null = null;
+let truthCache: { at: number; env: THREE.Object3D; truth: SceneTruth } | null = null;
 const occlusionCache = new Map<string, { at: number; hidden: boolean }>();
-const raycaster = new THREE.Raycaster();
 
 function sceneTruth(): SceneTruth {
     const now = performance.now();
-    if (truthCache && now - truthCache.at < TRUTH_MAX_AGE_MS) return truthCache.truth;
+    if (truthCache && truthCache.env === envGroup && now - truthCache.at < TRUTH_MAX_AGE_MS) return truthCache.truth;
     const cars = worldTrafficCars().map((car) => ({ ...car, cls: COCO[car.cls] }));
     const truth = envGroup ? collectSceneTruth(envGroup, cars) : { objects: [], people: [], texts: [] };
-    truthCache = { at: now, truth };
+    truthCache = { at: now, env: envGroup, truth };
     return truth;
-}
-
-function isInside(node: THREE.Object3D, root: THREE.Object3D): boolean {
-    for (let current: THREE.Object3D | null = node; current; current = current.parent) if (current === root) return true;
-    return false;
-}
-
-function isHiddenUp(node: THREE.Object3D): boolean {
-    for (let current: THREE.Object3D | null = node; current; current = current.parent) if (!current.visible) return true;
-    return false;
 }
 
 /** Закрыт ли центр объекта чем-то, что стоит между ним и камерой (здание, дерево, другая машина). */
 function occludedFrom(camera: THREE.PerspectiveCamera): Occluded {
     const origin = new THREE.Vector3().setFromMatrixPosition(camera.matrixWorld);
-    return ({ center, root, extent }) => {
+    return target => {
         if (!envGroup) return false;
-        const key = root?.uuid ?? '';
+        const key = target.root ? camera.uuid + ':' + target.root.uuid : '';
         const now = performance.now();
         const cached = key ? occlusionCache.get(key) : undefined;
         if (cached && now - cached.at < OCCLUSION_MAX_AGE_MS) return cached.hidden;
-        const distance = origin.distanceTo(center);
-        raycaster.set(origin, center.clone().sub(origin).normalize());
-        raycaster.far = distance;
-        const hit = raycaster.intersectObjects(envGroup.children, true).find((candidate) => {
-            const mesh = candidate.object as THREE.Mesh;
-            if (!mesh.isMesh || isHiddenUp(mesh) || (root && isInside(mesh, root))) return false;
-            // Собственные части объекта без корня (машины потока) начинаются не раньше середины их габарита.
-            return candidate.distance < distance - extent * 0.5 - 0.05;
-        });
-        const hidden = Boolean(hit);
+        const hidden = blockedByScene(envGroup, origin, target);
         if (key) occlusionCache.set(key, { at: now, hidden });
         if (occlusionCache.size > 256) occlusionCache.delete(occlusionCache.keys().next().value!);
         return hidden;

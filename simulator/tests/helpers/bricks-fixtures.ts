@@ -22,6 +22,14 @@ export function readBricksFixture(name: string, ext: 'xml' | 'py'): string {
     return fs.readFileSync(path.join(BRICKS_FIXTURES, `${name}.${ext}`), 'utf8');
 }
 
+/** Единственное отличие от Bricks 2.3.0 — распаковка пустого ответа Yolo.run в yolo_find_on_image. */
+export function expectedBricksPython(name: string): string {
+    return readBricksFixture(name, 'py').replace(
+        /^(def yolo_find_on_image\([^\r\n]*\):\r?\n {4}boxes, classes, scores = results)$/m,
+        '$1 if results is not None else (None, None, None)'
+    );
+}
+
 /** Сравнение «по смыслу»: без пустых строк и хвостовых пробелов; перенос перед запятой Bricks склеивается. */
 export function normalizePython(code: string): string {
     return code

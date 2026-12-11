@@ -86,12 +86,14 @@ const GREEN = [255, 0, 255, 0];
 const BLUE = [255, 0, 0, 255];
 const OFF = [255, 0, 0, 0];
 
-/** Поза «две руки вверх» для YoloPose: плечи, бёдра и запястья с уверенностью, остальное пустое. */
-function poseRow(): number[] {
+/** Поза для YoloPose: плечи, бёдра и запястья с уверенностью, остальное пустое. */
+function poseRow(handsUp = true, small = false): number[] {
     const points: number[][] = Array.from({ length: 17 }, () => [0, 0, 0]);
     points[5] = [250, 250, 0.9]; points[6] = [350, 250, 0.9];
-    points[9] = [250, 100, 0.9]; points[10] = [350, 100, 0.9];
+    const wrists = handsUp ? 100 : 420;
+    points[9] = [250, wrists, 0.9]; points[10] = [350, wrists, 0.9];
     points[11] = [260, 450, 0.9]; points[12] = [340, 450, 0.9];
+    if (small) return [10, 40, 110, 235, 0.9, ...points.flatMap(([x, y, score]) => [(x - 180) / 2, y / 2, score])];
     return [200, 80, 400, 470, 0.9, ...points.flat()];
 }
 
@@ -154,6 +156,14 @@ describe('Bricks: все 10 программ запускаются в рант�
         expect(callsOf(result, 'imshow').map((call) => call[1])).toContain('people');
     });
 
+    withPython('u07: пустой кадр не прерывает показ видео и не создаёт рамок', () => {
+        const result = run('u07_ii_lyudi', { seconds: 6, detect: [] });
+        expect(result.error).toBeNull();
+        expect(callsOf(result, 'imshow').filter(call => call[1] === 'people').length).toBeGreaterThan(1);
+        expect(callsOf(result, 'rect')).toHaveLength(0);
+        expect(callsOf(result, 'text')).toHaveLength(0);
+    });
+
     withPython('u08: две руки вверх включают зелёный свет, иначе выключено', () => {
         const result = run('u08_ii_zhest', { seconds: 10, pose: [poseRow()] });
         expect(result.error).toBeNull();
@@ -161,6 +171,17 @@ describe('Bricks: все 10 программ запускаются в рант�
         expect(colours).toContain(GREEN.join(','));
         expect(colours).toContain(OFF.join(','));
         expect(callsOf(result, 'imshow').map((call) => call[1])).toContain('pose');
+    });
+
+    withPython('u08: из двух людей жест определяет тот, чья рамка больше', () => {
+        for (const handsUp of [true, false]) {
+            const result = run('u08_ii_zhest', { seconds: 10, pose: [poseRow(!handsUp, true), poseRow(handsUp)] });
+            expect(result.error).toBeNull();
+            expect(result.out.join('\n')).not.toContain('coroutine');
+            expect(callsOf(result, 'imshow').map((call) => call[1])).toContain('pose');
+            expect(leds(result)).toContainEqual(OFF);
+            expect(leds(result).some(led => led.join(',') === GREEN.join(','))).toBe(handsUp);
+        }
     });
 
     withPython('u09: PaddleOCR печатает найденный текст', () => {
@@ -184,6 +205,26 @@ describe('Bricks: все 10 программ запускаются в рант�
 });
 
 describe('Bricks: преобразователь рантайма', () => {
+    withPython('синхронный ключ max и одноимённый метод с ожиданием не мешают друг другу', () => {
+        const result = runProgram(`
+from time import sleep
+def pick():
+    def score(x):
+        return -x
+    return max([1, 2], key=score)
+
+class Sensor:
+    def pick(self):
+        sleep(0.2)
+        return 3
+
+print(pick())
+print(Sensor().pick())
+`, { seconds: 5 });
+        expect(result.error).toBeNull();
+        expect(result.out).toEqual(['1', '3']);
+    });
+
     withPython('bare sleep() из «from time import sleep» ждёт, а не блокирует поток', () => {
         const code = [
             'from time import sleep',

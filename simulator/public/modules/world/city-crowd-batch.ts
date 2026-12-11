@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { PedestrianAnimation } from './animated-pedestrian.js';
 
-type CityMotion = Extract<PedestrianAnimation, 'idle' | 'walk' | 'run' | 'sit'> | 'turn';
+export type CityMotion = Extract<PedestrianAnimation, 'idle' | 'walk' | 'run' | 'sit'> | 'turn';
 export const TURN_STRIDE = .45;
 const FRAMES_PER_CLIP = 6;
 const ATLAS_WIDTH = 2048;
@@ -122,6 +122,8 @@ export function createCityCrowdBatch(root: THREE.Group, capacity: number) {
     root.add(pool);
 
     return {
+        mesh: pool,
+        get lastSlot() { return count - 1; },
         begin() { count = 0; },
         add(source: THREE.BufferGeometry, transform: THREE.Matrix4, mode: CityMotion, phase: number) {
             if (count >= capacity) return false;

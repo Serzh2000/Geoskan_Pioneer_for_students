@@ -174,7 +174,6 @@ class __SimAsyncify(ast.NodeTransformer):
                            if isinstance(node, ast.FunctionDef) and self.is_generator(node)}
         for node in tree.body:
             if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-                self.user_functions.add(node.name)
                 functions[node.name] = node
             elif isinstance(node, ast.ClassDef):
                 for part in node.body:
@@ -193,8 +192,8 @@ class __SimAsyncify(ast.NodeTransformer):
                 if name not in awaiting and node not in self.generators and self.needs_async(node, awaiting):
                     awaiting.add(name)
                     changed = True
-        self.sync_functions = set(functions) - awaiting
-        self.user_functions -= self.sync_functions
+        self.sync_functions = {node for name, node in functions.items() if name not in awaiting}
+        self.user_functions = awaiting
 
     def is_generator(self, function):
         remaining = list(function.body)
@@ -228,10 +227,12 @@ class __SimAsyncify(ast.NodeTransformer):
     def visit_FunctionDef(self, node):
         # Blockly uses generators to iterate floating-point ranges. Inserting
         # an await would turn them into async iterators and break a normal for.
-        if node in self.generators:
+        # needs_async уже проверил всё тело, включая вложенные функции.
+        # Обход превратил бы ключ max(poses, key=_area) из Bricks в корутину.
+        if node in self.generators or node in self.sync_functions:
             return node
         node = self.generic_visit(node)
-        if node.name == "__init__" or node.name in self.sync_functions:
+        if node.name == "__init__":
             return node
         return ast.AsyncFunctionDef(
             name=node.name,

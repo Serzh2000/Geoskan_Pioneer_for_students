@@ -26,6 +26,12 @@ import {
     type BlockGen
 } from './generator-kit.js';
 
+// Yolo.run возвращает None на пустом кадре. Bricks 2.3.0 уже обрабатывает пустые поля после распаковки.
+const yoloFind = YOLO_FIND.replace(
+    'boxes, classes, scores = results',
+    'boxes, classes, scores = results if results is not None else (None, None, None)'
+);
+
 /** Генераторы блоков категорий «ИИ» и «Компьютерное зрение». */
 export const aiGenerators: Record<string, BlockGen> = {
     // ---------- ИИ ----------
@@ -43,7 +49,7 @@ export const aiGenerators: Record<string, BlockGen> = {
         } else {
             define('rknn_yolo', YOLO_HEAD);
             define('resize_img_yolo', fn(YOLO_RESIZE));
-            define('yolo_find', fn(YOLO_FIND));
+            define('yolo_find', fn(yoloFind));
             define('yolo_draw', fn(YOLO_DRAW));
             code += `IMG_SIZE = (640, 640)\n\nmodel_yolo = Yolo(model_name=model_name_picker("Yolo"))\n`;
         }

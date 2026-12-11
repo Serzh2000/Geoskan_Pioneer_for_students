@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { OBJECT_TYPE } from '../shared/object-types.js';
+import { bakedFrame, expandSkinnedBounds, heroJoints } from './pioneer-rknn-people.js';
+import { bakedPedestrian } from '../world/pedestrian-projection.js';
 
 /*
  * «Истина сцены» для pioneer_rknn (см. pioneer-rknn-module.ts). Настоящие нейросети смотрят на пиксели кадра; в браузере
@@ -55,7 +57,8 @@ export type Detection = { box: [number, number, number, number]; cls: number; sc
 export type PoseDetection = { box: [number, number, number, number]; score: number; keypoints: Array<[number, number, number]> };
 export type TextDetection = { corners: Array<[number, number]>; text: string; score: number };
 
-export type Occluded = (target: { center: THREE.Vector3; root: THREE.Object3D | null; extent: number }) => boolean;
+type SightTarget = { center: THREE.Vector3; root: THREE.Object3D | null; extent: number };
+export type Occluded = (target: SightTarget) => boolean;
 
 export type Sensor = {
     camera: THREE.PerspectiveCamera;
@@ -83,6 +86,20 @@ const jitter = (rng: () => number) => (rng() + rng() + rng() - 1.5) / 1.5;
 
 // ---------------------------------------------------------------- сбор объектов сцены
 
+// У юбок и лиц общая geometry.boundingBox охватывает все возможные деформации
+// одновременно. Рамка учебной фигуры зависит только от текущих весов меша.
+const morphBoxes = new WeakMap<THREE.Mesh, { geometry: THREE.BufferGeometry; weights: number[]; box: THREE.Box3 }>();
+function morphBox(mesh: THREE.Mesh, weights: number[]) {
+    const cached = morphBoxes.get(mesh);
+    if (cached && cached.geometry === mesh.geometry && weights.length === cached.weights.length &&
+        weights.every((v, i) => v === cached.weights[i])) return cached.box;
+    const box = new THREE.Box3(), vertex = new THREE.Vector3();
+    const count = mesh.geometry.getAttribute('position').count;
+    for (let i = 0; i < count; i++) box.expandByPoint(mesh.getVertexPosition(i, vertex));
+    morphBoxes.set(mesh, { geometry: mesh.geometry, weights: [...weights], box });
+    return box;
+}
+
 /** Углы коробки объекта в его собственных осях (учитывает поворот машины, а не раздувается до осевой коробки мира). */
 export function orientedBoxPoints(object: THREE.Object3D): THREE.Vector3[] | null {
     object.updateWorldMatrix(true, true);
@@ -93,16 +110,29 @@ export function orientedBoxPoints(object: THREE.Object3D): THREE.Vector3[] | nul
     object.traverseVisible((node) => {
         const mesh = node as THREE.Mesh;
         if (!mesh.isMesh || (mesh as THREE.InstancedMesh).isInstancedMesh || !mesh.geometry) return;
-        if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
-        if (!mesh.geometry.boundingBox || mesh.geometry.boundingBox.isEmpty()) return;
+        if (mesh instanceof THREE.SkinnedMesh) {
+            // Refresh bindMatrixInverse even before the first WebGL render.
+            mesh.updateMatrixWorld(true);
+            expandSkinnedBounds(local, mesh, matrix.multiplyMatrices(inverse, mesh.matrixWorld));
+            return;
+        }
+        const weights = mesh.morphTargetInfluences;
+        const morph = weights && mesh.geometry.morphAttributes.position && morphBox(mesh, weights);
+        if (!morph && !mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
+        const bounds = morph ?? mesh.geometry.boundingBox;
+        if (!bounds || bounds.isEmpty()) return;
         matrix.multiplyMatrices(inverse, mesh.matrixWorld);
-        local.union(part.copy(mesh.geometry.boundingBox).applyMatrix4(matrix));
+        local.union(part.copy(bounds).applyMatrix4(matrix));
     });
-    if (local.isEmpty()) return null;
-    const { min, max } = local;
+    return boxCorners(local, object.matrixWorld);
+}
+
+function boxCorners(box: THREE.Box3, world: THREE.Matrix4): THREE.Vector3[] | null {
+    if (box.isEmpty()) return null;
+    const { min, max } = box;
     const points: THREE.Vector3[] = [];
     for (const x of [min.x, max.x]) for (const y of [min.y, max.y]) for (const z of [min.z, max.z]) {
-        points.push(new THREE.Vector3(x, y, z).applyMatrix4(object.matrixWorld));
+        points.push(new THREE.Vector3(x, y, z).applyMatrix4(world));
     }
     return points;
 }
@@ -165,6 +195,8 @@ function padTargets(object: THREE.Object3D): TextTarget[] {
 
 /** 17 точек COCO по устройству фигуры из world/actors.ts: root -> body -> [upper, нога П, нога Л], upper -> [торс, рука П, рука Л]. */
 export function personJoints(root: THREE.Object3D): THREE.Vector3[] | null {
+    if (root.userData.cityLodId) return bakedFrame(root)?.joints ?? null;
+    if (root.userData.animatedPedestrian) return heroJoints(root);
     const body = root.children[0];
     if (!body || body.children.length < 3) return null;
     const [upper, legR, legL] = body.children;
@@ -202,13 +234,19 @@ export function collectSceneTruth(root: THREE.Object3D, fleetCars: FleetCarTruth
     const walk = (node: THREE.Object3D) => {
         if (!node.visible) return;
         const data = node.userData || {};
-        if (data.person) {
-            const points = orientedBoxPoints(node);
+        // The crossing pilot puts its fallback person inside the resident, whereas
+        // other streets place the live rig inside the person. Stop at the owner in both.
+        if (data.person || data.animatedPedestrian || data.cityLodId) {
+            const frame = data.cityLodId ? bakedFrame(node) : null;
+            if (data.cityLodId && !frame) return;
+            if (frame) node.updateWorldMatrix(true, false);
+            const points = frame ? boxCorners(frame.box, frame.matrix) : orientedBoxPoints(node);
             if (!points) return;
             const forward = new THREE.Vector3(1, 0, 0).transformDirection(node.matrixWorld);
             forward.z = 0;
             forward.normalize();
-            const target: PersonTarget = { id: node.uuid, cls: COCO.person, points, center: centroid(points), root: node, joints: personJoints(node), forward };
+            const joints = frame ? frame.joints : personJoints(node);
+            const target: PersonTarget = { id: node.uuid, cls: COCO.person, points, center: centroid(points), root: node, joints, forward };
             truth.people.push(target);
             truth.objects.push(target);
             return;
@@ -317,6 +355,26 @@ function seen(target: SceneTarget, sensor: Sensor): { projection: Projection; si
     if (!box) return null;
     if (sensor.occluded?.({ center: target.center, root: target.root, extent: extentOf(target.points) })) return null;
     return { projection, size: box.size };
+}
+
+/** У пакетной фигуры собственная геометрия лежит вне root, в одном слоте общей сетки. */
+export function blockedByScene(env: THREE.Object3D, origin: THREE.Vector3, { center, root, extent }: SightTarget) {
+    const instance = root && bakedPedestrian(root);
+    const distance = origin.distanceTo(center);
+    const ray = new THREE.Raycaster(origin, center.clone().sub(origin).normalize(), 0, distance);
+    // У машин потока нет своего корня, поэтому оставляем запас на собственный кузов.
+    // У человека отсеиваем свои меши точно, чтобы замечать стену даже вплотную к нему.
+    const person = instance || root?.userData.person || root?.userData.animatedPedestrian;
+    const limit = distance - (person ? 0 : extent * .5) - .05;
+    return ray.intersectObjects(env.children, true).some(hit => {
+        const mesh = hit.object as THREE.Mesh;
+        if (!mesh.isMesh || hit.distance >= limit) return false;
+        if (instance && mesh === instance.mesh && (hit.batchId ?? hit.instanceId) === instance.slot) return false;
+        for (let current: THREE.Object3D | null = mesh; current; current = current.parent) {
+            if (!current.visible || current === root) return false;
+        }
+        return true;
+    });
 }
 
 // ---------------------------------------------------------------- детекторы

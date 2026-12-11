@@ -3,7 +3,8 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { pedestrianCastHeight, pedestrianCastVariant, pedestrianMaterialTint, type PedestrianAnimation } from './animated-pedestrian.js';
 import type { CivilianAppearance } from './person-appearance.js';
 import { cityPedestrianAssetUrl } from './city-pedestrian-url.js';
-import { createCityCrowdBatch, TURN_STRIDE } from './city-crowd-batch.js';
+import { createCityCrowdBatch, TURN_STRIDE, type CityMotion } from './city-crowd-batch.js';
+import { bindBakedPedestrian, type BakedPedestrian } from './pedestrian-projection.js';
 
 type Tier = 'mid' | 'far';
 type Template = { mesh: THREE.Mesh; names: string[]; height: number; floor: number; seat?: number };
@@ -70,8 +71,10 @@ export function createBakedCrowd(root: THREE.Group, capacity: number) {
     const transform = new THREE.Matrix4(), offset = new THREE.Vector3(), size = new THREE.Vector3();
     let cityCrowd: ReturnType<typeof createCityCrowdBatch> | undefined;
     const residents: THREE.Object3D[] = [];
-    function markResident(actor: THREE.Object3D, id: string | undefined, tier: Tier) {
+    function markResident(actor: THREE.Object3D, id: string | undefined, tier: Tier, mesh: BakedPedestrian['mesh'],
+        slot: number, template: Template, mode: CityMotion, phase: number) {
         if (id) {
+            bindBakedPedestrian(actor, mesh, slot, template.mesh.geometry, template.height, mode, phase);
             actor.userData.cityLodId = id;
             actor.userData.cityLodTier = tier;
             residents.push(actor);
@@ -144,7 +147,9 @@ export function createBakedCrowd(root: THREE.Group, capacity: number) {
             transform.compose(offset.set(0, 0, lift - template.floor * scale), basis, size.setScalar(scale)).premultiply(actor.matrix);
             if (city) {
                 cityCrowd ??= createCityCrowdBatch(root, capacity);
-                if (cityCrowd.add(template.mesh.geometry, transform, mode, phase)) return markResident(actor, city.id, tier);
+                if (cityCrowd.add(template.mesh.geometry, transform, mode, phase)) {
+                    return markResident(actor, city.id, tier, cityCrowd.mesh, cityCrowd.lastSlot, template, mode, phase);
+                }
             }
             // Each model has its own GPU morph-weight texture. Allocate rows for neighbours
             // sharing this shape, instead of uploading room for the whole city on every draw.
@@ -181,7 +186,7 @@ export function createBakedCrowd(root: THREE.Group, capacity: number) {
             mesh.setMatrixAt(mesh.count, transform);
             mesh.setMorphAt(mesh.count++, pose);
             mesh.visible = true;
-            return markResident(actor, city?.id, tier);
+            return markResident(actor, city?.id, tier, mesh, mesh.count - 1, template, mode, phase);
         },
         end() {
             cityCrowd?.end();
