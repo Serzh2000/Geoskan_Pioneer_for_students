@@ -378,7 +378,7 @@ export async function loadAnimatedPedestrian(model: Model, height: number, varia
     return loadActor(href, height, look);
 }
 
-export async function loadCityPedestrian(item: CityPedestrianItem, scale = 1, look?: PedestrianLook) {
+export async function loadCityPedestrian(item: Pick<CityPedestrianItem, 'id' | 'height'>, scale = 1, look?: PedestrianLook) {
     if (!/^C\d{3}$/.test(item.id)) throw new Error('Invalid city pedestrian ID');
     const actor = await loadActor(cityPedestrianAssetUrl(item.id + '.glb'), item.height * scale, look, true);
     actor.root.userData.cityPedestrianId = item.id;

@@ -12,6 +12,8 @@ import {
 } from './runtime-shared.js';
 import { ensurePyodide } from './pyodide-loader.js';
 import { prepareBrowserPythonProgram } from './prepare-program.js';
+import { envGroup } from '../environment/index.js';
+import { ensureTrainingPedestrians } from '../world/training-pedestrian.js';
 import { checkPythonSdkForDrone } from './sdk-compatibility.js';
 export { checkPythonSdkForDrone } from './sdk-compatibility.js';
 
@@ -100,6 +102,12 @@ export async function runBrowserPythonScript(droneId: string, code: string, isCu
 
     await prepareBrowserPythonProgram(normalizedUserCode);
     if (!isCurrent()) return false;
+    // A warm Python runtime can be ready before the example's GLBs. The
+    // very first camera frame must include every subject used for grading.
+    if (/\bpioneer_rknn\b/.test(normalizedUserCode)) {
+        await ensureTrainingPedestrians(envGroup);
+        if (!isCurrent()) return false;
+    }
 
     // Имена с номером запуска: глобальные переменные Pyodide общие, а программы нескольких дронов идут одновременно.
     const tasksName = `__sim_tasks_${++runSerial}`;
