@@ -58,7 +58,7 @@ async function main() {
         assert.equal(source.status(), 200);
         await wizard.waitFor({ state: 'hidden' });
 
-        const terminal = page.locator('#terminal-console-stream');
+        const terminal = page.locator('#editor-terminal-stream');
         if (!await terminal.isVisible()) await page.locator('#editor-terminal-toggle-btn').click();
         await page.locator('#run-btn').click();
         const count = terminal.getByText('Точек позы: 33', { exact: true });

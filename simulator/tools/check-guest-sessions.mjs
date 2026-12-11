@@ -305,7 +305,7 @@ try {
     const measured = pilot.waitForResponse(res => res.url() === origin + '/api/metrics' &&
         res.request().postDataJSON()?.events.some(e => e.name === 'script_error'));
     await pilot.locator('#run-btn').click();
-    await pilot.locator('.simulation-toast__title').filter({ hasText: 'Лишний знак =' }).waitFor();
+    await pilot.locator('#editor-notice-title').filter({ hasText: 'Лишний знак =' }).waitFor();
     const broken = (await journaled).request().postDataJSON().events.find(e => e.name === 'script_error');
     assert.deepEqual([broken.track, broken.questId, broken.detail, broken.template], ['lua', undefined, 'lua.syntax.unexpectedSymbolEquals', undefined]);
     const counted = (await measured).request().postDataJSON().events.find(e => e.name === 'script_error');
