@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { disposeTrainingPedestrian } from '../../world/training-pedestrian.js';
 
 export function getViewportCenterSelectionPoint() {
     return { x: window.innerWidth / 2, y: window.innerHeight / 2 };
@@ -55,6 +56,8 @@ export function disposeObjectHierarchyResources(object: THREE.Object3D) {
         material.dispose();
     };
     object.traverse((child: any) => {
+        // Detach the private skeleton before traversal reaches the shared city assets.
+        if (child.userData?.person) disposeTrainingPedestrian(child);
         if (!child.isMesh) return;
         if (child.isInstancedMesh) child.dispose();
         if (child.geometry) child.geometry.dispose();

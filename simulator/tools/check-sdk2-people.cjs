@@ -64,6 +64,29 @@ async function checkMission(browser, origin, mission) {
         await page.keyboard.press('Escape');
         await page.keyboard.insertText(mission.answer);
         await hud.locator('[data-quest-check]').click();
+        // The former procedural people also passed the counts. Inspect the
+        // meshes on the live training field, not just the downloaded models.
+        const cast = await page.waitForFunction(() => {
+            const scene = window.transformControl?.getHelper().parent;
+            const ids = [];
+            let oldParts = 0;
+            scene?.traverseVisible(root => {
+                if (!root.userData.person || !root.parent?.userData.academyLesson) return;
+                let skinned = false;
+                root.traverseVisible(node => {
+                    if (!node.isMesh || node.material?.visible === false) return;
+                    if (node.isSkinnedMesh) skinned = true;
+                    if (node.userData.personSegment) oldParts++;
+                });
+                if (skinned) ids.push(root.userData.cityPedestrianId);
+            });
+            return ids.length === 3 && { ids, oldParts };
+        });
+        const { ids, oldParts } = await cast.jsonValue();
+        await cast.dispose();
+        assert.equal(oldParts, 0);
+        assert.equal(new Set(ids).size, 3);
+        for (const id of ids) assert.match(id, /^C\d{3}$/);
         const verdict = page.locator('#quest-success-title, .quest-hud__feedback--error').first();
         await verdict.waitFor({ timeout: 260_000 });
         assert.equal((await verdict.innerText()).trim(), mission.title);
@@ -76,7 +99,7 @@ async function checkMission(browser, origin, mission) {
             assert.deepEqual(counts, [[0, 3], [90, 0], [180, 0], [270, 0]]);
         }
         assert.deepEqual(errors, []);
-        console.log(mission.title, text);
+        console.log(mission.title, ids.join(', '), text);
     } catch (error) {
         console.error(mission.title, error.message, await hud.textContent({ timeout: 2000 }).catch(() => ''),
             await terminal.textContent({ timeout: 2000 }).catch(() => ''), errors);

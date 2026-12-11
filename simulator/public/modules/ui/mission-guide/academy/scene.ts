@@ -5,7 +5,7 @@ import { disposeObject3D } from '../../../environment/obstacles/utils.js';
 import type { TrainingProfile } from '../../../environment/training/layout.js';
 import { OBJECT_TYPE } from '../../../shared/object-types.js';
 import { APRILTAG_32, COLOR_PAD } from './evaluation/vision-color.js';
-import { createPerson, placePerson, poseNow } from '../../../world/actors.js';
+import { createTrainingPedestrian, disposeTrainingPedestrian } from '../../../world/training-pedestrian.js';
 import { MAP_TYPE } from '../../../environment/kudrovo/plan.js';
 import { ACADEMY_GPS_LESSON, ACADEMY_GPS_TARGET } from './gps-lesson.js';
 
@@ -40,9 +40,12 @@ export function academySceneProfile(number: number): TrainingProfile | 'race-tra
     return number >= 73 && number <= 108 ? 'markers' : 'field';
 }
 
-/** Люди собраны из общих геометрий (world/actors.ts, кэш деталей): их убирают со сцены, но не освобождают. */
+/** Снимаем скелеты до обхода полигона, сохраняя общие материалы и текстуры городских моделей. */
 function detachPeople(root: THREE.Object3D): void {
-    root.children.filter(child => child.userData.person).forEach(child => root.remove(child));
+    for (const child of root.children.filter(node => node.userData.person)) {
+        disposeTrainingPedestrian(child);
+        root.remove(child);
+    }
 }
 
 export function restoreAcademyScene(): void {
@@ -129,12 +132,11 @@ export const MINI2_TEXT_PAD: readonly [x: number, y: number] = [0, -2.5];
 export function prepareMini2PeopleScene(seed: number): boolean {
     if (!prepareAcademyScene(109, seed) || !owned) return false;
     MINI2_PEOPLE.forEach(([x, y], index) => {
-        const person = createPerson('civilian', seed + index);
-        placePerson(person, x, y, 0, -Math.PI / 2);
-        // Поза меняется плавно, по времени; init = false ставит её сразу, без перехода из «стоит».
-        if (index === MINI2_HANDS_UP) { person.motion.init = false; poseNow(person, 'handsUp', 0); }
-        person.root.name = `Человек ${index + 1}`;
-        owned!.add(person.root);
+        const person = createTrainingPedestrian(seed + index, index === MINI2_HANDS_UP);
+        person.position.set(x, y, 0);
+        person.rotation.z = -Math.PI / 2;
+        person.name = `Человек ${index + 1}`;
+        owned!.add(person);
     });
     const pad = createSceneObjectByType('heliport', {});
     if (pad) { pad.position.set(MINI2_TEXT_PAD[0], MINI2_TEXT_PAD[1], .01); owned.add(pad); }
