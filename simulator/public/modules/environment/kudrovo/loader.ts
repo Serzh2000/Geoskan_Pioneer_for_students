@@ -26,7 +26,7 @@ export function prepareKudrovo(revision?: string) {
         ])
             .then(async ([module, plan]) => {
                 const query = new URLSearchParams(typeof location === 'undefined' ? '' : location.search);
-                if (query.has('pedestrianPilot')) {
+                if (import.meta.env?.DEV && query.has('pedestrianPilot')) {
                     const { createPilotLandscape, defaultPilotSeed } = await import('./behavior-runtime.js');
                     const value = Number(query.get('seed') ?? defaultPilotSeed);
                     const seed = Number.isInteger(value) && value >= 0 && value <= 0xffffffff ? value : defaultPilotSeed;

@@ -1,7 +1,7 @@
 """Bake lightweight street silhouettes from the dressed Quaternius GLBs.
 
 blender -b --python-exit-code 1 -P tools/city-people/bake_crowd_lod.py -- INPUT_DIR OUTPUT_DIR
-The output is glTF with a rest pose, twelve position morphs and vertex colours.
+The output is glTF with a rest pose, twelve gait morphs, a city seat pose and vertex colours.
 Mesh reduction happens once in bind pose so the sampled poses share topology.
 """
 import json
@@ -111,7 +111,7 @@ def sample(rig, vertices, clip, phase):
     return positions
 
 
-def write_glb(path, vertices, indices, colors, slots, materials, poses, bind, compact=False):
+def write_glb(path, vertices, indices, colors, slots, materials, poses, bind, compact=False, seat=None):
     blob = bytearray()
     views, accessors = [], []
 
@@ -152,6 +152,9 @@ def write_glb(path, vertices, indices, colors, slots, materials, poses, bind, co
                      targets=[motion(frame) for frame in targets])
     names = [f"{mode}{i}" for mode in ("Walk", "Run") for i in range(PHASES)]
     mesh = dict(primitives=[primitive], extras=dict(targetNames=names, materialNames=materials, bindHeight=bind[1]-bind[0], bindFloor=bind[0]))
+    if seat is not None:
+        names.append("Sit")
+        mesh["extras"]["seatHeight"] = seat
     gltf = dict(asset=dict(version="2.0", generator="Pioneer pedestrian LOD baker"), meshes=[mesh],
                 nodes=[dict(mesh=0)], scenes=[dict(nodes=[0])], scene=0, accessors=accessors, bufferViews=views,
                 buffers=[dict(byteLength=len(blob))])
@@ -183,12 +186,25 @@ def bake(path, output, tier, triangle_budget, compact=False):
     vertices, indices, colors, slots, materials = topology(objects, read_colours(path))
     poses = [sample(rig, vertices, "Idle", 0)]
     poses.extend(sample(rig, vertices, mode, i / PHASES) for mode in ("Walk", "Run") for i in range(PHASES))
+    if compact:
+        poses.append(sample(rig, vertices, "Sit", .5))
     bind_floor = min(z)
     for pose in poses:
         correction = max(0, bind_floor - min(pose[1::3]))
         if correction:
             pose[1::3] = [height + correction for height in pose[1::3]]
-    write_glb(output / f"{path.stem}_{tier}.glb", vertices, indices, colors, slots, materials, poses, (bind_floor, max(z)), compact)
+    seat = None
+    if compact:
+        # Locate the underside of the seated pelvis rather than aligning the shoes to the bench.
+        pelvis = rig.matrix_world @ rig.pose.bones["pelvis"].head
+        seated = poses[-1]
+        forward = -pelvis.y
+        support = [seated[3*i+1] for i, slot in enumerate(slots)
+                   if materials[slot].endswith((" / trousers", " / top", " / lining"))
+                   and forward - .17 < seated[3*i+2] < forward + .055
+                   and pelvis.z - .16 < seated[3*i+1] < pelvis.z + .04]
+        seat = min(support, default=pelvis.z - .085) - bind_floor
+    write_glb(output / f"{path.stem}_{tier}.glb", vertices, indices, colors, slots, materials, poses, (bind_floor, max(z)), compact, seat)
 
 
 parser = argparse.ArgumentParser(description=__doc__)

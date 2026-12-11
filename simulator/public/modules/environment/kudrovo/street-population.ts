@@ -1,4 +1,5 @@
 import { pointOnWalk, type StreetWalk } from './footpaths.js';
+import type { Bounds } from './spatial.js';
 import { backgroundOuting, type Outing } from './street-routines.js';
 
 // Fictional weekday for 100,000 residents. These control points set the city's
@@ -26,7 +27,7 @@ function roll(seed: number) {
 }
 
 /** Unmapped or unsuitable pavements do not export their population to other streets. */
-export function nearbyWalkSlots(households: readonly StreetWalk[], pavements: readonly StreetWalk[]) {
+function indexWalkSlots(households: readonly StreetWalk[], pavements: readonly StreetWalk[], seedOffset: number) {
     const cells = new Map<string, WalkSlot[]>();
     let longest = 0;
     function add(slot: WalkSlot) {
@@ -38,7 +39,7 @@ export function nearbyWalkSlots(households: readonly StreetWalk[], pavements: re
         longest = Math.max(longest, slot.walk.length);
     }
     households.forEach((walk, i) => add({ walk, seed:i, threshold:0 }));
-    let seed = households.length + 100;
+    let seed = seedOffset + households.length + 100;
     for (const walk of pavements) {
         const expected = walk.length * peak / (mappedWalkableMetres * meanGroupSize);
         // Stagger the first and last fractional group as well as the time each
@@ -61,4 +62,26 @@ export function nearbyWalkSlots(households: readonly StreetWalk[], pavements: re
             }
         }
     };
+}
+
+/** Share one population budget across the permanent district and any streamed pavements.
+ * The tile index, not completion order of network requests, determines each resident's identity. */
+export function nearbyWalkSlots(households: readonly StreetWalk[], pavements: readonly StreetWalk[]) {
+    const district = indexWalkSlots(households, pavements, 0);
+    const sections = new Set<typeof district>();
+    function addPavements(id: number, bounds: Bounds, build: () => StreetWalk[]) {
+        let lookup: typeof district | undefined;
+        const section: typeof district = (x, y, range, callback) => {
+            if (x + range < bounds[0] || y + range < bounds[1] || x - range > bounds[2] || y - range > bounds[3]) return;
+            lookup ??= indexWalkSlots([], build(), (id + 1) * 65536);
+            lookup(x, y, range, callback);
+        };
+        sections.add(section);
+        return () => { sections.delete(section); };
+    }
+    const visit: typeof district = (x, y, range, callback) => {
+        district(x, y, range, callback);
+        for (const section of sections) section(x, y, range, callback);
+    };
+    return Object.assign(visit, { addPavements });
 }

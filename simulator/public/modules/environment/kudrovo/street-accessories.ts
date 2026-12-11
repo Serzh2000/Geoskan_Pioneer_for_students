@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { Person } from '../../world/actors.js';
 import type { Weather } from '../../world/atmosphere-model.js';
 import { MobileEquipment } from '../../world/people-equipment.js';
-import { PersonAccessory, positionParcel, reach } from '../../world/person-accessories.js';
+import { pedestrianHeight, PersonAccessory, positionParcel, reach } from '../../world/person-accessories.js';
 import { box, cyl, material, merged } from '../../world/person-model.js';
 import type { Outing, outingPose } from './street-routines.js';
 
@@ -74,8 +74,10 @@ class StreetAccessory {
         } else if (this.held) {
             this.held.visible = lod === 0;
             if (!this.held.visible) return;
-            const focus = pose.attention, height = person.size.shoulderZ - .34 + .48 * focus;
-            const forward = .27 - .04 * focus;
+            const focus = pose.attention;
+            const stature = pedestrianHeight(person);
+            const height = THREE.MathUtils.lerp(stature * .61, stature * .925, focus);
+            const forward = (.27 - .04 * focus) * stature / 1.75;
             this.held.position.set(position.x + c * forward, position.y + s * forward,
                 position.z + height + .014 * Math.sin(person.phase * 2));
             this.held.rotation.set(0, .18 * (1 - focus), rotation.z, 'ZYX');

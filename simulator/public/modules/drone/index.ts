@@ -8,6 +8,7 @@ import { renderCameraViews } from './camera-views.js';
 import { drones, currentDroneId, currentScriptLanguage, simSettings } from '../core/state.js';
 import { log } from '../shared/logging/logger.js';
 import { envGroup } from '../environment/index.js';
+import { renderWorldPedestrians } from '../world/runtime.js';
 import { createDroneModel, updateLEDs, animateRotors, updateCameraTilt } from '../drone-model/index.js';
 import { setEsp32Attached, updateEsp32Module } from '../drone-model/esp32-module.js';
 import { syncRadxaModule } from '../drone-model/radxa-module.js';
@@ -283,6 +284,7 @@ export function updateDrone3D(dt: number, render = true) {
         updateCamera(camera, droneMeshes[currentDroneId], controls, cameraMode, freeFlyControls, dt, envGroup, render ? canvasContainer : null);
     }
 
+    renderWorldPedestrians(camera);
     if (!render) {
         scene.updateMatrixWorld();
         return;

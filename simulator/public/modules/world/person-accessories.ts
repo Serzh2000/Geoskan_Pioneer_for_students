@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import type { Point2 } from '../environment/training/geography.js';
 import type { Person } from './actors.js';
+import type { AnimatedPedestrian } from './animated-pedestrian.js';
+import { createPilotRig, type HandSide, type PilotRig } from '../environment/kudrovo/behavior-rig.js';
 import { box, ell, material, peopleGeometry, peopleGrips, peoplePivots, strollerMount } from './person-model.js';
 import { strollerBody, strollerWheel } from './stroller-detail.js';
 
@@ -51,7 +53,43 @@ const down = new THREE.Vector3(0, 0, -1);
 const target = V(), axis = V(), bend = V(), elbow = V(), lower = V(), grip = V();
 const compensation = new THREE.Quaternion(), inverse = new THREE.Quaternion();
 
+const bindings = new WeakMap<Person, { actor: AnimatedPedestrian; rig: PilotRig; height: number }>();
+const fingers = V(), palmNormal = V();
+
+/** Restore IK before sampling the next clip. The procedural body remains a collision/pose reference only. */
+export function bindPedestrianRig(person: Person, actor?: AnimatedPedestrian, height = person.size.height) {
+    const previous = bindings.get(person);
+    if (previous && previous.actor === actor) {
+        previous.rig.restore();
+        return previous.rig;
+    }
+    if (!actor) {
+        bindings.delete(person);
+        return;
+    }
+    const rig = createPilotRig(actor);
+    bindings.set(person, { actor, rig, height });
+    return rig;
+}
+
+export const pedestrianHeight = (person: Person) => bindings.get(person)?.height ?? person.size.height;
+export const pedestrianRig = (person: Person) => bindings.get(person)?.rig;
+
+export function worldGrip(person: Person, side: HandSide, at: THREE.Vector3) {
+    const palm = pedestrianRig(person)?.palmPosition(side, at);
+    if (palm) return palm;
+    const mark = peopleGrips[person.outfit!][side === 0 ? 'R' : 'L'];
+    return person.elbows[side].localToWorld(at.fromArray(mark.position).multiplyScalar(person.scale));
+}
+
 export function reach(person: Person, hand: number, point: THREE.Vector3) {
+    const rig = pedestrianRig(person);
+    if (rig) {
+        person.root.updateWorldMatrix(true, false);
+        fingers.set(1, 0, -.22).transformDirection(person.root.matrixWorld);
+        palmNormal.set(0, hand ? -1 : 1, 0).transformDirection(person.root.matrixWorld);
+        if (rig.hold(hand ? 1 : 0, target.copy(point), fingers, palmNormal, .72)) return;
+    }
     const arm = person.arms[hand], forearm = person.elbows[hand];
     const mark = peopleGrips[person.outfit!][hand === 0 ? 'R' : 'L'];
     grip.fromArray(mark.position).multiplyScalar(person.scale);
@@ -77,10 +115,11 @@ const point = V(), nextPos = V();
 export function positionParcel(person: Person, parcel: THREE.Object3D, grip: boolean) {
     const root = person.root, heading = root.rotation.z;
     const bob = .014 * Math.sin(person.phase * 2);
-    parcel.scale.copy(root.scale).multiplyScalar(person.scale);
+    const height = pedestrianHeight(person);
+    parcel.scale.copy(root.scale).multiplyScalar(pedestrianRig(person) ? THREE.MathUtils.clamp(height / 1.7, .88, 1.07) : person.scale);
     const forward = .32 * parcel.scale.x;
     parcel.position.set(root.position.x + Math.cos(heading) * forward, root.position.y + Math.sin(heading) * forward,
-        root.position.z + person.size.shoulderZ + (bob - .33) * parcel.scale.z);
+        root.position.z + (pedestrianRig(person) ? height * .655 + bob : person.size.shoulderZ + (bob - .33) * parcel.scale.z));
     parcel.rotation.set(0, -.035, heading, 'ZYX');
     if (grip) {
         for (let side = 0; side < 2; side++) {
@@ -180,11 +219,22 @@ export class PersonAccessory {
             root.rotation.set(0, person.phase, cart.heading);
         } else if (kind === 'Umbrella' || kind === 'Phone') {
             const dx = kind === 'Umbrella' ? .19 : .12 + .17 * engagement, dy = kind === 'Umbrella' ? -.18 : .23 - .11 * engagement;
-            const z = kind === 'Umbrella' ? person.size.height - .28 :
-                person.size.hipZ + (person.size.height - .34 - person.size.hipZ) * engagement;
+            const height = pedestrianHeight(person), rig = pedestrianRig(person);
+            const z = kind === 'Umbrella' ? height - .28 :
+                person.size.hipZ + (height - .34 - person.size.hipZ) * engagement;
             root.position.set(pos.x + dx * c - dy * s, pos.y + dx * s + dy * c, pos.z + z);
             root.rotation.set(0, kind === 'Phone' ? -.4 : 0, heading);
-            if (showGrip) reach(person, kind === 'Umbrella' ? 0 : 1, root.localToWorld(point.fromArray(
+            if (kind === 'Phone' && showGrip && rig?.head) {
+                rig.head.getWorldPosition(point);
+                person.root.worldToLocal(point);
+                point.add(nextPos.set(.044, -.115, .048));
+                nextPos.set(.15, -.16 * height, .50 * height).lerp(point, engagement);
+                person.root.localToWorld(nextPos);
+                root.parent?.worldToLocal(nextPos);
+                root.position.copy(nextPos);
+                root.rotation.set(0, .24 * (1 - engagement) - .12, heading + Math.PI / 2, 'ZYX');
+            }
+            if (showGrip) reach(person, kind === 'Umbrella' || rig?.head ? 0 : 1, root.localToWorld(point.fromArray(
                 peopleGrips[kind][kind === 'Umbrella' ? 'handle' : 'hand'].position)));
         } else if (kind === 'Ball' && person.stride === 'skip' && moving) {
             const cycle = person.phase / (4 * Math.PI);
@@ -200,10 +250,8 @@ export class PersonAccessory {
             root.rotation.set(0, distance / .1, this.kickHeading);
         } else {
             // The hand drives the bag or carried ball. The bag hangs down and tilts gently with the stride.
-            const mark = peopleGrips[person.outfit!].R;
             if (showGrip) {
-                point.fromArray(mark.position).multiplyScalar(person.scale);
-                person.elbows[0].localToWorld(point);
+                worldGrip(person, 0, point);
                 root.parent?.worldToLocal(point);
             } else {
                 const { shoulderY, hipZ } = person.size, swing = .07 * Math.sin(person.phase);

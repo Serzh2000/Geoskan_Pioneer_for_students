@@ -101,6 +101,7 @@ function installCityTraffic(root: IndexedLandscape, plan: Plan, grid: SpatialGri
     root.userData.pedestrianPaths = { park: households.filter(w => w.park).length, total: households.length,
         pavements: pavements.length, metres: Math.round(pavements.reduce((sum, p) => sum + p.length, 0)) };
     const walkers = createStreetPedestrians(root, households, undefined, pavements);
+    root.addStreetPavements = walkers.addPavements;
     const traffic = createStreetTraffic(root, plan.roads);
     root.stepStreetActors = (time, dt, dronePositions) => {
         walkers.advance(time);

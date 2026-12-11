@@ -1,4 +1,5 @@
 import { jest } from '@jest/globals';
+import { readFileSync } from 'node:fs';
 import type { AnimatedPedestrian, loadAnimatedPedestrian } from '../public/modules/world/animated-pedestrian.js';
 import * as THREE from 'three';
 import { DEFAULT_ATMOSPHERE, type AtmosphereState } from '../public/modules/world/atmosphere-model.js';
@@ -136,19 +137,14 @@ test('a walking couple alternates gestures with the arm facing the companion', (
     }
 });
 
-test('rig eligibility includes age-matched residents and preserves equipment', () => {
+test('all 100 background residents and the recurring trips can use city rigs, including props and companions', () => {
+    const catalog = JSON.parse(readFileSync('public/assets/models/people/city/catalog.json', 'utf8'));
     const outings = Array.from({ length: 71 }, (_, i) => backgroundOuting(i));
-    const adults = outings.flatMap(outing => outing.members).filter(member => member.profile === 'Adult');
-    expect(adults).toHaveLength(60);
-    const animated = outings.flatMap(outing => outing.members.filter(member => usesStreetSkeletalRig(member, outing)));
-    expect(animated.filter(member => member.profile === 'Adult')).toHaveLength(41);
-    expect(animated.filter(member => member.profile !== 'Adult')).toHaveLength(17);
-    expect(animated.some(member => member.profile === 'Schoolkid' && member.sex === 'female')).toBe(true);
-    expect(animated.some(member => member.profile === 'Elder' && member.sex === 'female')).toBe(true);
-    expect(animated.some(member => member.profile === 'Teen' && member.sex === 'male')).toBe(true);
-    expect(animated.some(member => member.profile === 'Child')).toBe(false);
-    expect(outings.filter(outing => ['phone', 'shopping', 'bicycle'].includes(outing.activity))
-        .every(outing => outing.members.every(member => !usesStreetSkeletalRig(member, outing)))).toBe(true);
+    const eligible = (outing: Outing) => outing.members.filter(member => usesStreetSkeletalRig(member, outing, catalog));
+    expect(outings.flatMap(eligible)).toHaveLength(100);
+    for (const outing of [streetOuting(1, false, climate, 'closed')!, streetOuting(2, false, climate, 'outbound')!]) {
+        expect(eligible(outing)).toEqual(outing.members);
+    }
 });
 
 test('a two-adult outing animates both walkers and turns their gaze inward', async () => {

@@ -3,7 +3,7 @@ import { createPerson, dressPerson, placePerson, poseNow, promoteCivilian, type 
 import { prepareSilhouettes, silhouetteFrame } from '../../world/person-lod.js';
 import { createBakedCrowd } from '../../world/pedestrian-crowd-lod.js';
 import { briskWalk } from '../../world/person-gait.js';
-import { PersonAccessory } from '../../world/person-accessories.js';
+import { bindPedestrianRig, PersonAccessory } from '../../world/person-accessories.js';
 import { civilianOutfit, material, personSize } from '../../world/person-model.js';
 import type { WorldSolid } from '../../world/runtime.js';
 import { atmosphereState } from '../../world/atmosphere-settings.js';
@@ -27,16 +27,21 @@ const flat = () => 0;
 
 type Walker = {
     streetProp?: ReturnType<typeof streetAccessory>;
-    person: Person; time: number; covered: number; season: AtmosphereState['season'];
+    person: Person; fallbackWidth: number; time: number; covered: number; season: AtmosphereState['season'];
     frames?: THREE.BufferGeometry[][]; proxy?: THREE.Mesh; stroller?: PersonAccessory; handheld?: PersonAccessory;
     animation: ReturnType<typeof pedestrianAnimationSlot>;
 };
 type Pose = NonNullable<ReturnType<typeof outingPose>>;
-const handsFreeActivities = new Set<Outing['activity']>(['resident', 'runner', 'couple', 'family', 'school', 'look']);
-export const usesStreetSkeletalRig = (member: StreetResident, outing: Outing, catalog?: CityPeopleCatalog) =>
-    ((catalog && hasCityPedestrianProfile(catalog, member)) ||
-        pedestrianCastVariant({ profile: member.profile, sex: member.sex, index: member.identity }) !== undefined) &&
-    handsFreeActivities.has(outing.activity);
+export const usesStreetSkeletalRig = (member: StreetResident, _outing: Outing, catalog?: CityPeopleCatalog) =>
+    catalog ? hasCityPedestrianProfile(catalog, member) :
+        pedestrianCastVariant({ profile: member.profile, sex: member.sex, index: member.identity }) !== undefined;
+
+function hideWalker(actor: Walker) {
+    actor.person.root.visible = false;
+    if (actor.stroller) actor.stroller.root.visible = false;
+    if (actor.handheld) actor.handheld.root.visible = false;
+    if (actor.streetProp) actor.streetProp.root.visible = false;
+}
 
 function memberPosition(pose: Pose, outing: Outing, member: number, background: boolean) {
     const passing = background ? -.24 * Math.cos(pose.heading - pose.pathHeading) : 0;
@@ -95,25 +100,44 @@ function renderResident(actor: Walker, pose: Pose, outing: Outing, member: numbe
     const moving = !pose.turning && !pose.stopped && pose.speed > .06;
     placePerson(person, x, y, 0, pose.heading);
     const appearance = person.appearance!;
-    const variant = pedestrianCastVariant(appearance);
+    const variant = catalog ? undefined : pedestrianCastVariant(appearance);
     const personSelection = catalog && resolveCityPedestrian(catalog, {
         profile: appearance.profile, sex: appearance.sex, identity: streetPedestrianIdentity(seed, appearance.index),
         season, profession: cityPedestrianProfession(outing.activity)
     });
     const mode = !moving ? 'idle' : outing.activity === 'runner' && pose.speed > 2 ? 'run' : 'walk';
+    // The city model already has its authored build. Extra transverse scaling also distorts arm IK.
+    person.root.scale.y = personSelection ? 1 : actor.fallbackWidth;
     actor.animation.update(person.root, !!load && (personSelection !== undefined || variant !== undefined),
         () => personSelection ? loadCityPedestrian(personSelection, person.scale, appearance)
             : load!(appearance.sex, pedestrianCastHeight(appearance.sex, variant!) * person.scale, variant!, appearance),
         () => { person.body.visible = false; }, personSelection?.id);
     const animated = actor.animation.instance;
-    const level = animated || distanceSquared < NEAR ** 2 ? 0 : distanceSquared < MIDDLE ** 2 ? 1 : distanceSquared < FAR ** 2 ? 2 : 3;
-    if (level && usesStreetSkeletalRig(outing.members[member], outing, catalog) &&
-        crowd.add(appearance, person.root, person.scale, mode, phase, level === 1 ? 'mid' : 'far', personSelection)) {
-        if (actor.proxy) actor.proxy.visible = false;
-        person.phase = phase;
-    } else if (level) {
+    bindPedestrianRig(person, animated, personSelection && personSelection.height * person.scale);
+    const level = animated || (!personSelection && distanceSquared < NEAR ** 2) ? 0 :
+        distanceSquared < MIDDLE ** 2 ? 1 : distanceSquared < FAR ** 2 ? 2 : 3;
+    // While a hero streams, and when the near budget is full, use this same resident's baked model.
+    let tier: 'mid' | 'far' = level === 1 ? 'mid' : 'far';
+    const addBaked = (detail: 'mid' | 'far') => crowd.add(appearance, person.root, person.scale, mode, phase, detail, personSelection);
+    let baked = !!level && (personSelection !== undefined || variant !== undefined) && addBaked(tier);
+    if (level && personSelection && !baked) {
+        // Keep the previous baked body during a camera change, or try its sibling after a failed load.
+        const sibling = tier === 'mid' ? 'far' : 'mid', pending = crowd.cityPending(personSelection, tier);
+        if ((!pending || person.root.userData.cityPedestrianId === personSelection.id) && addBaked(sibling)) {
+            tier = sibling;
+            baked = true;
+        } else if (pending || crowd.cityPending(personSelection, sibling) || actor.animation.pending) {
+            hideWalker(actor);
+            return;
+        }
+    }
+    if (personSelection && (animated || baked)) person.root.userData.cityPedestrianId = personSelection.id;
+    else delete person.root.userData.cityPedestrianId;
+    person.root.userData.renderLevel = animated ? 'hero' : baked ? tier : 'fallback';
+    if (animated || level) { person.mode = mode; person.phase = phase; }
+    if (actor.proxy) actor.proxy.visible = false;
+    if (!baked && level) {
         actor.frames ??= prepareSilhouettes(person, seed, outing.activity === 'parcel' ? 'parcel' : undefined);
-        person.phase = phase;
         const frame = silhouetteFrame(actor.frames, level, phase, moving, false, briskWalk(person.stride, pose.speed));
         if (!actor.proxy) {
             actor.proxy = new THREE.Mesh(frame, material);
@@ -123,11 +147,10 @@ function renderResident(actor: Walker, pose: Pose, outing: Outing, member: numbe
         }
         actor.proxy.geometry = frame;
         actor.proxy.visible = true;
-    } else {
+    } else if (!level) {
         if (!animated) promoteCivilian(person);
-        if (actor.proxy) actor.proxy.visible = false;
         const resume = continuous && person.body.visible;
-        if (!resume) {
+        if (!animated && !resume) {
             person.phase = phase;
             person.motion.has = false; person.motion.init = false;
             person.motion.vs = pose.speed;
@@ -136,10 +159,15 @@ function renderResident(actor: Walker, pose: Pose, outing: Outing, member: numbe
         const gesture = speechGesture(pose, outing, member, time, seed);
         if (animated) {
             const stationary = mode === 'idle' && !pose.turning;
-            const action = stationary && gesture && animated.hasAnimation?.('talk') ? 'talk'
-                : stationary && pose.stopped && animated.hasAnimation?.('wait') ? 'wait'
+            const phone = outing.activity === 'phone' && pose.attention > .01;
+            const action = stationary && phone && animated.hasAnimation?.('phone') ? 'phone'
+                : stationary && gesture && animated.hasAnimation?.('talk') ? 'talk'
+                : stationary && pose.stopped && outing.activity === 'look' && animated.hasAnimation?.('wait') ? 'wait'
                 : mode;
-            animated.update(action, pose.speed, continuous ? time - actor.time : 0, yaw, action === 'talk' ? undefined : gesture);
+            animated.update(action, pose.speed, continuous ? time - actor.time : 0, yaw, action === 'talk' ? undefined : gesture, {
+                phase: moving ? phase / (2 * Math.PI) : time * .35 + phaseOffset,
+                gazePitch: phone && action !== 'phone' ? -.33 * pose.attention : outing.activity === 'photo' ? .10 * pose.attention : 0,
+            });
         }
         else {
             poseNow(person, mode, resume ? time - actor.time : 0, 1, undefined, resume ? travel : 0, time + seed);
@@ -165,7 +193,7 @@ function makeWalker(member: StreetResident, seed: number, outing: Outing, climat
     person.root.visible = false;
     Object.assign(person.root.userData, { activity: outing.activity, resident: person.appearance!.id, profile: member.profile });
     const prop = outing.activity === 'shopping' ? 'ShoppingBag' : outing.activity === 'phone' ? 'Phone' : undefined;
-    return { person, time: 0, covered: 0, season: climate.season, animation: pedestrianAnimationSlot(), stroller: pushing ? new PersonAccessory('Stroller', seed) : undefined,
+    return { person, fallbackWidth: person.root.scale.y, time: 0, covered: 0, season: climate.season, animation: pedestrianAnimationSlot(), stroller: pushing ? new PersonAccessory('Stroller', seed) : undefined,
         handheld: prop ? new PersonAccessory(prop, seed) : undefined,
         streetProp: streetAccessory(outing.activity, seed, outing.members.length === 1) };
 }
@@ -178,11 +206,12 @@ export function createStreetPedestrians(root: THREE.Group, walks: readonly Stree
     const visit = nearbyWalkSlots(walks, pavements);
     let previousPeriod: ReturnType<typeof schoolPeriod> | undefined, periodStart = 0, lastTime = -1;
     function detach(actor: Walker) {
+        bindPedestrianRig(actor.person, undefined);
         actor.animation.clear(actor.person.root);
-        actor.person.root.visible = false;
+        hideWalker(actor);
         actor.person.root.removeFromParent();
-        if (actor.stroller) { actor.stroller.root.visible = false; actor.stroller.root.removeFromParent(); }
-        if (actor.handheld) { actor.handheld.root.visible = false; actor.handheld.root.removeFromParent(); }
+        actor.stroller?.root.removeFromParent();
+        actor.handheld?.root.removeFromParent();
         actor.streetProp?.root.removeFromParent();
     }
     function dispose() {
@@ -243,13 +272,14 @@ export function createStreetPedestrians(root: THREE.Group, walks: readonly Stree
         const useCatalog = load === loadAnimatedPedestrian;
         if (useCatalog && nearby.length) prepareVisibleCityPeople();
         const catalog = useCatalog ? currentCityPeopleCatalog() : undefined;
-        const readyToLoad = !useCatalog || catalog || cityPeopleCatalogUnavailable();
+        // No legacy requests or floating props in the interval before the catalogue arrives.
+        if (useCatalog && !catalog && !cityPeopleCatalogUnavailable()) nearby.length = 0;
         const current = new Set<Walker>();
         let animatedCount = 0;
         for (const { i, outing, pose, distance } of nearby) {
             if (current.size + outing.members.length > budget.people) continue;
             const renderDistance = current.size + outing.members.length <= budget.rigs ? distance : Math.max(NEAR**2, distance);
-            const eligible = load && readyToLoad && distance < NEAR ** 2
+            const eligible = load && distance < NEAR ** 2
                 ? outing.members.filter(member => usesStreetSkeletalRig(member, outing, catalog)).length : 0;
             const animate = eligible > 0 && animatedCount + eligible <= budget.animated;
             if (animate) animatedCount += eligible;
@@ -279,7 +309,7 @@ export function createStreetPedestrians(root: THREE.Group, walks: readonly Stree
             cache.delete(oldest);
         }
     }
-    return { advance, render, solidsNear, dispose };
+    return { advance, render, solidsNear, dispose, addPavements: visit.addPavements };
 }
 
 export function createStreetWalkers(...args: Parameters<typeof createStreetPedestrians>) {

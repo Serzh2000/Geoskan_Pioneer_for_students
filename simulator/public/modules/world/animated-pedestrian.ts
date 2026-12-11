@@ -383,6 +383,7 @@ export function pedestrianAnimationSlot() {
     };
     return {
         get instance() { return instance; },
+        get pending() { return pending; },
         clear,
         update(root: THREE.Group, needed: boolean, load: () => Promise<AnimatedPedestrian>, onLoaded: () => void, key = '') {
             if (key !== requestedKey) retry = 0;

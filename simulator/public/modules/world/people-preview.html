@@ -109,10 +109,10 @@ function bench(frames = 120) {
 }
 window.P = { THREE, scene, camera, renderer, build, showAnimated, step, cam, bench, people, group, createPerson, poseNow, placePerson, ROLES, POSES };
 async function startPreview() {
-if (new URLSearchParams(location.search).has('crowd')) {
+if (import.meta.env.DEV && new URLSearchParams(location.search).has('crowd')) {
     const { startCrowdPreview } = await import('./people-crowd-preview.ts');
     await startCrowdPreview(renderer, scene, camera);
-} else if (new URLSearchParams(location.search).has('animated')) {
+} else if (import.meta.env.PROD || new URLSearchParams(location.search).has('animated')) {
     ground.material.color.set(0xb7bdc3);
     const { startCityPeopleGallery } = await import('./city-people-gallery.ts');
     await startCityPeopleGallery(renderer, scene, camera);

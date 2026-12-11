@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { Person } from './actors.js';
 import type { Pedestrian } from './pedestrians.js';
-import { accessoryMesh, reach, type Ground } from './person-accessories.js';
+import { accessoryMesh, pedestrianHeight, pedestrianRig, reach, worldGrip, type Ground } from './person-accessories.js';
 import { box, ell, material, merged, peopleContacts, peopleEquipment, peopleGrips, peopleModels, peoplePivots } from './person-model.js';
 import { isDog, type MobileGear } from './people-routines.js';
 
@@ -30,6 +30,7 @@ function proxy(kind: MobileGear) {
 const target = new THREE.Vector3(), axis = new THREE.Vector3(), bend = new THREE.Vector3(), kneeAt = new THREE.Vector3();
 const down = new THREE.Vector3(0, 0, -1), q = new THREE.Quaternion();
 function reachFoot(person: Person, side: number, point: THREE.Vector3) {
+    if (pedestrianRig(person)?.plantFoot(side ? 1 : 0, point, person.size.sole)) return;
     const hip = person.legs[side], knee = person.knees[side], foot = person.ankles[side];
     target.copy(point); target.z += person.size.sole;
     person.body.worldToLocal(target).sub(hip.position);
@@ -151,9 +152,8 @@ export class MobileEquipment {
     }
 
     private updateLeash(person: Person, limit: number, gripDog: boolean) {
-        const hand = peopleGrips[person.outfit!].R;
-        if (gripDog) reach(person, 0, person.root.localToWorld(pose.set(.19, -.28, person.size.shoulderZ - .40)));
-        person.elbows[0].localToWorld(cordStart.fromArray(hand.position).multiplyScalar(person.scale));
+        if (gripDog) reach(person, 0, person.root.localToWorld(pose.set(.19, -.28, pedestrianHeight(person) * .51)));
+        worldGrip(person, 0, cordStart);
         this.root.worldToLocal(cordStart);
         cordEnd.fromArray(peopleGrips[this.kind].harness.position);
         const distance = cordStart.distanceTo(cordEnd);

@@ -6,7 +6,7 @@ import { cityPedestrianAssetUrl } from './city-pedestrian-url.js';
 import { createCityCrowdBatch } from './city-crowd-batch.js';
 
 type Tier = 'mid' | 'far';
-type Template = { mesh: THREE.Mesh; names: string[]; height: number; floor: number };
+type Template = { mesh: THREE.Mesh; names: string[]; height: number; floor: number; seat?: number };
 const templates = new Map<string, Template>(), pending = new Set<string>(), retry = new Map<string, number>();
 const material = new THREE.MeshLambertMaterial({ vertexColors: true });
 const cityMaterial = new THREE.MeshLambertMaterial({vertexColors:true});
@@ -36,10 +36,10 @@ function requestTemplate(file: string) {
             new URL(`../../assets/models/people/lod/${file}.glb`, import.meta.url).href;
         void new GLTFLoader().loadAsync(url).then(gltf => {
             const mesh = gltf.scene.children[0] as THREE.Mesh;
-            const { materialNames, bindHeight, bindFloor } = mesh.userData;
+            const { materialNames, bindHeight, bindFloor, seatHeight } = mesh.userData;
             const g = mesh.geometry, poses = g?.morphAttributes.position;
             if (!mesh.isMesh || !(bindHeight > 0) || !Array.isArray(materialNames) ||
-                poses?.length !== 12) throw new Error('Invalid pedestrian LOD');
+                !(poses?.length === 12 || (poses?.length === 13 && seatHeight > 0))) throw new Error('Invalid pedestrian LOD');
             g.computeVertexNormals();
             const position = g.getAttribute('position'), normal = g.getAttribute('normal');
             g.morphAttributes.normal = poses.map(delta => {
@@ -57,7 +57,7 @@ function requestTemplate(file: string) {
                 for (let i = 0; i < n.array.length; i++) n.array[i] -= normal.array[i];
                 return n;
             });
-            templates.set(file, { mesh, names: materialNames, height: bindHeight, floor: bindFloor });
+            templates.set(file, { mesh, names: materialNames, height: bindHeight, floor: bindFloor, seat: seatHeight });
             retry.delete(file);
         }).catch(() => retry.set(file, Date.now() + 15000)).finally(() => pending.delete(file));
     }
@@ -69,6 +69,22 @@ export function createBakedCrowd(root: THREE.Group, capacity: number) {
     const batches = new Map<string, Batch>();
     const transform = new THREE.Matrix4(), offset = new THREE.Vector3(), size = new THREE.Vector3();
     let cityCrowd: ReturnType<typeof createCityCrowdBatch> | undefined;
+    const residents: THREE.Object3D[] = [];
+    function markResident(actor: THREE.Object3D, id: string | undefined, tier: Tier) {
+        if (id) {
+            actor.userData.cityLodId = id;
+            actor.userData.cityLodTier = tier;
+            residents.push(actor);
+        }
+        return true;
+    }
+    function clearResidents() {
+        for (const actor of residents) {
+            delete actor.userData.cityLodId;
+            delete actor.userData.cityLodTier;
+        }
+        residents.length = 0;
+    }
 
     function makeBatch(template: Template, slotsPerBatch: number, authored: boolean) {
         const src = template.mesh.geometry;
@@ -101,14 +117,18 @@ export function createBakedCrowd(root: THREE.Group, capacity: number) {
     }
 
     return {
+        cityPending(item: { id: string }, tier: Tier) {
+            return pending.has(item.id + '_' + tier);
+        },
         begin() {
+            clearResidents();
             cityCrowd?.begin();
             for (const { mesh } of batches.values()) { mesh.count = 0; mesh.visible = false; }
         },
         add(look: CivilianAppearance, actor: THREE.Object3D, heightScale: number, mode: PedestrianAnimation,
-            phase: number, tier: Tier, city?: { id: string; height: number }) {
+            phase: number, tier: Tier, city?: { id: string; height: number }, seatHeight = .46) {
             if (typeof WebGLRenderingContext === 'undefined' || capacity < 1 ||
-                (mode !== 'walk' && mode !== 'idle' && mode !== 'run')) return false;
+                (mode !== 'walk' && mode !== 'idle' && mode !== 'run' && !(mode === 'sit' && city))) return false;
             const variant = city ? undefined : pedestrianCastVariant(look);
             const pilot = variant === undefined ? undefined : `UBC_${look.sex === 'female' ? 'Female' : 'Male'}_0${variant + 1}`;
             const model = city?.id ?? pilot;
@@ -118,10 +138,13 @@ export function createBakedCrowd(root: THREE.Group, capacity: number) {
             if (!template) { requestTemplate(file); return false; }
             const scale = (city?.height ?? pedestrianCastHeight(look.sex, variant!)) * heightScale / template.height;
             actor.updateMatrix();
-            transform.compose(offset.set(0, 0, -template.floor * scale), basis, size.setScalar(scale)).premultiply(actor.matrix);
+            const seated = mode === 'sit';
+            if (seated && template.seat === undefined) return false;
+            const lift = seated ? seatHeight - template.seat! * scale : 0;
+            transform.compose(offset.set(0, 0, lift - template.floor * scale), basis, size.setScalar(scale)).premultiply(actor.matrix);
             if (city) {
                 cityCrowd ??= createCityCrowdBatch(root, capacity);
-                if (cityCrowd.add(template.mesh.geometry, transform, mode, phase)) return true;
+                if (cityCrowd.add(template.mesh.geometry, transform, mode, phase)) return markResident(actor, city.id, tier);
             }
             // Each model has its own GPU morph-weight texture. Allocate rows for neighbours
             // sharing this shape, instead of uploading room for the whole city on every draw.
@@ -147,7 +170,8 @@ export function createBakedCrowd(root: THREE.Group, capacity: number) {
                 }
             }
             weights.fill(0);
-            if (mode !== 'idle') {
+            if (seated) weights[12] = 1;
+            else if (mode !== 'idle') {
                 const t = THREE.MathUtils.euclideanModulo(phase / (2 * Math.PI), 1) * 6;
                 const i = Math.floor(t), offset = mode === 'run' ? 6 : 0;
                 weights[offset + i] = 1 - (t - i);
@@ -156,7 +180,7 @@ export function createBakedCrowd(root: THREE.Group, capacity: number) {
             mesh.setMatrixAt(mesh.count, transform);
             mesh.setMorphAt(mesh.count++, pose);
             mesh.visible = true;
-            return true;
+            return markResident(actor, city?.id, tier);
         },
         end() {
             cityCrowd?.end();
@@ -168,6 +192,7 @@ export function createBakedCrowd(root: THREE.Group, capacity: number) {
             }
         },
         dispose() {
+            clearResidents();
             cityCrowd?.dispose();
             cityCrowd = undefined;
             for (const { mesh } of batches.values()) {
