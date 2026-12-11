@@ -23,6 +23,17 @@ import { fileURLToPath } from 'node:url';
 
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
+// The deployment archive contains simulator/ alone. Ship the same PDF blob as book/main.pdf
+// in Vite's static directory so the course picker also works in an offline installation.
+const book = path.resolve(projectRoot, '..', 'book', 'main.pdf');
+const bundledBook = path.join(projectRoot, 'static', 'book', 'main.pdf');
+if (fs.existsSync(book)) {
+    fs.mkdirSync(path.dirname(bundledBook), { recursive: true });
+    fs.copyFileSync(book, bundledBook);
+} else if (!fs.existsSync(bundledBook)) {
+    throw new Error('Missing textbook: expected book/main.pdf or simulator/static/book/main.pdf');
+}
+
 const targets = [
     {
         label: 'Lua examples',

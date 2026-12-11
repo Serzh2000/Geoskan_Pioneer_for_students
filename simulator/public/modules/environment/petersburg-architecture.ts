@@ -6,7 +6,7 @@ import type { IndexedLandscape } from './kudrovo/tiles.js';
 
 const historical = (id: string, label: string, wall: string, roof: string): FacadeStyle => ({
     id, label, wall, roof, family: 'historic', accent: '#e4ddce', secondary: wall,
-    base: '#a59683', frame: '#f3e8d5', glass: '#405558', pattern: 'frames', surface: 'plaster', bay: 3.4
+    base: '#a59683', frame: '#f3e8d5', glass: '#405558', pattern: 'frames', surface: 'stucco', bay: 3.4
 });
 const winterPalace = historical('winter-palace', 'Зимний дворец', '#73a99b', '#506e61');
 const exchange = historical('old-exchange', 'Биржа', '#d4b98d', '#646e69');

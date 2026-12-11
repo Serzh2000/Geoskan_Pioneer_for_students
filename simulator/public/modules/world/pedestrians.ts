@@ -15,6 +15,7 @@ import {
 } from './person-accessories.js';
 import { crowdSilhouettes, prepareSilhouettes } from './person-lod.js';
 import { createBakedCrowd } from './pedestrian-crowd-lod.js';
+import { easeTurn, turnSteps, type PedestrianTurn } from './pedestrian-turn.js';
 import { strollerHitsSolid, strollerSweep } from './stroller-path.js';
 import { angleDiff, Gait, turnToward } from './walkers.js';
 import { crossingSignalHead, type Signal, type Signals, type SignalState } from './signals.js';
@@ -45,6 +46,8 @@ const LOD_STEP = .25;                        // s between updates of the far one
 export type PedState = 'walk' | 'wait' | 'dwell' | 'inside';
 export interface Pedestrian {
     id: number; x: number; y: number; heading: number; speed: number;
+    /** Final facing requested by the current route, local activity or bench approach. */
+    turnGoal?: number;
     state: PedState; pose: PoseMode; visible: boolean; jogger: boolean;
     /** True while on a carriageway (a crossing). */
     onCrossing: boolean;
@@ -356,6 +359,7 @@ export function createCrowd(layout: TrainingLayout, options: {
                     ped.y += (pickup.y - ped.y) * .7 * dt / distance;
                     return;
                 }
+                ped.turnGoal = pickup.heading;
                 ped.heading = turnToward(ped.heading, pickup.heading, dt, TURN);
                 if (Math.abs(angleDiff(ped.heading, pickup.heading)) > .04) return;
                 const from = ped.path[ped.path.length - 1];
@@ -376,6 +380,7 @@ export function createCrowd(layout: TrainingLayout, options: {
                     ped.y += dy / distance * .8 * dt;
                 } else {
                     ped.x = seat.x; ped.y = seat.y;
+                    ped.turnGoal = seat.heading;
                     ped.heading = turnToward(ped.heading, seat.heading, dt, TURN);
                     if (ped.speed === 0 && Math.abs(angleDiff(ped.heading, seat.heading)) < .1) {
                         ped.pose = 'sit'; ped.pace = 0;
@@ -556,7 +561,8 @@ export function createCrowd(layout: TrainingLayout, options: {
         if (ped.i >= ped.path.length - 1) { ped.pace = 0; arrive(ped); return; }
         const a = net.nodes[ped.path[ped.i]], b = net.nodes[ped.path[ped.i + 1]], edge = edgeOf(ped, ped.i);
         const length = edge.length || 1, dx = edge.dx ?? (b.x - a.x) / length, dy = edge.dy ?? (b.y - a.y) / length;
-        ped.heading = turnToward(ped.heading, edge.heading ?? Math.atan2(dy, dx), dt, ped.speed > .05 ? TURN : TURN * .5);
+        ped.turnGoal = edge.heading ?? Math.atan2(dy, dx);
+        ped.heading = turnToward(ped.heading, ped.turnGoal, dt, ped.speed > .05 ? TURN : TURN * .5);
         const atGoal = ped.i === ped.path.length - 2 && ped.goal !== null && length - ped.u < 2.5;
         const room = Math.max(0, Math.min(a.half, b.half) - (ped.stroller ? .34 : ped.size.radius));
         const party = ped.day?.party;
@@ -601,6 +607,7 @@ export function createCrowd(layout: TrainingLayout, options: {
 
     function move(p: Pedestrian, dt: number, vehicles: readonly Vehicle[]) {
         const x = p.x, y = p.y, heading = p.heading;
+        p.turnGoal = undefined;
         if (!p.stroller) {
             const i = p.i, u = p.u, ox = p.ox, oy = p.oy, path = p.path;
             step(p, dt, vehicles);
@@ -637,6 +644,7 @@ export function createCrowd(layout: TrainingLayout, options: {
                 if (updateCart(p, amount === 1 ? parking : {
                     x: p.stroller.x + dx * amount, y: p.stroller.y + dy * amount, heading: p.stroller.heading + turn * amount,
                 }, vehicles)) {
+                    p.turnGoal = parking.heading;
                     p.heading = p.stroller.heading;
                     p.x = p.stroller.x - STROLLER_OFFSET * Math.cos(p.heading);
                     p.y = p.stroller.y - STROLLER_OFFSET * Math.sin(p.heading);
@@ -671,7 +679,7 @@ export function createCrowd(layout: TrainingLayout, options: {
             } else {
                 const elapsed = p.strollerWait + dt;
                 Object.assign(p, { x, y, heading, i, u, ox, oy, path, edges, goal, permit, onCrossing, rearCrossing: rear, crossingExit: previousExit,
-                    state: onCrossing ? state : 'wait', strollerWait: elapsed,
+                    state: onCrossing ? state : 'wait', strollerWait: elapsed, turnGoal: undefined,
                     speed: Math.max(0, speed - DECEL * dt), pace: 0, pose: 'idle' });
                 if (elapsed >= 3 && !onCrossing && i + 1 < path.length && edges[i].crossing < 0) retreat(p);
             }
@@ -778,6 +786,8 @@ export function createCrowd(layout: TrainingLayout, options: {
 
 export type CrowdView = { group: THREE.Group; update(dt: number, focus?: Point2 | null): void; dispose(): void };
 
+type TurnStep = PedestrianTurn & { start: number; duration: number };
+
 /** Figures for the crowd, walking in step with the ground. */
 export function createCrowdView(crowd: Crowd, ground: (x: number, y: number) => number,
     load = typeof WebGLRenderingContext !== 'undefined' ? loadAnimatedPedestrian : undefined): CrowdView {
@@ -807,7 +817,7 @@ export function createCrowdView(crowd: Crowd, ground: (x: number, y: number) => 
             extra: ped.day ? new Map<Accessory, PersonAccessory>() : undefined, level: -1,
             swing: undefined as ((angle: number) => void) | undefined,
             batch: null as THREE.InstancedMesh | null,
-            basePhase: person.phase, distance: 0, wheelTravel: 0,
+            basePhase: person.phase, distance: 0, wheelTravel: 0, facing: ped.heading, turn: undefined as TurnStep | undefined,
             animation: pedestrianAnimationSlot() };
     });
     const full = new Set<number>(), animatedSlots = new Set<number>();
@@ -822,6 +832,7 @@ export function createCrowdView(crowd: Crowd, ground: (x: number, y: number) => 
     const hand = new THREE.Vector3();
     let disposed = false;
     const selectAnimation = (view: typeof people[number], wanted: boolean, item?: CityPedestrianItem) => {
+        if (!wanted && !view.animation.instance && !view.animation.pending) return;
         const appearance = view.person.appearance!;
         const variant = pedestrianCastVariant(appearance);
         view.animation.update(view.person.root, wanted && (item !== undefined || variant !== undefined),
@@ -846,6 +857,38 @@ export function createCrowdView(crowd: Crowd, ground: (x: number, y: number) => 
         !ped.stroller && !ped.day.gear && !ped.day.activity && !ped.day.bag && !ped.accessory;
     const onPhone = (ped: Pedestrian) => ped.day?.phone && !ped.accessory && !ped.day.gear &&
         !ped.day.activity && !ped.day.bag && ped.pace < .08 && !usesUmbrella(ped);
+    // The simulation owns the route and the cart. A separate view clock eases the body between those
+    // headings, so a low-frequency navigation tick or a change of camera detail cannot skip a step.
+    const face = (view: typeof people[number], ped: Pedestrian, dt: number, seated: boolean) => {
+        if ((!view.turn && (view.level < 0 || seated)) || ped.day?.mounted) {
+            view.facing = ped.heading;
+            view.turn = undefined;
+            return;
+        }
+        if (dt <= 0 || (!view.turn && view.facing === ped.heading)) return;
+        const target = ped.turnGoal ?? ped.heading;
+        const delta = angleDiff(view.facing, ped.heading), angle = angleDiff(view.facing, target);
+        const pushing = ped.stroller && ped.stroller !== ped.parked;
+        if (view.turn && (ped.pace > .52 || Math.abs(angleDiff(view.turn.start + view.turn.angle, target)) > .04))
+            view.turn = undefined;
+        if (!view.turn && ped.pace < .35 && Math.abs(angle) > .30 && Math.abs(delta) > 1e-5) {
+            view.turn = { start: view.facing, angle, progress: 0, duration: Math.max(.34, Math.abs(angle) * .31) };
+        }
+        const turn = view.turn;
+        if (!turn) {
+            view.facing = pushing ? ped.heading : turnToward(view.facing, ped.heading, dt);
+            return;
+        }
+        const remaining = Math.abs(angleDiff(ped.heading, turn.start + turn.angle) / turn.angle);
+        const fraction = remaining < .001 ? 1 : THREE.MathUtils.clamp(1 - remaining, 0, 1);
+        // When both hands are on the handle, invert smoothstep instead of letting the body lag behind it.
+        const progress = pushing ? .5 - Math.sin(Math.asin(1 - 2 * fraction) / 3) :
+            Math.min(fraction, turn.progress + dt / turn.duration);
+        view.basePhase += Math.PI * turnSteps(turn.angle) * (progress - turn.progress);
+        turn.progress = progress;
+        view.facing = turn.start + turn.angle * easeTurn(progress);
+        if (progress >= 1 - 1e-6) view.turn = undefined;
+    };
     const seatAnchor = new THREE.Vector3();
     const poseCity = (view: typeof people[number], ped: Pedestrian, dt: number, phase: number,
         item: CityPedestrianItem, mode: 'walk' | 'run' | 'idle' | 'sit', seatHeight?: number) => {
@@ -854,11 +897,12 @@ export function createCrowdView(crowd: Crowd, ground: (x: number, y: number) => 
         view.seat?.restore();
         model.root.position.set(0, 0, 0);
         const day = ped.day;
-        const clip = mode !== 'idle' ? mode : onPhone(ped) ? 'phone' : day?.gesture ? 'talk' : ped.state === 'wait' ? 'wait' : 'idle';
-        const gesture = day?.gesture && mode === 'walk' ? { side: 1 as const, weight: day.gesture } : undefined;
-        const moving = mode === 'walk' || mode === 'run';
+        const clip = view.turn ? 'idle' : mode !== 'idle' ? mode : onPhone(ped) ? 'phone' : day?.gesture ? 'talk' : ped.state === 'wait' ? 'wait' : 'idle';
+        const gesture = !view.turn && day?.gesture && mode === 'walk' ? { side: 1 as const, weight: day.gesture } : undefined;
+        const moving = clip === 'walk' || clip === 'run';
         model.update(clip, ped.pace, mode === 'sit' ? 0 : dt, day?.look, gesture,
-            { phase: moving ? phase / (2 * Math.PI) : (crowd.city?.time ?? person.motion.clock) * .43 + view.seed * .18 });
+            { phase: moving ? phase / (2 * Math.PI) : (crowd.city?.time ?? person.motion.clock) * .43 + view.seed * .18,
+                turn: view.turn });
         if (mode === 'sit') {
             const bench = ped.goal?.kind === 'bench' && ped.state === 'dwell';
             if (bench) {
@@ -883,13 +927,13 @@ export function createCrowdView(crowd: Crowd, ground: (x: number, y: number) => 
         const day = ped.day;
         const play = day?.activity;
         const swing = play?.site.playground.activities[play.index];
-        const animate = ped.pose === 'sit' && swing?.kind === 'swing-seat' ? swing.animateSwing : undefined;
+        const animate = person.mode === 'sit' && swing?.kind === 'swing-seat' ? swing.animateSwing : undefined;
         if (view.swing !== animate) { view.swing?.(0); view.swing = animate; }
         if (animate) animate(day?.swing ?? 0);
         if (level === 0 && day) {
             person.head.rotation.z = day.look;
             if (day.gesture) person.elbows[1].rotation.y = -.22 - day.gesture;
-            if (swing?.kind === 'swing-seat' && ped.pose === 'sit') {
+            if (swing?.kind === 'swing-seat' && person.mode === 'sit') {
                 for (const [i, side] of [-1, 1].entries()) reach(person, i, person.root.localToWorld(
                     hand.set(.10, side * .28, (day.playZ ?? swing.z) + .42)));
             }
@@ -960,6 +1004,8 @@ export function createCrowdView(crowd: Crowd, ground: (x: number, y: number) => 
             for (let i = 0; i < crowd.peds.length; i++) {
                 const ped = crowd.peds[i], view = people[i], { person, gait, accessory } = view;
                 if (!inView(ped) || !readyToLoad) {
+                    view.turn = undefined;
+                    if (view.level < 0 && !view.animation.instance && !view.animation.pending) continue;
                     selectAnimation(view, false);
                     bindPedestrianRig(person);
                     hide(view);
@@ -986,6 +1032,11 @@ export function createCrowdView(crowd: Crowd, ground: (x: number, y: number) => 
                 const interval = level === 0 ? 0 : level === 1 ? 1 / 30 : level === 2 ? 1 / 15 : 1 / 8;
                 const bench = ped.state === 'dwell' && ped.goal?.kind === 'bench' ? ped.goal : null;
                 const parked = !!ped.parked && ped.stroller === ped.parked;
+                const riding = ped.day?.mounted && ped.day.gear === 'Bicycle';
+                const wantsSeat = riding || ped.pose === 'sit' || (!!item && ped.pose === 'crouch');
+                const wasTurning = !!view.turn;
+                face(view, ped, dt, wantsSeat);
+                const seated = wantsSeat && !view.turn;
                 const phase = view.basePhase + ped.distance * Math.PI / person.strideLength;
                 if (ped.day) {
                     const stride = ped.day.bag ? 'bags' : ped.stride;
@@ -998,25 +1049,24 @@ export function createCrowdView(crowd: Crowd, ground: (x: number, y: number) => 
                     }
                 }
                 const play = ped.day?.activity, equipment = play?.site.playground.activities[play.index];
-                const riding = ped.day?.mounted && ped.day.gear === 'Bicycle';
-                const seated = riding || ped.pose === 'sit' || (!!item && ped.pose === 'crouch'), swing = equipment?.kind === 'swing-seat';
+                const swing = equipment?.kind === 'swing-seat';
                 const seatHeight = riding ? .562 : swing && seated ? ped.day?.playZ :
                     ped.pose === 'crouch' ? .23 : bench?.seatHeight ?? (play && seated ? .16 : undefined);
                 const courtZ = play ? play.site.playground.elevation + (!swing ? ped.day?.playZ ?? 0 : 0) : undefined;
-                const mode = seated ? 'sit' : ped.pace <= .08 || ped.day?.mounted ? 'idle' : ped.pose === 'run' || ped.pace > 2.3 ? 'run' : 'walk';
-                if (level === 0) placePerson(person, ped.x, ped.y, courtZ ?? ground(ped.x, ped.y), ped.heading);
+                const mode = seated ? 'sit' : view.turn ? 'walk' : ped.pace <= .08 || ped.day?.mounted ? 'idle' : ped.pose === 'run' || ped.pace > 2.3 ? 'run' : 'walk';
+                if (level === 0) placePerson(person, ped.x, ped.y, courtZ ?? ground(ped.x, ped.y), view.facing);
                 owed[i] += dt;
                 if (level !== 0) {
-                    const refresh = changed || owed[i] + 1e-8 >= interval;
+                    const refresh = changed || wasTurning || !!view.turn || owed[i] + 1e-8 >= interval;
                     if (refresh) {
-                        placePerson(person, ped.x, ped.y, courtZ ?? ground(ped.x, ped.y), ped.heading);
+                        placePerson(person, ped.x, ped.y, courtZ ?? ground(ped.x, ped.y), view.facing);
                         person.phase = phase;
                         person.mode = mode;
                     }
                     person.body.visible = false;
                     let tier: 'mid' | 'far' = level === 1 ? 'mid' : 'far';
                     const addBaked = (detail: 'mid' | 'far') =>
-                        bakedCrowd.add(look, person.root, person.scale, mode, phase, detail, item, seatHeight);
+                        bakedCrowd.add(look, person.root, person.scale, view.turn ? 'turn' : mode, phase, detail, item, seatHeight);
                     let baked = (item || legacyCompatible(ped, view)) && addBaked(tier);
                     if (!baked && item) {
                         // Keep the same model on a camera cut, and try the other detail level on a failed request.
@@ -1035,7 +1085,7 @@ export function createCrowdView(crowd: Crowd, ground: (x: number, y: number) => 
                     if (!baked) {
                         if (refresh || !view.batch) {
                             view.frames ??= prepareSilhouettes(person, view.seed);
-                            view.batch = instances.select(view.frames, level, phase, !riding && ped.pace > .08, seated, briskWalk(person.stride, ped.pace));
+                            view.batch = instances.select(view.frames, level, phase, mode === 'walk' || mode === 'run', seated, briskWalk(person.stride, ped.pace));
                         }
                         instances.add(view.batch, person);
                     }
@@ -1053,6 +1103,8 @@ export function createCrowdView(crowd: Crowd, ground: (x: number, y: number) => 
                         person.phase = phase - covered * Math.PI / person.strideLength;
                         if (changed) person.motion.vs = ped.pace;
                         if (animated && item) poseCity(view, ped, dt, phase, item, mode, seatHeight);
+                        else if (animated && view.turn) animated.update('idle', 0, dt, ped.day?.look, undefined,
+                            { phase: phase / (2 * Math.PI), turn: view.turn });
                         else if (animated) animated.update(mode, ped.pace, dt, ped.day?.look);
                         else gait.update(owed[i], riding ? 0 : ped.pace, riding ? 'sit' : ped.pose, false, seatHeight, covered);
                         view.distance = ped.distance;

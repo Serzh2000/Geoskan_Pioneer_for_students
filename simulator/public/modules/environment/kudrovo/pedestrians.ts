@@ -43,9 +43,8 @@ function hideWalker(actor: Walker) {
     if (actor.streetProp) actor.streetProp.root.visible = false;
 }
 
-function memberPosition(pose: Pose, outing: Outing, member: number, background: boolean) {
-    const passing = background ? -.24 * Math.cos(pose.heading - pose.pathHeading) : 0;
-    const offset = passing + (outing.members.length === 2 ? (member ? .38 : -.38) : 0);
+function memberPosition(pose: Pose, outing: Outing, member: number) {
+    const offset = outing.members.length === 2 ? (member ? .38 : -.38) : 0;
     return { x: pose.x - Math.sin(pose.pathHeading) * offset, y: pose.y + Math.cos(pose.pathHeading) * offset };
 }
 
@@ -94,7 +93,8 @@ function renderResident(actor: Walker, pose: Pose, outing: Outing, member: numbe
         actor.season = season;
     }
     const phaseOffset = member * 1.7 + seed % 7;
-    const phase = (Math.PI * pose.covered / person.strideLength + phaseOffset) % (2 * Math.PI);
+    const phase = pose.turn ? pose.turn.progress * 4 * Math.PI :
+        (Math.PI * pose.covered / person.strideLength + phaseOffset) % (2 * Math.PI);
     const continuous = person.root.visible && time >= actor.time && time - actor.time <= .25 && pose.covered >= actor.covered;
     const travel = continuous ? pose.covered - actor.covered : 0;
     const moving = !pose.turning && !pose.stopped && pose.speed > .06;
@@ -118,7 +118,8 @@ function renderResident(actor: Walker, pose: Pose, outing: Outing, member: numbe
         distanceSquared < MIDDLE ** 2 ? 1 : distanceSquared < FAR ** 2 ? 2 : 3;
     // While a hero streams, and when the near budget is full, use this same resident's baked model.
     let tier: 'mid' | 'far' = level === 1 ? 'mid' : 'far';
-    const addBaked = (detail: 'mid' | 'far') => crowd.add(appearance, person.root, person.scale, mode, phase, detail, personSelection);
+    const addBaked = (detail: 'mid' | 'far') => crowd.add(appearance, person.root, person.scale,
+        pose.turn ? 'turn' : mode, phase, detail, personSelection);
     let baked = !!level && (personSelection !== undefined || variant !== undefined) && addBaked(tier);
     if (level && personSelection && !baked) {
         // Keep the previous baked body during a camera change, or try its sibling after a failed load.
@@ -166,17 +167,19 @@ function renderResident(actor: Walker, pose: Pose, outing: Outing, member: numbe
                 : mode;
             animated.update(action, pose.speed, continuous ? time - actor.time : 0, yaw, action === 'talk' ? undefined : gesture, {
                 phase: moving ? phase / (2 * Math.PI) : time * .35 + phaseOffset,
+                turn: pose.turn,
                 gazePitch: phone && action !== 'phone' ? -.33 * pose.attention : outing.activity === 'photo' ? .10 * pose.attention : 0,
             });
         }
         else {
-            poseNow(person, mode, resume ? time - actor.time : 0, 1, undefined, resume ? travel : 0, time + seed);
+            poseNow(person, pose.turn ? 'walk' : mode, resume ? time - actor.time : 0, 1, undefined,
+                pose.turn ? 0 : resume ? travel : 0, time + seed);
             socialPose(person, pose, outing, yaw, gesture);
         }
     }
     person.body.visible = !level && !animated;
     person.root.visible = true;
-    stroller?.update(person, flat, undefined, false, level, moving, travel);
+    stroller?.update(person, flat, undefined, false, level, moving || pose.turning, travel);
     if (actor.handheld) {
         if (actor.handheld.kind === 'Phone' && (level || pose.attention <= .01)) actor.handheld.root.visible = false;
         else actor.handheld.update(person, flat, undefined, false, level, moving, travel, pose.attention);
@@ -239,7 +242,7 @@ export function createStreetPedestrians(root: THREE.Group, walks: readonly Stree
             if (population < threshold) return;
             const outing = group ?? streetOuting(i, walk.park, climate, period);
             if (!outing) return;
-            const pose = outingPose(walk, i, outing, time, period, periodStart);
+            const pose = outingPose(walk, i, outing, time, period, periodStart, !!group);
             if (!pose) return;
             callback(i, outing, pose);
         });
@@ -250,7 +253,7 @@ export function createStreetPedestrians(root: THREE.Group, walks: readonly Stree
         visitOutings(time, x, y, reach, (i, outing, pose) => {
             if (Math.abs(pose.x - x) > reach || Math.abs(pose.y - y) > reach) return;
             outing.members.forEach((member, n) => {
-                const position = memberPosition(pose, outing, n, i >= walks.length);
+                const position = memberPosition(pose, outing, n);
                 const size = personSize(member.profile);
                 output.push({ ...position, z0: 0, z1: size.height, heading: pose.heading,
                     halfLength: size.radius, halfWidth: size.radius, round: true });
@@ -293,7 +296,7 @@ export function createStreetPedestrians(root: THREE.Group, walks: readonly Stree
                     if (actor.handheld) root.add(actor.handheld.root);
                     if (actor.streetProp) root.add(actor.streetProp.root);
                 }
-                const { x, y } = memberPosition(pose, outing, n, i >= walks.length);
+                const { x, y } = memberPosition(pose, outing, n);
                 renderResident(actor, pose, outing, n, x, y, renderDistance, seed, time, climate.season, climate.weather, crowd, catalog,
                     animate && usesStreetSkeletalRig(member, outing, catalog) ? load : undefined);
                 current.add(actor);

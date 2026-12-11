@@ -60,6 +60,11 @@ test('different authored shapes reuse one VAT batch and preserve their instance 
     expect(pool.geometry.getAttribute('color').getX(vertex)).toBeCloseTo(230 / 255, 12);
 
     crowd.begin();
+    expect(crowd.add(first, identity, 'turn', Math.PI)).toBe(true);
+    crowd.end();
+    expect(Array.from(state.image.data ?? []).slice(0, 4)).toEqual([3, 4, 0, -6]);
+
+    crowd.begin();
     expect(crowd.add(second, identity, 'idle', 0)).toBe(true);
     crowd.end();
     expect(pool.getGeometryIdAt(0)).toBe(b);

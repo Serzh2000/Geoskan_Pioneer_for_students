@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import kit from '../../../assets/models/props/housing-ru-v1.mesh.json';
 import { TILE, type Rings, type Solid, type SpatialGrid } from './spatial.js';
-import { entranceLayout, entranceWidthScale } from './entrance-layout.js';
+import { entranceLayout, entranceWidthScale, isResidentialKind } from './entrance-layout.js';
 import type { Prism } from './shells.js';
 import type { ShopFront } from './plan.js';
 
@@ -69,7 +69,7 @@ export function addEntrances(root: THREE.Group, houses: Prism[], storefronts: Sh
     }
     const report = { housing: 0, withDoors: 0, doors: 0, withMappedCounts: 0, mappedCount: 0, placedForMappedCounts: 0, matchedCounts: 0 };
     for (const b of houses) {
-        if (!['apartments', 'residential', 'dormitory', 'house', 'detached', 'semidetached_house', 'terrace', 'bungalow'].includes(b.kind) &&
+        if (!isResidentialKind(b.kind) &&
             !(b.kind === 'yes' && b.style && homeStyles.has(b.style))) continue;
         report.housing++;
         // A shop around a corner or on a neighbour's adjoining wall can occupy this portal too.

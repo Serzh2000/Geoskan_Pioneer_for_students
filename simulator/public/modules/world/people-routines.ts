@@ -296,6 +296,7 @@ export class CityPeople {
         // Keep to the short approach between the pavement and the door or queue. A resident
         // facing away turns on the spot and walks only for the time left in this frame.
         const heading = Math.atan2(dy, dx);
+        p.turnGoal = heading;
         const turnTime = Math.abs(angleDiff(p.heading, heading)) / TURN_RATE;
         p.heading = turnToward(p.heading, heading, dt);
         const step = Math.min(distance, speed * Math.max(0, dt - turnTime));
@@ -380,6 +381,15 @@ export class CityPeople {
         const point = play.elapsed >= play.duration ? play.site : play.target;
         if (!play.started || play.elapsed >= play.duration) {
             if (!this.moveTo(p, point, dt)) return true;
+            if (!play.started && (equipment?.kind === 'swing-seat' || equipment?.kind === 'slide-entry') &&
+                Math.abs(angleDiff(p.heading, equipment.heading)) > .001) {
+                // Turn before sitting down. The swing and slide own the pose once the activity starts.
+                p.turnGoal = equipment.heading;
+                p.heading = turnToward(p.heading, equipment.heading, dt);
+                p.pose = 'idle';
+                p.pace = 0;
+                return true;
+            }
             play.started = true;
         }
         if (play.elapsed >= play.duration) {

@@ -6,6 +6,7 @@ import { IndexedLandscape } from './tiles.js';
 
 const CELL = 24, DISTANCE = 56, VISIBLE_TILES = 10, CACHED_TILES = 22, TRIANGLE_BUDGET = 52_000;
 const GLASS_PLANE = .02, FRAME_PLANE = .065;
+const reliefFamilies = new Set(['home', 'education', 'office', 'retail', 'shopfront', 'historic']);
 type Point = [u: number, z: number, depth: number];
 type Rect = [left: number, bottom: number, right: number, top: number];
 type Quad = [Point, Point, Point, Point];
@@ -14,7 +15,7 @@ type Window = NonNullable<ReturnType<FacadeLayout>>;
 
 type Edge = { a: XY; b: XY; length: number; x: number; y: number };
 export type ReliefWall = { a: XY; b: XY; bottom: number; top: number; bays: number; floors: number;
-    firstFloor: number; style: FacadeStyle; index: number; phase: number; mode: number; tint: THREE.Color };
+    firstFloor: number; style: FacadeStyle; index: number; phase: number; mode: number; tint: THREE.Color; groundWindows?: boolean };
 type Wall = ReliefWall & Edge;
 type Detail = (facade: Geometry, trim: Geometry) => void;
 type DetailRange = { facade: number; trim: number; triangles: number };
@@ -201,9 +202,9 @@ export class FacadeRelief extends THREE.LOD {
         const e = edge(description.a, description.b);
         const wall = e && { ...description, ...e };
         if (!wall || wall.mode === 7 || wall.length < 1.8 || (wall.top - wall.bottom) / wall.floors < 1.8) return;
-        if (!['home', 'education', 'office', 'retail', 'shopfront'].includes(wall.style.family)) return;
+        if (!reliefFamilies.has(wall.style.family)) return;
         // Existing entrance and shop assemblies occupy the ground-level band on these facades.
-        const first = wall.firstFloor === 0 && wall.style.family !== 'education' ? 1 : 0;
+        const first = wall.firstFloor === 0 && wall.style.family !== 'education' && !wall.groundWindows ? 1 : 0;
         const stride = wall.length / wall.bays, storeyHeight = (wall.top - wall.bottom) / wall.floors;
         for (let bay = 0; bay < wall.bays; bay += 6) for (let storey = first; storey < wall.floors; storey += 4) {
             const finishBay = Math.min(wall.bays, bay + 6), finishStorey = Math.min(wall.floors, storey + 4);
@@ -219,7 +220,7 @@ export class FacadeRelief extends THREE.LOD {
 
     addRoofEdge(a: XY, b: XY, height: number, style: FacadeStyle, grid: SpatialGrid<Solid>) {
         const e = edge(a, b);
-        if (!e || e.length < 2 || !['home', 'education', 'office', 'retail', 'shopfront'].includes(style.family)) return;
+        if (!e || e.length < 2 || !reliefFamilies.has(style.family)) return;
         const rise = style.family === 'home' ? .66 : style.family === 'education' ? .52 : .34;
         const wall = new THREE.Color(style.family === 'education' ? style.accent : style.roof);
         const coping = wall.clone().multiplyScalar(1.27);

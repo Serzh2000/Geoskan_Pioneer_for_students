@@ -16,6 +16,9 @@ import { Batches, vertex, shells } from './shells.js';
 import { extent, SpatialGrid, solidMaps, type Rings, type XY, type Solid } from './spatial.js';
 import { createStreetPedestrians } from './pedestrians.js';
 import { createStreetTraffic } from './traffic.js';
+import { attachDistrict, defaultPilotSeed, localPilotSite, pilotFurniture } from './behavior-district.js';
+import { createBehaviorPilot } from './behavior-pilot.js';
+import type { PilotSite } from './behavior-site.js';
 import { pedestrianNetwork } from './footpaths.js';
 import { IndexedLandscape } from './tiles.js';
 import { START, MAP_TYPE, resolveHeights, type Plan } from './plan.js';
@@ -96,13 +99,18 @@ function bridgeDecks(root: IndexedLandscape, plan: Plan, grid: SpatialGrid<Solid
     deck.finish(root, new THREE.MeshLambertMaterial({ vertexColors: true }), true);
 }
 
-function installCityTraffic(root: IndexedLandscape, plan: Plan, grid: SpatialGrid<Solid>) {
-    const { households, pavements } = pedestrianNetwork(plan, grid);
+function installCityTraffic(root: IndexedLandscape, plan: Plan, grid: SpatialGrid<Solid>, district?: PilotSite) {
+    // One controller owns each mapped route. Keep the full carriageway geometry
+    // in the pedestrian exclusion grid, including the controlled crossing.
+    const paths = new Set(district?.routes.map(route => route.id.split('/')[0]));
+    const roads = district ? plan.roads.filter(road => !paths.has(road.id)) : plan.roads;
+    const { households, pavements } = pedestrianNetwork({ ...plan, roads }, grid);
     root.userData.pedestrianPaths = { park: households.filter(w => w.park).length, total: households.length,
         pavements: pavements.length, metres: Math.round(pavements.reduce((sum, p) => sum + p.length, 0)) };
     const walkers = createStreetPedestrians(root, households, undefined, pavements);
     root.addStreetPavements = walkers.addPavements;
-    const traffic = createStreetTraffic(root, plan.roads);
+    const traffic = createStreetTraffic(root, district ? roads.filter(road =>
+        !district.vehicle.ways?.includes(road.id)) : roads);
     root.stepStreetActors = (time, dt, dronePositions) => {
         walkers.advance(time);
         traffic.step(dt, dronePositions);
@@ -115,12 +123,14 @@ function installCityTraffic(root: IndexedLandscape, plan: Plan, grid: SpatialGri
         walkers.render(time, eye, tier);
         traffic.render(eye, tier);
     };
+    if (district) attachDistrict(root, district, createBehaviorPilot(district, { seed: defaultPilotSeed }));
 }
 
 type CityOptions = {start?: XY; label?: string; type?: string; teachingMarkers?: boolean;
+    district?: PilotSite;
     streetActors?: (root: IndexedLandscape, plan: Plan) => void; activeSignal?: XY; seatApproach?: XY[]; activeStop?: PilotStopApproach};
 
-export function createIndexedCity(source: Plan, { start = START, label = 'Кудрово', type = MAP_TYPE, teachingMarkers = true, streetActors, activeSignal, seatApproach, activeStop }: CityOptions = {}) {
+export function createIndexedCity(source: Plan, { start = START, label = 'Кудрово', type = MAP_TYPE, teachingMarkers = true, streetActors, activeSignal, seatApproach, activeStop, district }: CityOptions = {}) {
     const plan = relativePlan(source, start),
         bounds = extent(plan.extent);
     const root = setCommonMeta(new IndexedLandscape(), label, {
@@ -215,7 +225,7 @@ export function createIndexedCity(source: Plan, { start = START, label = 'Куд
         };
     });
     const styles = plan.facadeStyles ?? [];
-    shells(root, sections, facadeMaterial(styles, type === MAP_TYPE), partTops, styles, grid);
+    shells(root, sections, facadeMaterial(styles, true), partTops, styles, grid);
     root.userData.sectionCount = sections.length;
     root.userData.housingEntrances = addEntrances(root, houses, plan.shops ?? [], sections, grid,
         new Set(styles.filter(style => style.family === 'home').map(style => style.id)));
@@ -234,7 +244,7 @@ export function createIndexedCity(source: Plan, { start = START, label = 'Куд
     if (type === MAP_TYPE) addLandmarks(root, landmarkStyles, plan.snapshot);
     bridgeDecks(root, plan, grid);
     if (streetActors) streetActors(root, plan);
-    else installCityTraffic(root, plan, grid);
+    else installCityTraffic(root, plan, grid, district);
     const pad = createStyledLandingPad('S', '#2563eb');
     pad.position.z = 0.025;
     pad.userData.draggable = false;
@@ -260,4 +270,8 @@ export function createIndexedCity(source: Plan, { start = START, label = 'Куд
     return root;
 }
 
-export const createKudrovo = createIndexedCity;
+export function createKudrovo(source: Plan) {
+    if (!source.roads.some(road => road.id === 'w353253321')) return createIndexedCity(source);
+    const district = localPilotSite(source);
+    return createIndexedCity(source, { ...pilotFurniture(district), district });
+}

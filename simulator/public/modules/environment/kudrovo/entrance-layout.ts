@@ -4,6 +4,9 @@ import type { Prism } from './shells.js';
 
 type Doorway = { x: number; y: number; angle: number; score: number };
 
+const housing = new Set(['apartments', 'residential', 'dormitory', 'house', 'detached', 'semidetached_house', 'terrace', 'bungalow']);
+export const isResidentialKind = (kind: string) => housing.has(kind);
+
 export function entranceWidthScale(kind: string) {
     return ['house', 'detached', 'semidetached_house', 'bungalow'].includes(kind) ? .78 : 1;
 }

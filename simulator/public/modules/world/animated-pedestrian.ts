@@ -5,6 +5,7 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 import type { CivilianAppearance } from './person-appearance.js';
 import type { CityPedestrianItem } from './city-pedestrian-catalog.js';
 import { cityPedestrianAssetUrl } from './city-pedestrian-url.js';
+import { createTurnRig, type PedestrianTurn } from './pedestrian-turn.js';
 
 export type PedestrianAnimation = 'idle' | 'walk' | 'run' | 'wait' | 'talk' | 'sit' | 'phone';
 type Gesture = { side: 0 | 1; weight: number };
@@ -17,7 +18,7 @@ type Rig = {
 type Model = 'male' | 'female';
 export type PedestrianLook = Pick<CivilianAppearance, 'index' | 'sex' | 'skin' | 'hair' | 'wardrobe'>;
 type CastProfile = Pick<CivilianAppearance, 'index' | 'sex' | 'profile'>;
-type PedestrianSample = { phase: number; gazePitch?: number };
+type PedestrianSample = { phase: number; gazePitch?: number; turn?: PedestrianTurn };
 
 export interface AnimatedPedestrian {
     root: THREE.Group;
@@ -224,12 +225,17 @@ export function instantiatePedestrian(rig: Rig, height: number, look?: Pedestria
     }
     let active: PedestrianAnimation = 'idle', disposed = false, sampled = false;
     actions.idle!.play();
+    // Sample the neutral ankle frames before any actor-specific head/hand offsets.
+    mixer.update(0);
+    root.updateMatrixWorld(true);
+    const turnRig = createTurnRig(root, basis, height);
     const animation: AnimatedPedestrian = {
         root,
         hasAnimation: mode => !!actions[mode],
         getHand: side => hands[side],
         update(requestedMode, speed, dt, gazeYaw = 0, gesture, sample) {
             if (disposed) return;
+            turnRig?.restore();
             const mode = actions[requestedMode] ? requestedMode : 'idle';
             const action = actions[mode]!;
             for (const bone of adjusted) bone.quaternion.copy(previous.get(bone)!);
@@ -251,11 +257,18 @@ export function instantiatePedestrian(rig: Rig, height: number, look?: Pedestria
             const nominal = mode === 'run' ? 2.7 : 1.35;
             action.setEffectiveTimeScale(mode === 'walk' || mode === 'run' ? THREE.MathUtils.clamp(speed / nominal, .4, 1.8) : 1);
             mixer.update(step);
-            // Preserve airborne motion. Correct only penetration by measuring the rig's
-            // deformed lower-leg vertices after evaluating the blended animation.
+            // Ground the supporting sole after blending. Running has a flight phase
+            // and seated people are anchored to the bench by the seat controller.
             basis.position.z = restFloor;
             root.parent?.updateWorldMatrix(true, false);
             root.updateMatrixWorld(true);
+            const turn = sample?.turn;
+            if (turn && turnRig && turn.progress > 0 && turn.progress < 1) {
+                const lead = Math.sin(Math.PI * turn.progress) * THREE.MathUtils.clamp(turn.angle / 1.6, -1, 1);
+                adjust(turnRig.spine, 0, 1, .28 * lead);
+                gazeYaw += .44 * lead;
+                turnRig.apply(turn);
+            }
             if (Number.isFinite(gazeYaw) && Math.abs(gazeYaw) > .001)
                 adjust(head, 0, 1, THREE.MathUtils.clamp(gazeYaw, -.75, .75));
             const pitch = sample?.gazePitch ?? 0;
@@ -267,7 +280,7 @@ export function instantiatePedestrian(rig: Rig, height: number, look?: Pedestria
                 adjust(forearms[gesture.side], -1, 0, .85 * weight);
             }
             inverse.copy(root.matrixWorld).invert();
-            let floor = 0;
+            let floor = turnRig && mode !== 'run' && mode !== 'sit' && contact.length ? Infinity : 0;
             for (const { mesh, vertices } of contact) {
                 local.multiplyMatrices(inverse, mesh.matrixWorld);
                 for (const index of vertices) {
@@ -275,7 +288,7 @@ export function instantiatePedestrian(rig: Rig, height: number, look?: Pedestria
                     floor = Math.min(floor, point.z);
                 }
             }
-            basis.position.z -= floor;
+            if (Number.isFinite(floor)) basis.position.z -= floor;
             basis.updateMatrixWorld(true);
         },
         dispose() {

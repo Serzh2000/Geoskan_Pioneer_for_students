@@ -2,6 +2,7 @@ import type { AtmosphereState } from '../../world/atmosphere-model.js';
 import type { CivilianSex } from '../../world/person-appearance.js';
 import type { BodyProfile } from '../../world/person-model.js';
 import { pointOnWalk, type StreetWalk } from './footpaths.js';
+import { easeTurn, type PedestrianTurn } from '../../world/pedestrian-turn.js';
 
 type Activity = 'resident' | 'stroller' | 'school' | 'family' | 'couple' | 'runner' | 'shopping' | 'phone' | 'look'
     | 'dog' | 'parcel' | 'photo' | 'bicycle' | 'scooter' | 'cane';
@@ -101,7 +102,8 @@ export function streetOuting(route: number, park: boolean, climate: AtmosphereSt
 }
 
 /** The school trip finishes once per school period, including when a camera leaves the district. */
-export function outingPose(walk: StreetWalk, route: number, outing: Outing, time: number, period: SchoolPeriod, periodStart: number) {
+export function outingPose(walk: StreetWalk, route: number, outing: Outing, time: number, period: SchoolPeriod, periodStart: number,
+    background = false) {
     const speed = outing.speed;
     const first = walk.length * (outing.stop?.fraction ?? 1), rest = walk.length - first;
     const firstRamp = Math.min(.65, first / speed * .15), restRamp = Math.min(.65, rest / speed * .15);
@@ -114,8 +116,7 @@ export function outingPose(walk: StreetWalk, route: number, outing: Outing, time
     const leg = school ? 0 : Math.floor(elapsed / (duration + pause));
     const t = elapsed - leg * (duration + pause);
     const reversing = school ? period === 'return' : leg % 2 === 1;
-    // Integrate a smooth acceleration from rest at both ends. A reversing group remains at
-    // its endpoint for the whole pause, with the same position and velocity on the next leg.
+    // Integrate a smooth acceleration from rest at both ends of each leg.
     const stopped = !!outing.stop && t >= firstTime && t < firstTime + wait;
     const second = !!outing.stop && t >= firstTime + wait;
     const ramp = second ? restRamp : firstRamp, segment = second ? rest : first;
@@ -133,18 +134,19 @@ export function outingPose(walk: StreetWalk, route: number, outing: Outing, time
     const before = pointOnWalk(walk, Math.max(0, along - .7)), after = pointOnWalk(walk, Math.min(walk.length, along + .7));
     const tangent = Math.atan2(after.y - before.y, after.x - before.x);
     const forward = tangent + (reversing ? Math.PI : 0);
-    const turning = t >= duration;
-    const u = Math.max(0, Math.min(1, (t - duration) / pause));
-    const turn = Math.PI * u * u * (3 - 2 * u);
-    if (outing.activity === 'stroller') {
-        // A wide U-turn keeps the parent's hands on the moving handle and the wheels
-        // on the pavement. The two legs use opposite sides of the same footpath.
-        const radius = .32, dx = radius * Math.sin(turn), dy = -radius * Math.cos(turn);
-        at.x += dx * Math.cos(forward) - dy * Math.sin(forward);
-        at.y += dx * Math.sin(forward) + dy * Math.cos(forward);
-        const cornerPace = turning ? radius * Math.PI * 6 * u * (1 - u) / pause : pace;
-        return { ...at, heading: forward + turn, pathHeading: tangent, covered: leg * (walk.length + Math.PI * radius) + distance + radius * turn,
-            turning: false, stopped, attention, speed: cornerPace };
-    }
-    return { ...at, heading: forward + turn, pathHeading: tangent, covered: leg * walk.length + distance, turning, stopped, attention, speed: pace };
+    // A long social pause includes a rest, not a six-second pirouette. Opposing
+    // streams follow a continuous semicircle between the two sides of the path.
+    const stroller = outing.activity === 'stroller';
+    const radius = stroller ? .32 : background ? .24 : 0;
+    const seconds = Math.min(pause, stroller ? 2.05 : Math.min(1.85, 1.18 + .46 / speed));
+    const u = Math.max(0, Math.min(1, (t - duration - (pause - seconds) / 2) / seconds));
+    const turning = u > 0 && u < 1;
+    const turn: PedestrianTurn | undefined = turning ? { angle: Math.PI, progress: u, radius } : undefined;
+    const rotation = Math.PI * easeTurn(u);
+    const heading = forward + rotation;
+    at.x += radius * Math.sin(heading);
+    at.y -= radius * Math.cos(heading);
+    const covered = leg * (walk.length + Math.PI * radius) + distance + radius * rotation;
+    const cornerPace = turning ? radius * Math.PI * 6 * u * (1 - u) / seconds : pace;
+    return { ...at, heading, pathHeading: tangent, covered, turn, turning, stopped, attention, speed: cornerPace };
 }
