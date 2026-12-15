@@ -1,0 +1,960 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Геоскан Пионер · Справочник Lua API (март 2024)</title>
+<style>
+body{max-width:58rem;margin:2.5rem auto;padding:0 1rem;color:#203047;background:#fff;font:17px/1.55 system-ui,sans-serif}
+header{border-bottom:3px solid #e45a18;padding-bottom:1rem}a{color:#005e9e}h1,h2{line-height:1.25;margin:1.5em 0 .7em}
+h1{font-size:1.65em}h2{font-size:1.2em}dt{font-weight:600}dd{margin-left:1.1rem}
+pre,code{background:#f1f5f9;font-size:.95em}pre{overflow:auto;padding:1rem;border-radius:.5rem}
+table{border-collapse:collapse;display:block;overflow:auto}td,th{padding:.45rem;border:1px solid #bbc7d4}td p{margin:0}
+.headerlink{text-decoration:none;margin-left:.4em;opacity:.5}hr{border:0;border-bottom:1px solid #d6e1eb}
+</style></head><body>
+<header>Geoscan Pioneer · Lua API · Март 2024<br>© 2024 Geoscan LTD. <a href="https://docs.geoscan.ru/pioneer/programming/lua/lua.html">Оригинал документации</a>. Оформление адаптировано для чтения без подключения к интернету.</header>
+<nav><ol><li><a href="#api">Описание методов API</a></li><li><a href="#outluaevent">События, отправляемые автопилоту</a></li><li><a href="#id3">События, принимаемые от автопилота</a></li><li><a href="#id4">Описание необходимых служебных функций скрипта</a></li><li><a href="#id5">Описание пинов разъемов модулей</a></li></ol></nav>
+<div>
+                
+  <section id="api">
+<h1>Описание методов API<a class="headerlink" href="#api">¶</a></h1>
+<section id="id1">
+<h2>Управляющие функции | Управление программой<a class="headerlink" href="#id1">¶</a></h2>
+<dl class="py function">
+<dt class="sig sig-object py">
+<span class="sig-name descname"><span class="pre">time</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span></dt>
+<dd><dl class="field-list simple">
+<dt class="field-odd">Результат<span class="colon">:</span></dt>
+<dd class="field-odd"><p>Возвращает время с момента включения коптера.</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py">
+<span class="sig-name descname"><span class="pre">deltaTime</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span></dt>
+<dd><dl class="field-list simple">
+<dt class="field-odd">Результат<span class="colon">:</span></dt>
+<dd class="field-odd"><p>Возвращает разницу в секундах между временем коптера, которое можно получить функцией <a class="reference internal" href="https://docs.geoscan.ru/pioneer/programming/python/pio-sdk2.html#time"><code class="xref py py-func docutils literal notranslate"><span class="pre">time()</span></code></a>, и глобальным временем системы навигации.</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py">
+<span class="sig-name descname"><span class="pre">launchTime</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span></dt>
+<dd><dl class="field-list simple">
+<dt class="field-odd">Результат<span class="colon">:</span></dt>
+<dd class="field-odd"><p>Возвращает время запуска для системы навигации.</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py">
+<span class="sig-name descname"><span class="pre">sleep</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">seconds</span></span></em><span class="sig-paren">)</span></dt>
+<dd><p>Останавливает выполнение скрипта на заданное время, допустимы дробные значения аргумента.
+<strong>Рекомендуется использовать</strong> <code class="xref py py-class docutils literal notranslate"><span class="pre">Timer</span></code> <strong>, так как sleep блокирует дальнейшее выполнение скрипта.</strong></p>
+<dl class="field-list simple">
+<dt class="field-odd">Параметры<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>seconds</strong> – время сна в секундах.</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py data">
+<dt class="sig sig-object py">
+<span class="sig-name descname"><span class="pre">boardNumber</span></span></dt>
+<dd><p>Получение идентификационного номера борта - доступно через переменную.</p>
+<p><strong>Пример:</strong></p>
+<div class="highlight-lua notranslate"><div class="highlight"><pre><span></span><span class="kd">local</span> <span class="n">boardNumber</span> <span class="o">=</span> <span class="n">boardNumber</span>
+</pre></div>
+</div>
+</dd></dl>
+
+</section>
+<hr class="docutils">
+<section id="ap">
+<h2>Объект ap | Управление автопилотом<a class="headerlink" href="#ap">¶</a></h2>
+<dl class="py function">
+<dt class="sig sig-object py">
+<span class="sig-prename descclassname"><span class="pre">ap.</span></span><span class="sig-name descname"><span class="pre">push</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">Event</span></span></em><span class="sig-paren">)</span></dt>
+<dd><p>Добавить событие автопилоту (см. <a class="reference internal" href="#outluaevent"><span class="std std-ref">События, отправляемые автопилоту</span></a>).</p>
+<dl class="field-list simple">
+<dt class="field-odd">Параметры<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>Event</strong> – номер события или название (например, <code class="docutils literal notranslate"><span class="pre">Ev.COPTER_LANDED</span></code>).</p>
+</dd>
+</dl>
+<p><strong>Пример:</strong></p>
+<div class="highlight-lua notranslate"><div class="highlight"><pre><span></span><span class="n">Ev</span><span class="p">.</span><span class="n">MCE_PREFLIGHT</span>
+<span class="n">ap</span><span class="p">.</span><span class="n">push</span><span class="p">(</span><span class="n">Ev</span><span class="p">.</span><span class="n">MCE_PREFLIGHT</span><span class="p">)</span>
+</pre></div>
+</div>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py">
+<span class="sig-prename descclassname"><span class="pre">ap.</span></span><span class="sig-name descname"><span class="pre">goToPoint</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">latitude</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">longitude</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">altitude</span></span></em><span class="sig-paren">)</span></dt>
+<dd><p>Для полёта с использованием GPS.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Параметры<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>latitude</strong> – задается широта в градусах, умноженных на <span class="math notranslate nohighlight"><math><msup><mn>10</mn><mrow><mo>−</mo><mn>7</mn></mrow></msup></math></span>;</p></li>
+<li><p><strong>longitude</strong> – задается долгота в градусах, умноженных на <span class="math notranslate nohighlight"><math><msup><mn>10</mn><mrow><mo>−</mo><mn>7</mn></mrow></msup></math></span>;</p></li>
+<li><p><strong>altitude</strong> – задается высота в метрах.</p></li>
+</ul>
+</dd>
+</dl>
+<p><strong>Пример:</strong></p>
+<div class="highlight-lua notranslate"><div class="highlight"><pre><span></span><span class="n">ap</span><span class="p">.</span><span class="n">goToPoint</span><span class="p">(</span><span class="mf">60.0859810</span><span class="p">,</span> <span class="mf">30.4206500</span><span class="p">,</span> <span class="mi">50</span><span class="p">)</span>
+</pre></div>
+</div>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py">
+<span class="sig-prename descclassname"><span class="pre">ap.</span></span><span class="sig-name descname"><span class="pre">goToLocalPoint</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">x</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">y</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">z</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">time</span></span></em><span class="sig-paren">)</span></dt>
+<dd><p>Для полёта с использованием локальной системы координат.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Параметры<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>x</strong> – задается координата точки по оси <cite>x</cite>, в метрах;</p></li>
+<li><p><strong>y</strong> – задается координата точки по оси <cite>y</cite>, в метрах;</p></li>
+<li><p><strong>z</strong> – задается координата точки по оси <cite>z</cite>, в метрах;</p></li>
+<li><p><strong>time</strong> – время, за которое коптер перейдет в следующую точку, в секундах. Если значение не указано, коптер стремится к точке с максимальной скоростью.</p></li>
+</ul>
+</dd>
+</dl>
+<p><strong>Пример:</strong></p>
+<div class="highlight-lua notranslate"><div class="highlight"><pre><span></span><span class="n">ap</span><span class="p">.</span><span class="n">goToLocalPoint</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mf">1.2</span><span class="p">)</span>
+<span class="c1">-- или</span>
+<span class="n">ap</span><span class="p">.</span><span class="n">goToLocalPoint</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mf">1.2</span><span class="p">,</span> <span class="mi">10</span><span class="p">)</span>
+</pre></div>
+</div>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py">
+<span class="sig-prename descclassname"><span class="pre">ap.</span></span><span class="sig-name descname"><span class="pre">updateYaw</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">angle</span></span></em><span class="sig-paren">)</span></dt>
+<dd><p>Установить рыскание.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Параметры<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>angle</strong> – угол в радианах.</p>
+</dd>
+</dl>
+</dd></dl>
+
+</section>
+<hr class="docutils">
+<section id="ledbar">
+<h2>Объект Ledbar | Управление светодиодами<a class="headerlink" href="#ledbar">¶</a></h2>
+<dl class="py function">
+<dt class="sig sig-object py">
+<span class="sig-prename descclassname"><span class="pre">Ledbar.</span></span><span class="sig-name descname"><span class="pre">new</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">Count</span></span></em><span class="sig-paren">)</span></dt>
+<dd><p>Cоздать новый Ledbar с заданным количеством светодиодов.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Параметры<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>Count</strong> – количество светодиодов.</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py">
+<span class="sig-prename descclassname"><span class="pre">Ledbar.</span></span><span class="sig-name descname"><span class="pre">set</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">self</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">num</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">r</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">g</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">b</span></span></em><span class="sig-paren">)</span></dt>
+<dd><p>Установить цвет на конкретный светодиод.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Параметры<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>num</strong> – номер светодиода, нумеруются с 0 по 3 на плате, далее последовательно по подключенным модулям;</p></li>
+<li><p><strong>r</strong> – интенсивность красной компоненты цвета в интервале от [0;1];</p></li>
+<li><p><strong>g</strong> – интенсивность зеленой компоненты цвета в интервале от [0;1];</p></li>
+<li><p><strong>b</strong> – интенсивность синей компоненты цвета в интервале от [0;1].</p></li>
+</ul>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py">
+<span class="sig-name descname"><span class="pre">fromHSV</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">hue</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">saturation</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">value</span></span></em><span class="sig-paren">)</span></dt>
+<dd><p>Конвертирует представление цвета из HSV в RGB. Можно использовать для задания цвета светодиода.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Параметры<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>hue</strong> – задает цветовой тон. Варьируется в пределах [0;360];</p></li>
+<li><p><strong>saturation</strong> – задает насыщенность. Варьируется в пределах [0;100];</p></li>
+<li><p><strong>value</strong> – задает значение цвета. Варьируется в пределах [0;100];</p></li>
+</ul>
+</dd>
+<dt class="field-even">Результат<span class="colon">:</span></dt>
+<dd class="field-even"><p>Возвращает три компоненты цвета: r, g, b.</p>
+</dd>
+</dl>
+<p><strong>Пример:</strong></p>
+<p>К коптеру дополнительно подключен модуль с магнитом, на котором 4 RGB светодиода.</p>
+<div class="highlight-lua notranslate"><div class="highlight"><pre><span></span><span class="kd">local</span> <span class="n">leds</span> <span class="o">=</span> <span class="n">Ledbar</span><span class="p">.</span><span class="n">new</span><span class="p">(</span><span class="mi">8</span><span class="p">)</span>
+<span class="kr">for</span> <span class="n">i</span> <span class="o">=</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">3</span><span class="p">,</span> <span class="mi">1</span> <span class="kr">do</span>
+    <span class="n">leds</span><span class="p">:</span><span class="n">set</span><span class="p">(</span><span class="n">i</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">)</span>
+<span class="kr">end</span>
+
+<span class="kr">for</span> <span class="n">i</span> <span class="o">=</span> <span class="mi">4</span><span class="p">,</span> <span class="mi">7</span><span class="p">,</span> <span class="mi">1</span> <span class="kr">do</span>
+    <span class="n">leds</span><span class="p">:</span><span class="n">set</span><span class="p">(</span><span class="n">i</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mf">0.5</span><span class="p">,</span> <span class="mi">0</span><span class="p">)</span>
+<span class="kr">end</span>
+</pre></div>
+</div>
+</dd></dl>
+
+</section>
+<hr class="docutils">
+<section id="gpio">
+<h2>Объект GPIO | Управление пинами<a class="headerlink" href="#gpio">¶</a></h2>
+<dl class="py function">
+<dt class="sig sig-object py">
+<span class="sig-prename descclassname"><span class="pre">Gpio.</span></span><span class="sig-name descname"><span class="pre">new</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">Port</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">Pin</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">Mode</span></span></em><span class="sig-paren">)</span></dt>
+<dd><p>Cоздать GPIO на порте с настройками.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Параметры<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>Port</strong> – Gpio.A; Gpio.B; … Gpio.E;</p></li>
+<li><p><strong>Pin</strong> – номер пина на порте;</p></li>
+<li><p><strong>Mode</strong> – Gpio.INPUT, Gpio.Output, Gpio.ALTFU.</p></li>
+</ul>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py">
+<span class="sig-prename descclassname"><span class="pre">Gpio.</span></span><span class="sig-name descname"><span class="pre">read</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">self</span></span></em><span class="sig-paren">)</span></dt>
+<dd><p>Получить значение.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py">
+<span class="sig-prename descclassname"><span class="pre">Gpio.</span></span><span class="sig-name descname"><span class="pre">set</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">self</span></span></em><span class="sig-paren">)</span></dt>
+<dd><p>Установить значение в 1.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py">
+<span class="sig-prename descclassname"><span class="pre">Gpio.</span></span><span class="sig-name descname"><span class="pre">reset</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">self</span></span></em><span class="sig-paren">)</span></dt>
+<dd><p>Установить значение в 0.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py">
+<span class="sig-prename descclassname"><span class="pre">Gpio.</span></span><span class="sig-name descname"><span class="pre">write</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">self</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">value</span></span></em><span class="sig-paren">)</span></dt>
+<dd><dl class="field-list simple">
+<dt class="field-odd">Параметры<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>value</strong> – установить значение.</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py">
+<span class="sig-prename descclassname"><span class="pre">Gpio.</span></span><span class="sig-name descname"><span class="pre">setFunction</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">self</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">num</span></span></em><span class="sig-paren">)</span></dt>
+<dd><p>Задать номер альтернативной функции.</p>
+<p><strong>Пример:</strong></p>
+<div class="highlight-lua notranslate"><div class="highlight"><pre><span></span><span class="kd">local</span> <span class="n">pin_name</span> <span class="o">=</span> <span class="n">Gpio</span><span class="p">.</span><span class="n">new</span><span class="p">(</span><span class="n">Gpio</span><span class="p">.</span><span class="n">A</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="n">Gpio</span><span class="p">.</span><span class="n">OUTPUT</span><span class="p">)</span>
+<span class="n">pin_name</span><span class="p">:</span><span class="n">read</span><span class="p">()</span> <span class="c1">-- получить значение</span>
+<span class="n">pin_name</span><span class="p">:</span><span class="n">set</span><span class="p">()</span> <span class="c1">-- установить значение 1</span>
+<span class="n">pin_name</span><span class="p">:</span><span class="n">reset</span><span class="p">()</span> <span class="c1">-- установить значение 0</span>
+<span class="n">pin_name</span><span class="p">:</span><span class="n">write</span><span class="p">(</span><span class="kc">true</span><span class="p">)</span> <span class="c1">-- установить значение true</span>
+<span class="n">pin_name</span><span class="p">:</span><span class="n">setFunction</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span> <span class="c1">-- задать номер альтернативной функции</span>
+</pre></div>
+</div>
+</dd></dl>
+
+</section>
+<hr class="docutils">
+<section id="uart-uart">
+<h2>Объект UART | Управление UART<a class="headerlink" href="#uart-uart">¶</a></h2>
+<dl class="py function">
+<dt class="sig sig-object py">
+<span class="sig-prename descclassname"><span class="pre">Uart.</span></span><span class="sig-name descname"><span class="pre">new</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">num</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">rate</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">parity</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">stopBits</span></span></em><span class="sig-paren">)</span></dt>
+<dd><p>Выполнить инициализацию Uart на порте с настройками.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Параметры<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>num</strong> – номер UART;</p></li>
+<li><p><strong>rate</strong> – скорость;</p></li>
+<li><p><strong>parity</strong> – Uart.PARITY_NONE, Uart.PARITY_EVEN, Uart.PARITY_ODD, необязательный параметр, по умолчанию Uart.PARITY_NONE;</p></li>
+<li><p><strong>stopBits</strong> – Uart.ONE_STOP, Uart.TWO_STOP, необязательный параметр, по умолчанию Uart.ONE_STOP.</p></li>
+</ul>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py">
+<span class="sig-prename descclassname"><span class="pre">Uart.</span></span><span class="sig-name descname"><span class="pre">read</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">self</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">size</span></span></em><span class="sig-paren">)</span></dt>
+<dd><p>Прочитать <code class="docutils literal notranslate"><span class="pre">size</span></code> байт.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py">
+<span class="sig-prename descclassname"><span class="pre">Uart.</span></span><span class="sig-name descname"><span class="pre">write</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">self</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">data</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">size</span></span></em><span class="sig-paren">)</span></dt>
+<dd><p>Записать данные (data) длиной (size).</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py">
+<span class="sig-prename descclassname"><span class="pre">Uart.</span></span><span class="sig-name descname"><span class="pre">bytesToRead</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">self</span></span></em><span class="sig-paren">)</span></dt>
+<dd><p>Количество данных доступных для чтения.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py">
+<span class="sig-prename descclassname"><span class="pre">Uart.</span></span><span class="sig-name descname"><span class="pre">setBaudRate</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">self</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">rate</span></span></em><span class="sig-paren">)</span></dt>
+<dd><p>Установить скорость обмена данными по шине UART.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Параметры<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>rate</strong> – скорость uart.</p>
+</dd>
+</dl>
+<p><strong>Пример:</strong></p>
+<div class="highlight-lua notranslate"><div class="highlight"><pre><span></span><span class="kd">local</span> <span class="n">uart</span> <span class="o">=</span> <span class="n">Uart</span><span class="p">.</span><span class="n">new</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="mi">115200</span><span class="p">)</span>
+<span class="n">uart</span><span class="p">:</span><span class="n">read</span><span class="p">(</span><span class="mi">10</span><span class="p">)</span> <span class="c1">-- прочитать 10 байт</span>
+</pre></div>
+</div>
+</dd></dl>
+
+</section>
+<hr class="docutils">
+<section id="spi-spi">
+<h2>Объект SPI | Управление SPI<a class="headerlink" href="#spi-spi">¶</a></h2>
+<dl class="py function">
+<dt class="sig sig-object py">
+<span class="sig-prename descclassname"><span class="pre">Spi.</span></span><span class="sig-name descname"><span class="pre">new</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">num</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">rate</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">seq</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">mode</span></span></em><span class="sig-paren">)</span></dt>
+<dd><p>Выполнить инициализацию SPI на порте с настройками.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Параметры<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>num</strong> – номер SPI</p></li>
+<li><p><strong>rate</strong> – скорость</p></li>
+<li><p><strong>seq</strong> – Spi.MSB, Spi.LSB, Spi.MSB_16, Spi.LSB_16, необязательный параметр, по умолчанию Spi.MSB;</p></li>
+<li><p><strong>mode</strong> – Spi.MODE0, Spi.MODE1, Spi.MODE2, Spi.MODE3, необязательный параметр, по умолчанию Spi.MODE0.</p></li>
+</ul>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py">
+<span class="sig-prename descclassname"><span class="pre">Spi.</span></span><span class="sig-name descname"><span class="pre">read</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">self</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">size</span></span></em><span class="sig-paren">)</span></dt>
+<dd><p>Прочитать <code class="docutils literal notranslate"><span class="pre">size</span></code> байт.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py">
+<span class="sig-prename descclassname"><span class="pre">Spi.</span></span><span class="sig-name descname"><span class="pre">write</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">self</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">data</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">size</span></span></em><span class="sig-paren">)</span></dt>
+<dd><p>Записать данные (data) длиной (size).</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py">
+<span class="sig-prename descclassname"><span class="pre">Spi.</span></span><span class="sig-name descname"><span class="pre">exchange</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">self</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">data</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">size</span></span></em><span class="sig-paren">)</span></dt>
+<dd><p>Записать данные (data) длиной (size) и прочитать size.</p>
+<p><strong>Пример:</strong></p>
+<div class="highlight-lua notranslate"><div class="highlight"><pre><span></span><span class="kd">local</span> <span class="n">spi</span> <span class="o">=</span> <span class="n">Spi</span><span class="p">.</span><span class="n">new</span><span class="p">(</span><span class="mi">2</span><span class="p">,</span> <span class="mi">1000000</span><span class="p">)</span>
+<span class="n">spi</span><span class="p">:</span><span class="n">exchange</span><span class="p">(</span><span class="s2">"hello"</span><span class="p">,</span> <span class="mi">5</span><span class="p">)</span> <span class="c1">-- записать данные (data) длиной (size) и прочитать size</span>
+</pre></div>
+</div>
+</dd></dl>
+
+</section>
+<hr class="docutils">
+<section id="camera">
+<h2>Объект camera | Управление камерой<a class="headerlink" href="#camera">¶</a></h2>
+<p>Для понимания работы рекомендуется ознакомиться с примером: <a class="reference internal" href="https://docs.geoscan.ru/pioneer/programming/lua/examples/sections/camera_record.html#luascript-camera-record"><span class="std std-ref">Фото и запись видео</span></a></p>
+<dl class="py function">
+<dt class="sig sig-object py">
+<span class="sig-prename descclassname"><span class="pre">camera.</span></span><span class="sig-name descname"><span class="pre">requestMakeShot</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span></dt>
+<dd><p>Запрос захвата</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py">
+<span class="sig-prename descclassname"><span class="pre">camera.</span></span><span class="sig-name descname"><span class="pre">checkRequestShot</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span></dt>
+<dd><p>Проверка ответа на ранее сделанный запрос:</p>
+<dl class="field-list simple">
+<dt class="field-odd">Результат<span class="colon">:</span></dt>
+<dd class="field-odd"><p></p><ul class="simple">
+<li><p>-1 - Ответ не получен.</p></li>
+<li><p>0 - Команда выполнена успешно.</p></li>
+<li><p>1 - Команда не выполнена.</p></li>
+</ul>
+<p></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py">
+<span class="sig-prename descclassname"><span class="pre">camera.</span></span><span class="sig-name descname"><span class="pre">requestRecordStart</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span></dt>
+<dd><p>Запрос на старт записи</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py">
+<span class="sig-name descname"><span class="pre">requestRecordStop</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span></dt>
+<dd><p>Запрос на остановку записи</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py">
+<span class="sig-prename descclassname"><span class="pre">camera.</span></span><span class="sig-name descname"><span class="pre">checkRequestRecord</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span></dt>
+<dd><p>Проверка ответа на ранее сделанный запрос:</p>
+<p>Возможные ответы:</p>
+<blockquote>
+<div><ul class="simple">
+<li><p>-1 - Ответ не получен.</p></li>
+<li><p>0 - Команда выполнена успешно.</p></li>
+<li><p>1 - Команда не выполнена.</p></li>
+</ul>
+</div></blockquote>
+</dd></dl>
+
+</section>
+<hr class="docutils">
+<section id="timer">
+<h2>Объект Timer | Управление таймерами<a class="headerlink" href="#timer">¶</a></h2>
+<dl class="py function">
+<dt class="sig sig-object py">
+<span class="sig-prename descclassname"><span class="pre">Timer.</span></span><span class="sig-name descname"><span class="pre">new</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">sec</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">func</span></span></em><span class="sig-paren">)</span></dt>
+<dd><p>Cоздаёт новый экземпляр Timer.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Параметры<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>sec</strong> – время интервала в секундах;</p></li>
+<li><p><strong>func</strong> – функция, которая будет вызываться с заданным интервалом.</p></li>
+</ul>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py">
+<span class="sig-prename descclassname"><span class="pre">Timer.</span></span><span class="sig-name descname"><span class="pre">start</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">self</span></span></em><span class="sig-paren">)</span></dt>
+<dd><p>Выполняет запуcк таймера.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py">
+<span class="sig-prename descclassname"><span class="pre">Timer.</span></span><span class="sig-name descname"><span class="pre">stop</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">self</span></span></em><span class="sig-paren">)</span></dt>
+<dd><p>Останавливает таймер. При этом остановка уже запущенного таймера произойдет после выполнения функции, стоящей в очереди на выполнение.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py">
+<span class="sig-prename descclassname"><span class="pre">Timer.</span></span><span class="sig-name descname"><span class="pre">callAt</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">local_time</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">func</span></span></em><span class="sig-paren">)</span></dt>
+<dd><p>Cоздает и запускает новый Timer с функцией, которая будет вызвана один раз.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Параметры<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>local_time</strong> – локальное время (возвращаемое функцией <a class="reference internal" href="https://docs.geoscan.ru/pioneer/programming/python/pio-sdk2.html#time"><code class="xref py py-func docutils literal notranslate"><span class="pre">time()</span></code></a>), указывающее момент вызова функции;</p></li>
+<li><p><strong>func</strong> – функция, которая будет вызвана.</p></li>
+</ul>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py">
+<span class="sig-prename descclassname"><span class="pre">Timer.</span></span><span class="sig-name descname"><span class="pre">callLater</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">delay</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">func</span></span></em><span class="sig-paren">)</span></dt>
+<dd><p>Cоздает и запускает новый Timer с функцией, которая будет вызвана один раз.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Параметры<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>delay</strong> – время, через которое будет вызвана функция;</p></li>
+<li><p><strong>func</strong> – функция, которая будет вызвана.</p></li>
+</ul>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py">
+<span class="sig-prename descclassname"><span class="pre">Timer.</span></span><span class="sig-name descname"><span class="pre">callAtGlobal</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">global_time</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">func</span></span></em><span class="sig-paren">)</span></dt>
+<dd><p>Cоздает и запускает новый Timer с функцией, которая будет вызвана один раз.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Параметры<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>global_time</strong> – глобальное время (<a class="reference internal" href="https://docs.geoscan.ru/pioneer/programming/python/pio-sdk2.html#time"><code class="xref py py-func docutils literal notranslate"><span class="pre">time()</span></code></a> + <code class="xref py py-func docutils literal notranslate"><span class="pre">deltaTime()</span></code>), указывающее момент вызова функции;</p></li>
+<li><p><strong>func</strong> – функция, которая будет вызвана.</p></li>
+</ul>
+</dd>
+</dl>
+</dd></dl>
+
+<div class="admonition note">
+<p class="admonition-title">Примечание</p>
+<p>При использовании функций <code class="xref py py-func docutils literal notranslate"><span class="pre">callAt()</span></code>, <code class="xref py py-func docutils literal notranslate"><span class="pre">callLater()</span></code>, <code class="xref py py-func docutils literal notranslate"><span class="pre">callAtGlobal()</span></code> следует обратить внимание,
+что может быть не более 16 одновременно ожидающих таймеров. Если количество одновременно ожидающих таймеров больше 16, то новый таймер не будет создан.</p>
+</div>
+</section>
+<hr class="docutils">
+<section id="sensors">
+<h2>Объект Sensors | Получение данных от датчиков<a class="headerlink" href="#sensors">¶</a></h2>
+<p>Для получение данных от автопилота используется класс Sensors</p>
+<dl class="py function">
+<dt class="sig sig-object py">
+<span class="sig-prename descclassname"><span class="pre">Sensors.</span></span><span class="sig-name descname"><span class="pre">lpsPosition</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span></dt>
+<dd><dl class="field-list simple">
+<dt class="field-odd">Результат<span class="colon">:</span></dt>
+<dd class="field-odd"><p>x, y, z</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py">
+<span class="sig-prename descclassname"><span class="pre">Sensors.</span></span><span class="sig-name descname"><span class="pre">lpsVelocity</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span></dt>
+<dd><dl class="field-list simple">
+<dt class="field-odd">Результат<span class="colon">:</span></dt>
+<dd class="field-odd"><p>vx, vy, vz</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py">
+<span class="sig-prename descclassname"><span class="pre">Sensors.</span></span><span class="sig-name descname"><span class="pre">lpsYaw</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span></dt>
+<dd><dl class="field-list simple">
+<dt class="field-odd">Результат<span class="colon">:</span></dt>
+<dd class="field-odd"><p>yaw</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py">
+<span class="sig-prename descclassname"><span class="pre">Sensors.</span></span><span class="sig-name descname"><span class="pre">orientation</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span></dt>
+<dd><p>Данные положения.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Результат<span class="colon">:</span></dt>
+<dd class="field-odd"><p>roll, pitch, azimuth</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py">
+<span class="sig-prename descclassname"><span class="pre">Sensors.</span></span><span class="sig-name descname"><span class="pre">altitude</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span></dt>
+<dd><p>Данные высоты по барометру.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Результат<span class="colon">:</span></dt>
+<dd class="field-odd"><p>высота в метрах</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py">
+<span class="sig-prename descclassname"><span class="pre">Sensors.</span></span><span class="sig-name descname"><span class="pre">range</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span></dt>
+<dd><p>Данные c датчиков расстояния.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Результат<span class="colon">:</span></dt>
+<dd class="field-odd"><p>Возвращает значения с датчика расстояния. Возвращает несколько значений.</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py">
+<span class="sig-prename descclassname"><span class="pre">Sensors.</span></span><span class="sig-name descname"><span class="pre">accel</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span></dt>
+<dd><p>Данные c акселерометра.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Результат<span class="colon">:</span></dt>
+<dd class="field-odd"><p>ax, ay, az</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py">
+<span class="sig-prename descclassname"><span class="pre">Sensors.</span></span><span class="sig-name descname"><span class="pre">gyro</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span></dt>
+<dd><p>Данные c гироскопа.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Результат<span class="colon">:</span></dt>
+<dd class="field-odd"><p>gx, gy, gz</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py">
+<span class="sig-prename descclassname"><span class="pre">Sensors.</span></span><span class="sig-name descname"><span class="pre">rc</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span></dt>
+<dd><p>Возвращает данные c каналов пульта радиоуправления.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Результат<span class="colon">:</span></dt>
+<dd class="field-odd"><p>channel1, channel2, channel3, channel4, channel5, channel6, channel7, channel8</p>
+</dd>
+</dl>
+</dd></dl>
+
+<p><strong>Примеры:</strong></p>
+<div class="highlight-lua notranslate"><div class="highlight"><pre><span></span><span class="kd">local</span> <span class="n">lpsPosition</span> <span class="o">=</span> <span class="n">Sensors</span><span class="p">.</span><span class="n">lpsPosition</span>
+<span class="kd">local</span> <span class="n">lpsVelocity</span> <span class="o">=</span> <span class="n">Sensors</span><span class="p">.</span><span class="n">lpsVelocity</span>
+<span class="kd">local</span> <span class="n">lpsYaw</span> <span class="o">=</span> <span class="n">Sensors</span><span class="p">.</span><span class="n">lpsYaw</span>
+<span class="kd">local</span> <span class="n">orientation</span> <span class="o">=</span> <span class="n">Sensors</span><span class="p">.</span><span class="n">orientation</span>
+<span class="kd">local</span> <span class="n">range</span> <span class="o">=</span> <span class="n">Sensors</span><span class="p">.</span><span class="n">range</span>
+<span class="kd">local</span> <span class="n">accel</span> <span class="o">=</span> <span class="n">Sensors</span><span class="p">.</span><span class="n">accel</span>
+<span class="kd">local</span> <span class="n">gyro</span> <span class="o">=</span> <span class="n">Sensors</span><span class="p">.</span><span class="n">gyro</span>
+<span class="kd">local</span> <span class="n">rc</span> <span class="o">=</span> <span class="n">Sensors</span><span class="p">.</span><span class="n">rc</span>
+
+<span class="n">lpsX</span><span class="p">,</span> <span class="n">lpsY</span><span class="p">,</span> <span class="n">lpsZ</span> <span class="o">=</span> <span class="n">lpsPosition</span><span class="p">()</span>
+<span class="n">lpsVelX</span><span class="p">,</span> <span class="n">lpsVelY</span><span class="p">,</span> <span class="n">lpsVelZ</span> <span class="o">=</span> <span class="n">lpsVelocity</span><span class="p">()</span>
+<span class="n">yaw</span> <span class="o">=</span> <span class="n">lpsYaw</span><span class="p">()</span>
+
+<span class="n">roll</span><span class="p">,</span> <span class="n">pitch</span><span class="p">,</span> <span class="n">azimuth</span> <span class="o">=</span> <span class="n">orientation</span><span class="p">()</span>
+
+<span class="n">range1</span><span class="p">,</span> <span class="n">range2</span><span class="p">,</span> <span class="n">_</span><span class="p">,</span><span class="n">_</span><span class="p">,</span> <span class="n">range3</span> <span class="o">=</span> <span class="n">range</span><span class="p">()</span>
+
+<span class="n">ax</span><span class="p">,</span> <span class="n">ay</span><span class="p">,</span> <span class="n">az</span> <span class="o">=</span> <span class="n">accel</span><span class="p">()</span>
+<span class="n">gx</span><span class="p">,</span> <span class="n">gy</span><span class="p">,</span> <span class="n">gz</span> <span class="o">=</span> <span class="n">gyro</span><span class="p">()</span>
+<span class="n">aileron</span><span class="p">,</span> <span class="n">_</span><span class="p">,</span> <span class="n">_</span><span class="p">,</span> <span class="n">_</span><span class="p">,</span> <span class="n">_</span><span class="p">,</span> <span class="n">_</span><span class="p">,</span> <span class="n">_</span><span class="p">,</span> <span class="n">ch8</span><span class="p">,</span> <span class="o">=</span> <span class="n">rc</span><span class="p">()</span>
+</pre></div>
+</div>
+</section>
+<hr class="docutils">
+<section id="mailbox">
+<h2>Объект mailbox | Беспроводная передача сообщений<a class="headerlink" href="#mailbox">¶</a></h2>
+<dl class="py function">
+<dt class="sig sig-object py">
+<span class="sig-prename descclassname"><span class="pre">mailbox.</span></span><span class="sig-name descname"><span class="pre">connect</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">ip</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">port</span></span></em><span class="sig-paren">)</span></dt>
+<dd><p>Инициализация подключения к устройству с заданным адресом и портом</p>
+<dl class="field-list simple">
+<dt class="field-odd">Параметры<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>ip</strong> – str - ip адрес устройства назначения</p></li>
+<li><p><strong>port</strong> – num - порт устройства назначения, рекомендуется использовать 8889</p></li>
+</ul>
+</dd>
+</dl>
+<p><strong>Пример:</strong></p>
+<div class="highlight-lua notranslate"><div class="highlight"><pre><span></span><span class="n">hull</span><span class="p">,</span> <span class="n">message</span> <span class="o">=</span> <span class="n">mailbox</span><span class="p">.</span><span class="n">connect</span><span class="p">(</span><span class="s2">"192.168.0.100"</span><span class="p">,</span> <span class="mi">8889</span><span class="p">)</span>
+</pre></div>
+</div>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py">
+<span class="sig-prename descclassname"><span class="pre">mailbox.</span></span><span class="sig-name descname"><span class="pre">hasMessages</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span></dt>
+<dd><p>Проверяет, есть ли пришедшие сообщения</p>
+<dl class="field-list simple">
+<dt class="field-odd">Результат<span class="colon">:</span></dt>
+<dd class="field-odd"><p>bool - есть ли пришедшие сообщения</p>
+</dd>
+</dl>
+<p><strong>Пример:</strong></p>
+<div class="highlight-lua notranslate"><div class="highlight"><pre><span></span><span class="n">has_mes</span> <span class="o">=</span> <span class="n">mailbox</span><span class="p">.</span><span class="n">hasMessages</span><span class="p">()</span>
+</pre></div>
+</div>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py">
+<span class="sig-prename descclassname"><span class="pre">mailbox.</span></span><span class="sig-name descname"><span class="pre">myHullNumber</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span></dt>
+<dd><p>Возвращает текущий бортномер устройства</p>
+<dl class="field-list simple">
+<dt class="field-odd">Результат<span class="colon">:</span></dt>
+<dd class="field-odd"><p>num - бортномер устройства</p>
+</dd>
+</dl>
+<p><strong>Пример:</strong></p>
+<div class="highlight-lua notranslate"><div class="highlight"><pre><span></span><span class="n">my_hull</span> <span class="o">=</span> <span class="n">mailbox</span><span class="p">.</span><span class="n">myHullNumber</span><span class="p">()</span>
+</pre></div>
+</div>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py">
+<span class="sig-prename descclassname"><span class="pre">mailbox.</span></span><span class="sig-name descname"><span class="pre">receive</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">blocking</span></span></em><span class="sig-paren">)</span></dt>
+<dd><p>Считывание одного байта</p>
+<dl class="field-list simple">
+<dt class="field-odd">Параметры<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>blocking</strong> – true|false - блокирование выполнения программы, при true ожидает получения сообщения, при false - возвращает сообщение из буфера или -1, если сообщений нет.</p>
+</dd>
+<dt class="field-even">Результат<span class="colon">:</span></dt>
+<dd class="field-even"><p>hull - бортномер отправителя, message - сообщение</p>
+</dd>
+</dl>
+<p><strong>Пример:</strong></p>
+<div class="highlight-lua notranslate"><div class="highlight"><pre><span></span><span class="n">hull</span><span class="p">,</span> <span class="n">message</span> <span class="o">=</span> <span class="n">mailbox</span><span class="p">.</span><span class="n">receive</span><span class="p">(</span><span class="kc">true</span><span class="p">)</span>
+</pre></div>
+</div>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py">
+<span class="sig-prename descclassname"><span class="pre">mailbox.</span></span><span class="sig-name descname"><span class="pre">send</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">hull</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">message</span></span></em><span class="sig-paren">)</span></dt>
+<dd><p>Отправка сообщения</p>
+<dl class="field-list simple">
+<dt class="field-odd">Параметры<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>hull</strong> – num - бортномер устройства, которому отправляется сообщение, если hull &lt; 0, то сообщение отправится всем известным устроствам</p></li>
+<li><p><strong>message</strong> – num|str - сообщение для отправки</p></li>
+</ul>
+</dd>
+</dl>
+<p><strong>Пример:</strong></p>
+<div class="highlight-lua notranslate"><div class="highlight"><pre><span></span><span class="n">mailbox</span><span class="p">.</span><span class="n">send</span><span class="p">(</span><span class="mi">42</span><span class="p">,</span> <span class="s2">"Hello Username"</span><span class="p">)</span>
+<span class="n">mailbox</span><span class="p">.</span><span class="n">send</span><span class="p">(</span><span class="o">-</span><span class="mi">1</span><span class="p">,</span> <span class="s2">"Hello World"</span><span class="p">)</span>
+</pre></div>
+</div>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py">
+<span class="sig-prename descclassname"><span class="pre">mailbox.</span></span><span class="sig-name descname"><span class="pre">setHullNumber</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">hull</span></span></em><span class="sig-paren">)</span></dt>
+<dd><p>Устанавливает новый бортномер для устройства, перезаписывается параметр Trik_hullNum</p>
+<dl class="field-list simple">
+<dt class="field-odd">Параметры<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>hull</strong> – num - новый бортномер</p>
+</dd>
+</dl>
+<p><strong>Пример:</strong></p>
+<div class="highlight-lua notranslate"><div class="highlight"><pre><span></span><span class="n">mailbox</span><span class="p">.</span><span class="n">setHullNumber</span><span class="p">(</span><span class="mi">12</span><span class="p">)</span>
+</pre></div>
+</div>
+</dd></dl>
+
+<p><strong>Дополнительные примеры программ</strong> можно посмотреть на странице с <a class="reference external" href="https://docs.geoscan.ru/pioneer/programming/info-interfaces/pages/mailbox/mailbox.html#id4">описанием протокола mailbox</a></p>
+<hr class="docutils">
+</section>
+</section>
+<section id="outluaevent">
+<span id="id2"></span><h1>События, отправляемые автопилоту<a class="headerlink" href="#outluaevent">¶</a></h1>
+<p>События (events) представляются константами с префиксом «Ev.»</p>
+<div class="wy-table-responsive"><table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>Название</p></th>
+<th class="head"><p>Описание</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>MCE_PREFLIGHT</p></td>
+<td><p>Запустить двигатели и провести подготовку</p></td>
+</tr>
+<tr class="row-odd"><td><p>ENGINES_DISARM</p></td>
+<td><p>Отключить двигатели</p></td>
+</tr>
+<tr class="row-even"><td><p>MCE_LANDING</p></td>
+<td><p>Отправить на посадку</p></td>
+</tr>
+<tr class="row-odd"><td><p>MCE_TAKEOFF</p></td>
+<td><p>Отправить на взлет</p></td>
+</tr>
+<tr class="row-even"><td><p>–устаревшие–</p></td>
+<td></td>
+</tr>
+<tr class="row-odd"><td><p>ENGINES_ARM</p></td>
+<td><p>Завести двигатели</p></td>
+</tr>
+</tbody>
+</table></div>
+</section>
+<section id="id3">
+<h1>События, принимаемые от автопилота<a class="headerlink" href="#id3">¶</a></h1>
+<p>Доступны следующие события, приходящие от автопилота:</p>
+<div class="wy-table-responsive"><table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>Название</p></th>
+<th class="head"><p>Описание</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>ENGINES_STARTED</p></td>
+<td><p>Двигатели запущены</p></td>
+</tr>
+<tr class="row-odd"><td><p>COPTER_LANDED</p></td>
+<td><p>Коптер совершил посадку</p></td>
+</tr>
+<tr class="row-even"><td><p>TAKEOFF_COMPLETE</p></td>
+<td><p>Коптер достиг высоты взлета</p></td>
+</tr>
+<tr class="row-odd"><td><p>POINT_REACHED</p></td>
+<td><p>Коптер достиг точки</p></td>
+</tr>
+<tr class="row-even"><td><p>POINT_DECELERATION</p></td>
+<td><p>Коптер начал тормозить при подлёте к точке</p></td>
+</tr>
+<tr class="row-odd"><td><p>LOW_VOLTAGE1</p></td>
+<td><p>Низкое напряжение аккумулятора, для возвращения домой</p></td>
+</tr>
+<tr class="row-even"><td><p>LOW_VOLTAGE2</p></td>
+<td><p>Низкое напряжение аккумулятора, переходит в режим посадки</p></td>
+</tr>
+<tr class="row-odd"><td><p>SYNC_START</p></td>
+<td><p>Получен сигнал синхронного старта от системы навигации</p></td>
+</tr>
+<tr class="row-even"><td><p>SHOCK</p></td>
+<td><p>Столкновение или слишком сильные вибрации</p></td>
+</tr>
+<tr class="row-odd"><td><p>CONTROL_FAIL</p></td>
+<td><p>Угол наклона коптера превысил допустимый</p></td>
+</tr>
+<tr class="row-even"><td><p>ENGINE_FAIL</p></td>
+<td><p>Отказ двигателя</p></td>
+</tr>
+</tbody>
+</table></div>
+<ul class="simple">
+<li><p>событие Ev.ALTITUDE_REACHED ( коптер достиг высоты взлёта) начиная с версии АП 1.5.6173 более не используется.</p></li>
+</ul>
+</section>
+<hr class="docutils">
+<section id="id4">
+<h1>Описание необходимых служебных функций скрипта<a class="headerlink" href="#id4">¶</a></h1>
+<div class="highlight-lua notranslate"><div class="highlight"><pre><span></span><span class="kr">function</span> <span class="nf">callback</span><span class="p">(</span><span class="n">event</span><span class="p">)</span> <span class="c1">-- Вызывается, когда приходят события от автопилота.</span>
+<span class="kr">end</span>
+</pre></div>
+</div>
+</section>
+<section id="id5">
+<h1>Описание пинов разъемов модулей<a class="headerlink" href="#id5">¶</a></h1>
+<p>Пины МК АП на <code class="docutils literal notranslate"><span class="pre">Pioneer_Base_v.1.0-v.1.1</span></code>, выведенные на внешние разъемы:</p>
+<div class="wy-table-responsive"><table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>Разъем X1 (пин МК)</p></th>
+<th class="head"><p>Функция</p></th>
+<th class="head"><p>Описание</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>1</p></td>
+<td><p>Питание 5 В (только с АКБ)</p></td>
+<td><p>Максимум 2 А</p></td>
+</tr>
+<tr class="row-odd"><td><p>2</p></td>
+<td><p>Питание 3.3 В</p></td>
+<td><p>Максимум 2 А</p></td>
+</tr>
+<tr class="row-even"><td><p>3 (PA12)</p></td>
+<td><p>USART1_RTS</p></td>
+<td></td>
+</tr>
+<tr class="row-odd"><td><p>4 (PA11)</p></td>
+<td><p>USART1_CTS, TIM1_CH4</p></td>
+<td><p>Module_OpenMV</p></td>
+</tr>
+<tr class="row-even"><td><p>5 (PA10)</p></td>
+<td><p>USART1_RX, TIM1_CH3</p></td>
+<td><p>Module_GPS, Module_USNav</p></td>
+</tr>
+<tr class="row-odd"><td><p>6 (PA9)</p></td>
+<td><p>USART1_TX, TIM1_CH2</p></td>
+<td><p>Module_GPS, Module_USNav</p></td>
+</tr>
+<tr class="row-even"><td><p>7 (PA15)</p></td>
+<td><p>SPI3_NSS, TIM2_CH1</p></td>
+<td><p>Module_GPS, Module_OpenMV</p></td>
+</tr>
+<tr class="row-odd"><td><p>8 (PC10)</p></td>
+<td><p>SPI3_SCK</p></td>
+<td><p>Module_GPS, Module_OpenMV</p></td>
+</tr>
+<tr class="row-even"><td><p>9 (PC11)</p></td>
+<td><p>SPI3_MISO</p></td>
+<td><p>Module_GPS, Module_OpenMV</p></td>
+</tr>
+<tr class="row-odd"><td><p>10 (PB5)</p></td>
+<td><p>SPI3_MOSI, TIM3_CH2</p></td>
+<td><p>Module_GPS, Module_OpenMV</p></td>
+</tr>
+<tr class="row-even"><td><p>11</p></td>
+<td><p>Земля</p></td>
+<td></td>
+</tr>
+<tr class="row-odd"><td><p>12</p></td>
+<td><p>Земля</p></td>
+<td></td>
+</tr>
+</tbody>
+</table></div>
+<div class="line-block">
+<div class="line"><br></div>
+</div>
+<div class="wy-table-responsive"><table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>Разъем X2 (пин МК)</p></th>
+<th class="head"><p>Функция</p></th>
+<th class="head"><p>Описание</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>1</p></td>
+<td><p>Питание 5 В (только с АКБ)</p></td>
+<td><p>Максимум 2 А</p></td>
+</tr>
+<tr class="row-odd"><td><p>2</p></td>
+<td><p>Питание 3.3 В</p></td>
+<td><p>Максимум 2 А</p></td>
+</tr>
+<tr class="row-even"><td><p>3 (PC2)</p></td>
+<td><p>ADCx_IN12</p></td>
+<td></td>
+</tr>
+<tr class="row-odd"><td><p>4 (PC3)</p></td>
+<td><p>ADCx_IN13</p></td>
+<td></td>
+</tr>
+<tr class="row-even"><td><p>5 (PA1)</p></td>
+<td><p>ADCx_IN1, TIM2_CH2, TIM5_CH2</p></td>
+<td><p>Module_Cargo (упр. магнитом)</p></td>
+</tr>
+<tr class="row-odd"><td><p>6 (PB7)</p></td>
+<td><p>I2C1_SDA, TIM4_CH2</p></td>
+<td><p>Module_ToF, Module_OpenMV</p></td>
+</tr>
+<tr class="row-even"><td><p>7 (PB6)</p></td>
+<td><p>I2C1_SCL, TIM4_CH1</p></td>
+<td><p>Module_ToF, Module_OpenMV</p></td>
+</tr>
+<tr class="row-odd"><td><p>8 (PA0)</p></td>
+<td><p>DATA WS2812B</p></td>
+<td><p>Уровень 5 В. Module_LED</p></td>
+</tr>
+<tr class="row-even"><td><p>9</p></td>
+<td><p>Земля</p></td>
+<td></td>
+</tr>
+<tr class="row-odd"><td><p>10</p></td>
+<td><p>Земля</p></td>
+<td></td>
+</tr>
+</tbody>
+</table></div>
+<p>Для <code class="docutils literal notranslate"><span class="pre">Pioneer_Base_v.1.2</span></code>:</p>
+<div class="wy-table-responsive"><table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>Разъем X2 (пин МК)</p></th>
+<th class="head"><p>Функция</p></th>
+<th class="head"><p>Описание</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>3 (PA0)</p></td>
+<td><p>USART4_TX, ADCx_IN0, TIM2_CH1, TIM5_CH1</p></td>
+<td><p>Module_OpenMV</p></td>
+</tr>
+<tr class="row-odd"><td><p>4 (PA1)</p></td>
+<td><p>USART4_RX, ADCx_IN1, TIM2_CH2, TIM5_CH2</p></td>
+<td><p>Module_OpenMV</p></td>
+</tr>
+<tr class="row-even"><td><p>5 (PС3)</p></td>
+<td><p>ADCx_IN13, SPI2_MOSI</p></td>
+<td><p>Module_Cargo (упр. магнитом)</p></td>
+</tr>
+<tr class="row-odd"><td><p>8 (PC12)</p></td>
+<td><p>DATA WS2812B</p></td>
+<td><p>Уровень 5 В. Module_LED</p></td>
+</tr>
+</tbody>
+</table></div>
+</section>
+
+
+              </div>
+              
+            </body></html>

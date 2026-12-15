@@ -1,0 +1,60 @@
+\subsection{Переменные и типы}
+
+Переменная --- это имя, за которым закреплено значение. Тип значения определяется автоматически: \hyperlink{term:number}{число}, \hyperlink{term:string}{строка}, \hyperlink{term:boolean}{булево}, \hyperlink{term:table}{таблица}, \hyperlink{term:function}{функция} или \hyperlink{term:nil}{nil}. Узнать тип можно функцией \verb|type()|.
+
+\begin{codefile}{lua/04_language/variables_intro.lua}
+\end{codefile}
+
+\paragraph{Что происходит.}
+\begin{itemize}
+    \item \verb|local x = 10| --- \hyperlink{term:scope}{локальная} переменная: живёт в том блоке, где объявлена.
+    \item \verb|name = "Pioneer"| без \verb|local| --- глобальная: её видно из любой функции скрипта. Так в курсе объявляют таймеры (глава~\ref{sec:leds}), которые должны жить до конца программы.
+    \item \verb|local a, b = 1, 2| объявляет две переменные одной строкой, а \verb|a, b = b, a| меняет их местами без третьей переменной.
+    \item \verb|print(type(x), ...)| печатает имена типов через табуляцию, а \verb|print(a, b)| после обмена покажет \texttt{2 1}.
+\end{itemize}
+
+\subsubsection*{Строки и подписи}
+
+Число и строка --- разные типы: \verb|2| участвует в вычислениях, \verb|"2"| --- просто текст. Чтобы подписать число в журнале, его склеивают со строкой оператором \verb|..|; число при склейке само превращается в текст. Подпись с единицами измерения («высота, м») избавляет от вопроса «два чего?».
+
+\begin{codefile}{lua/04_language/lua_strings_concat.lua}
+\end{codefile}
+
+Когда число нужно ещё и округлить, пользуются \verb|string.format|: в шаблоне \verb|%.2f| означает «число с двумя знаками после запятой», \verb|%g| --- «число без лишних нулей», \verb|%s| --- «вставить текст». Эта функция встретится в главе~\ref{sec:missions}, где печатаются координаты.
+
+\begin{codebox}[Форматирование в print]
+\begin{verbatim}
+print(string.format("x = %.2f м", 1.5))   -- x = 1.50 м
+print(string.format("%s: %g", "z", 2.0))  -- z: 2
+\end{verbatim}
+\end{codebox}
+
+\subsubsection*{Таблицы}
+
+Таблица --- и массив, и словарь. Позиционные элементы нумеруются \textbf{с единицы}, именованные поля доступны через точку.
+
+\begin{codefile}{lua/04_language/lua_variables_tables.lua}
+\end{codefile}
+
+\begin{itemize}
+    \item \verb|#a| --- длина массива. После \verb|a[4] = 40| она равна 4.
+    \item Присваивание \verb|t.speed = nil| удаляет поле из таблицы.
+    \item Таблицами в курсе задаются цвета \verb|{1, 0, 0}| и точки маршрута \verb|{x, y, z}|.
+\end{itemize}
+
+\begin{rulebox}[local по умолчанию]
+Объявляйте переменные через \verb|local|. Глобальными оставляйте только то, что должно жить всю программу: таймеры и обязательную функцию \verb|callback| (о ней --- в разделе «Функции» этой главы). Переменная, объявленная через \verb|local| в самом начале файла, тоже живёт всю программу и видна всем функциям ниже, --- так в миссиях хранят текущее состояние (глава~\ref{sec:missions}).
+\end{rulebox}
+
+\begin{taskbox}[Имена, подписи, таблицы]
+\begin{enumerate}
+  \item Объявите локальную переменную \verb|x| со значением \verb|42| и напечатайте её.
+  \item Сохраните высоту \verb|2| в переменной \verb|height| и напечатайте строку «высота, м: 2», не записывая цифру 2 в строке вручную.
+  \item Создайте таблицу \verb|t| с полем \verb|speed = 3.5| и элементами \verb|1, 2, 3|; напечатайте \verb|t.speed| и \verb|#t|.
+  \item Добавьте в \verb|t| поле \verb|mode = "auto"|, затем удалите поле \verb|speed| и снова напечатайте \verb|t.speed|.
+  \item Объявите \verb|local a, b = 1, 2|, поменяйте значения местами одной строкой и напечатайте результат.
+  \item Напечатайте \verb|type(nil)|, \verb|type("5")| и \verb|type(5)|. Чем отличаются два последних?
+\end{enumerate}
+\expected{1) \texttt{42}; 2) \texttt{высота, м: 2}, а в коде --- склейка \texttt{"высота, м: " .. height}; 3) \texttt{3.5} и \texttt{3}; 4) \texttt{nil}; 5) \texttt{2} и \texttt{1}; 6) \texttt{nil}, \texttt{string}, \texttt{number}: \texttt{"5"} --- текст, \texttt{5} --- число.}
+\mission{Lua}{19--20}
+\end{taskbox}
